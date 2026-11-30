@@ -66,7 +66,7 @@ class RecordIssue:
     stage: str
     code: str
     message: str
-    outcome: Literal["rejected", "review", "failed", "duplicate", "warning"]
+    outcome: Literal["rejected", "review", "failed", "duplicate", "warning", "info"]
     opportunity_id: str | None = None
     persistence: Literal["not_persisted", "persisted", "dry_run", "rolled_back"] = "not_persisted"
 
@@ -161,7 +161,7 @@ class IngestionReport:
         stage: str,
         code: str,
         message: str,
-        outcome: Literal["rejected", "review", "failed", "duplicate", "warning"],
+        outcome: Literal["rejected", "review", "failed", "duplicate", "warning", "info"],
     ) -> None:
         self.issues.append(
             RecordIssue(
