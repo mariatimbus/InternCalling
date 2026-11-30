@@ -301,5 +301,8 @@ def test_rerun_needs_one_catalogue_snapshot_and_no_per_record_reads(session):
         event.remove(engine, "before_cursor_execute", listener)
     assert report.totals().updated == 10
     reads = [s for s in statements if s.lstrip().upper().startswith("SELECT")]
-    assert len(reads) == 1  # one snapshot for both sources; unchanged rows write nothing
+    # One snapshot for both sources (opportunities plus their source aliases);
+    # unchanged rows write nothing and need no per-record reads.
+    assert len(reads) == 2
+    assert any("opportunity_source_aliases" in s for s in reads)
     assert not any("SAVEPOINT" in s.upper() for s in statements)

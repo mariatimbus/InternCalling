@@ -22,13 +22,27 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from opportunity_api.models import Opportunity, OpportunityDegreeLevel, OpportunityType
+from opportunity_api.models import (
+    Opportunity,
+    OpportunityDegreeLevel,
+    OpportunitySourceAlias,
+    OpportunityType,
+)
 
-from .dedupe import Deduplicator, explicit_id, storage_id, utc
+from .dedupe import (
+    Deduplicator,
+    explicit_id,
+    is_aggregator_source,
+    is_official_promotion,
+    is_official_source,
+    storage_id,
+    utc,
+)
 from .normalize import canonical_url, clean_text
 from .report import IngestionError, Notice
 
-UpsertResult = Literal["created", "updated", "duplicate"]
+UpsertResult = Literal["created", "updated", "duplicate", "promoted"]
+Prediction = Literal["create", "update", "duplicate", "promoted"]
 
 
 def _same(previous, value) -> bool:
@@ -58,6 +72,8 @@ class NormalizedOpportunity(BaseModel):
     _requires_review: bool = PrivateAttr(default=False)
     _review_notices: tuple[Notice, ...] = PrivateAttr(default=())
     _review_reason: str | None = PrivateAttr(default=None)
+    # When the employer's own page was fetched and checked (career pages only).
+    _verified_at: datetime | None = PrivateAttr(default=None)
 
     @field_validator("title", "organization", "location", mode="before")
     @classmethod
@@ -157,14 +173,25 @@ class _PreviewRow:
 class _PreviewState:
     """Run-local catalogue simulation using the same Deduplicator as A15 upserts."""
 
-    def __init__(self, rows: Iterable[Opportunity]):
+    def __init__(self, rows: Iterable[Opportunity], aliases: Iterable[OpportunitySourceAlias] = ()):
         self.index = Deduplicator()
+        copies = {}
         for row in rows:
             # Stored URL hashes are fallback identities, not native provider IDs.
-            self.index.remember(_PreviewRow.copy(row, row_id=row.id, source_id=explicit_id(row)))
+            copies[row.id] = _PreviewRow.copy(row, row_id=row.id, source_id=explicit_id(row))
+            self.index.remember(copies[row.id])
+        for alias in aliases:
+            if (copy := copies.get(alias.opportunity_id)) is not None:
+                self.index.remember_alias(alias.source, alias.source_id, copy)
 
-    def predict(self, record: NormalizedOpportunity) -> Literal["create", "update", "duplicate"]:
+    def predict(self, record: NormalizedOpportunity) -> Prediction:
         match = self.index.find(record, allow_update=True)
+        if is_official_promotion(record, match):
+            existing = match.record
+            promoted = _PreviewRow.copy(record, row_id=existing.id, source_id=record.source_id)
+            self.index.replace(existing, promoted)
+            self.index.remember_alias(existing.source, existing.source_id, promoted)
+            return "promoted"
         if match is not None:
             existing = match.record
             if match.kind == "fingerprint" or existing.source != record.source:
@@ -174,8 +201,7 @@ class _PreviewState:
                 row_id=existing.id,
                 source_id=explicit_id(existing) or record.source_id,
             )
-            self.index.forget(existing)
-            self.index.remember(replacement)
+            self.index.replace(existing, replacement)
             return "update"
         self.index.remember(_PreviewRow.copy(record, row_id=None, source_id=record.source_id))
         return "create"
@@ -200,13 +226,22 @@ class OpportunityStore:
         with self.session.no_autoflush:
             yield from self.session.scalars(select(Opportunity))
 
+    def _alias_rows(self) -> Iterable[OpportunitySourceAlias]:
+        with self.session.no_autoflush:
+            yield from self.session.scalars(select(OpportunitySourceAlias))
+
     def _identities(self) -> Deduplicator:
         if self._index is None:
             self._index = Deduplicator()
             self._by_source = defaultdict(dict)
             # One snapshot per run (rebuilt only after a rollback), not one per source.
+            rows = {}
             for row in self._identity_rows():
                 self._remember(row)
+                rows[row.id] = row
+            for alias in self._alias_rows():
+                if (row := rows.get(alias.opportunity_id)) is not None:
+                    self._index.remember_alias(alias.source, alias.source_id, row)
         return self._index
 
     def _remember(self, row: Opportunity) -> None:
@@ -217,7 +252,7 @@ class OpportunityStore:
 
     def begin_preview(self) -> None:
         """Fresh detached catalogue per run; keep it across source index resets."""
-        self._preview = _PreviewState(self._identity_rows())
+        self._preview = _PreviewState(list(self._identity_rows()), self._alias_rows())
 
     def end_preview(self) -> None:
         self._preview = None
@@ -230,12 +265,30 @@ class OpportunityStore:
         """Read-only dry-run decision: would this record create or update?"""
         return "update" if self._find(record) is not None else "create"
 
-    def preview(self, record: NormalizedOpportunity) -> Literal["create", "update", "duplicate"]:
+    def preview(self, record: NormalizedOpportunity) -> Prediction:
         """Predict and apply identity changes only to the run-local detached snapshot."""
         if self._preview is None:
             self.begin_preview()
         assert self._preview is not None
         return self._preview.predict(record)
+
+    def has_possible_aggregator_duplicate(self, record: NormalizedOpportunity) -> bool:
+        """Flag a search candidate for review using the detached catalogue snapshot."""
+        assert self._preview is not None
+
+        def role_key(row):
+            return tuple(
+                (clean_text(value) or "").casefold()
+                for value in (row.organization, row.title, row.location)
+            )
+
+        key = role_key(record)
+        return all(key) and any(
+            is_aggregator_source(row.source) and role_key(row) == key
+            for url, rows in self._preview.index.urls.items()
+            if url != record.url
+            for row in rows
+        )
 
     def opportunity_id(self, record: NormalizedOpportunity) -> str | None:
         if self._preview is not None:
@@ -250,6 +303,9 @@ class OpportunityStore:
         self._begin_write()
         row = self._find(record)
         if row is None or not row.is_active:
+            return False
+        # A secondary record cannot invalidate a decision based on an official source.
+        if is_aggregator_source(record.source) and is_official_source(row.source):
             return False
         with self.session.begin_nested():
             row.is_active = False
@@ -267,7 +323,7 @@ class OpportunityStore:
             connection.exec_driver_sql("BEGIN")
 
     def upsert(self, record: NormalizedOpportunity) -> UpsertResult:
-        """Create or update by identity; never insert a duplicate."""
+        """Create, update or promote by identity; never insert a duplicate."""
         self._begin_write()
         try:
             match = self._identities().find(record, allow_update=True)
@@ -275,38 +331,15 @@ class OpportunityStore:
                 match is not None
                 and match.kind != "fingerprint"
                 and match.record.source == record.source
+                and not record._verified_at
                 and self._unchanged(match.record, record)
             ):
                 return "updated"  # nothing to write: skip the savepoint round trips
             with self.session.begin_nested():
-                match = self._identities().find(record, allow_update=True)
-                if match is not None:
-                    existing = match.record
-                    if match.kind == "fingerprint" or existing.source != record.source:
-                        if record._requires_review:
-                            self.hold_for_review(record)
-                        return "duplicate"  # weak/cross-feed identity never overwrites ownership
-                    self._identities().forget(existing)
-                    self._apply(existing, record)
-                    if not explicit_id(existing) and record.source_id:
-                        existing.source_id = record.source_id
-                    self.session.flush()
-                    self._identities().remember(existing)
-                    return "updated"  # A15 counts matched rows, including unchanged upserts
-                row = Opportunity(
-                    source=record.source,
-                    source_id=storage_id(record),
-                    is_active=self.publish and not record._requires_review,
-                    review_status="pending" if record._requires_review else None,
-                    review_reason=record._review_reason if record._requires_review else None,
-                    **_row_values(record),
-                )
-                self.session.add(row)
-                self.session.flush()
-                self._remember(row)
-                return "created"
+                return self._write(record, self._identities().find(record, allow_update=True))
         except IntegrityError:
-            # Only the failed record's savepoint rolls back; prior successful rows survive.
+            # Another writer stored the same identity first. Only this record's savepoint
+            # rolled back, so prior rows survive. Re-read the catalogue and decide once more.
             self.reset_index()
             with self.session.begin_nested():
                 match = self._identities().find(record, allow_update=True)
@@ -316,18 +349,173 @@ class OpportunityStore:
                         "Database identity constraints rejected this record.",
                         review=True,
                     ) from None
-                existing = match.record
-                if match.kind != "fingerprint" and existing.source == record.source:
-                    self._identities().forget(existing)
-                    self._apply(existing, record)
-                    self.session.flush()
-                    self._identities().remember(existing)
-                elif record._requires_review:
-                    self.hold_for_review(record)
-                return "duplicate"
+                result = self._write(record, match)
+            return "promoted" if result == "promoted" else "duplicate"
         except Exception:
             self.reset_index()
             raise
+
+    def _write(self, record: NormalizedOpportunity, match) -> UpsertResult:
+        """Apply one identity decision inside the caller's savepoint."""
+        if match is None:
+            row = Opportunity(
+                source=record.source,
+                source_id=storage_id(record),
+                is_active=self.publish and not record._requires_review,
+                review_status="pending" if record._requires_review else None,
+                review_reason=record._review_reason if record._requires_review else None,
+                **_row_values(record),
+            )
+            self.session.add(row)
+            self.session.flush()
+            self._remember(row)
+            self._observe_alias(row, record.source, row.source_id, record.url, record._verified_at)
+            return "created"
+        existing = match.record
+        if is_official_promotion(record, match):
+            self._promote(existing, record)
+            return "promoted"
+        secondary = match.kind == "fingerprint" or existing.source != record.source
+        # A feed other than the official one never rewrites an officially closed posting.
+        closed = existing.inactive_reason == "official_closed" and not is_official_source(
+            record.source
+        )
+        if secondary or closed:
+            # Scenario A: another source owns the posting. Keep its fields and only
+            # remember this feed's identity, so replays keep finding the same row.
+            if (
+                match.kind != "fingerprint"
+                and explicit_id(record)
+                and existing.source != record.source
+            ):
+                self._observe_alias(
+                    existing, record.source, record.source_id, record.url, record._verified_at
+                )
+            if record._requires_review:
+                self.hold_for_review(record)
+            return "duplicate"  # weak/cross-feed identity never overwrites ownership
+        self._identities().forget(existing)
+        self._apply(existing, record)
+        upgraded = not explicit_id(existing) and record.source_id
+        if upgraded:
+            existing.source_id = record.source_id
+        self.session.flush()
+        self._identities().remember(existing)
+        if upgraded or record._verified_at:
+            self._observe_alias(
+                existing, record.source, existing.source_id, record.url, record._verified_at
+            )
+        return "updated"  # A15 counts matched rows, including unchanged upserts
+
+    def _promote(self, row: Opportunity, record: NormalizedOpportunity) -> None:
+        """Scenario B: a verified official record takes over an aggregator's row.
+
+        The UUID, applications and history stay. The aggregator keeps its key as an
+        alias, the official identity becomes the owner, and the official fields and
+        URL replace the aggregator's copy.
+        """
+        self._observe_alias(row, row.source, row.source_id, row.url, seen=False)
+        self._identities().forget(row)
+        self._by_source[row.source].pop(row.source_id, None)
+        row.source, row.source_id = record.source, record.source_id
+        row.missing_runs = 0  # absence counts belonged to the aggregator's snapshots
+        self._apply(row, record)
+        self.session.flush()
+        self._remember(row)
+        self._observe_alias(row, record.source, record.source_id, record.url, record._verified_at)
+
+    def _observe_alias(
+        self,
+        row: Opportunity,
+        source: str,
+        source_id: str,
+        url: str | None,
+        verified_at: datetime | None = None,
+        *,
+        seen: bool = True,
+    ) -> None:
+        """Record that ``source`` publishes ``row`` as ``source_id``. Never moves an identity."""
+        alias = self.session.get(OpportunitySourceAlias, (source, source_id))
+        if alias is None:
+            alias = OpportunitySourceAlias(
+                source=source, source_id=source_id, opportunity_id=row.id, source_url=url
+            )
+            self.session.add(alias)
+        elif alias.opportunity_id != row.id:
+            raise IngestionError(
+                "identity_conflict",
+                "This source identity already belongs to another opportunity.",
+                review=True,
+            )
+        if seen:
+            alias.last_seen_at = datetime.now(UTC)
+            alias.source_url = url
+        if verified_at is not None:
+            alias.verified_at = verified_at
+        self.session.flush()
+        self._identities().remember_alias(source, source_id, row)
+
+    def record_secondary_identity(self, record: NormalizedOpportunity) -> None:
+        """Remember a feed's identity for a posting another source already owns.
+
+        Used when the runner meets the posting twice in one run, so the store never
+        sees the second record through ``upsert``.
+        """
+        if not explicit_id(record):
+            return
+        self._begin_write()
+        try:
+            self._record_secondary(record)
+        except IntegrityError:
+            # Another writer stored the same identity first: check it against theirs.
+            self.reset_index()
+            self._record_secondary(record)
+        except Exception:
+            self.reset_index()
+            raise
+
+    def _record_secondary(self, record: NormalizedOpportunity) -> None:
+        match = self._identities().find(record, allow_update=True)
+        if match is None or match.kind == "fingerprint" or match.record.source == record.source:
+            return
+        with self.session.begin_nested():
+            self._observe_alias(
+                match.record, record.source, record.source_id, record.url, record._verified_at
+            )
+
+    def close_officially(self, posting, verified_at: datetime) -> str | None:
+        """Hide a catalogue posting whose official page says applications are closed.
+
+        ``posting`` carries the verified identity (source, source_id, url, title,
+        organization). Only a provider-ID or exact-URL match counts. The row and its
+        applications stay. An expired deadline keeps its own reason.
+        """
+        self._begin_write()
+        try:
+            match = self._identities().find(posting, allow_update=True)
+            if match is None or match.kind == "fingerprint":
+                return None
+            row = match.record
+            with self.session.begin_nested():
+                if row.inactive_reason != "deadline_expired":
+                    row.inactive_reason = "official_closed"
+                row.is_active = False
+                row.updated_at = datetime.now(UTC)
+                self._observe_alias(
+                    row, posting.source, posting.source_id, posting.url, verified_at
+                )
+            return str(row.id)
+        except Exception:
+            self.reset_index()
+            raise
+
+    def preview_closure(self, posting) -> str | None:
+        """Dry-run twin of ``close_officially``: which catalogue row would it hide?"""
+        assert self._preview is not None
+        match = self._preview.index.find(posting, allow_update=True)
+        if match is None or match.kind == "fingerprint" or match.record.id is None:
+            return None
+        return str(match.record.id)
 
     def _unchanged(self, row: Opportunity, record: NormalizedOpportunity) -> bool:
         """True when an upsert would write nothing (the common case on a rerun)."""
@@ -349,6 +537,13 @@ class OpportunityStore:
             same = _same(previous, value)
             if not same:
                 setattr(row, field_name, value)
+                changed = True
+        expired = row.deadline is not None and utc(row.deadline) < datetime.now(UTC)
+        if row.inactive_reason == "official_closed" and is_official_source(record.source):
+            if not expired:
+                # The official source shows the posting again: lift the closure. The
+                # usual review and publication rules decide whether it goes live.
+                row.inactive_reason = None
                 changed = True
         status, reason = _review_target(row, record, changed=changed)
         # Publication approval applies to the reviewed values, not arbitrary later changes.
@@ -374,7 +569,9 @@ class OpportunityStore:
             return False
         self._identities()  # the run's snapshot answers this without another query
         row = self._by_source[source].get(source_id)
-        if row is None or not row.is_active or row.review_status == "approved":
+        if row is None or row.source != source:
+            return False  # ownership moved to the official source
+        if not row.is_active or row.review_status == "approved":
             return False  # a reviewer's approval outranks later rule changes
         self._begin_write()
         with self.session.begin_nested():
