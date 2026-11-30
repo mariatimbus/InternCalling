@@ -7,6 +7,7 @@ from .opportunity import Opportunity, OpportunityDegreeLevel, OpportunityType
 from .profile import DegreeLevel, Profile
 from .saved_search import SavedSearch
 from .skill import Skill, opportunity_skills, user_skills
+from .source_alias import OpportunitySourceAlias
 from .user import User
 from .workspace import ProfileEntry, ResumeState, WorkspaceRecord
 
@@ -21,6 +22,7 @@ __all__ = [
     "DegreeLevel",
     "Opportunity",
     "OpportunityDegreeLevel",
+    "OpportunitySourceAlias",
     "OpportunityType",
     "Profile",
     "SavedSearch",

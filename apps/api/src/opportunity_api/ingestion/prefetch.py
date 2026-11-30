@@ -22,6 +22,8 @@ class Prefetched(SourceAdapter):
     def __init__(self, adapter: SourceAdapter, records: list, error: Exception | None):
         self.source_name = adapter.source_name
         self.european_source = bool(getattr(adapter, "european_source", False))
+        self.verified_pages_only = getattr(adapter, "verified_pages_only", False)
+        self.page_evidence = tuple(getattr(adapter, "page_evidence", ()))
         self._records, self._error = records, error
 
     def fetch(self) -> Iterator[RawOpportunity]:
