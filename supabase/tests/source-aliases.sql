@@ -23,7 +23,7 @@ DO $$ BEGIN
  BEGIN
   DELETE FROM public.opportunities WHERE id = 'a6000000-0000-4000-8000-000000000001';
   RAISE EXCEPTION 'An opportunity with source aliases was deleted';
- EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+ EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN NULL; END;
 END $$;
 
 UPDATE public.opportunities SET is_active = false, inactive_reason = 'official_closed'
