@@ -61,6 +61,7 @@ For later schema edits create a new migration, review the SQL, preview and apply
 | applications | Owner SELECT/INSERT/UPDATE/DELETE |
 | user_skills | Owner SELECT/INSERT/DELETE |
 | skills, opportunities, opportunity_skills | Anonymous/authenticated SELECT only |
+| opportunity_source_aliases, ingestion_source_state | None: server-only, RLS on, no browser grants |
 
 All seven tables enable RLS. Ownership uses `auth.uid()`, not editable metadata. Server ingestion uses a privileged server connection/service role; those bypass RLS and must enforce authorization in backend business logic. The Auth sync function is in an unexposed private schema, uses an empty search path and has no browser/PUBLIC EXECUTE privilege. Auth deletion cascades through identity/profile/application/skill links. `is_active` is server-managed and cannot be edited through browser roles. No CV Storage bucket is created by this task; keep any future CV bucket private.
 
@@ -73,6 +74,7 @@ All seven tables enable RLS. Ownership uses `auth.uid()`, not editable metadata.
 - Hosted Auth config preview has no remaining declared changes; security advisors reported no issues.
 - PGlite validates application SQL with stubbed Auth interfaces; hosted tests exercise real Supabase Auth tables and roles.
 - Maria review, invitations and Bianca's browser signup/login verification remain human integration steps.
+- C6 (30 November 2026): `20261130120000_opportunity_source_aliases.sql` and `20261130121000_official_closed_reason.sql` were replayed with every earlier migration on a disposable local PostgreSQL 16, with rows and an application created before the alias migration to check the backfill. The existing RLS suites and `tests/source-aliases.sql` passed. They are **not applied** to any hosted project yet. `npm run db:test:fresh` now also runs `tests/source-aliases.sql`; that Node script was not run in this environment.
 
 ## Current C2 workflow
 

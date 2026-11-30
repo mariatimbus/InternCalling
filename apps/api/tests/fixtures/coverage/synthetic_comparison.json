@@ -1,0 +1,268 @@
+{
+  "synthetic": true,
+  "caveat": "Both runs are dry runs against the same catalogue. The difference shows what the extra sources would add under these inputs, not a measured change in the live catalogue.",
+  "metrics": {
+    "fetched": {
+      "baseline": 3,
+      "extended": 7,
+      "difference": 4
+    },
+    "rejected_by_scope": {
+      "baseline": 1,
+      "extended": 2,
+      "difference": 1
+    },
+    "failed_validation_or_processing": {
+      "baseline": 0,
+      "extended": 0,
+      "difference": 0
+    },
+    "duplicates_within_run": {
+      "baseline": 0,
+      "extended": 1,
+      "difference": 1
+    },
+    "existing_catalogue_matches": {
+      "baseline": 1,
+      "extended": 2,
+      "difference": 1
+    },
+    "potential_new": {
+      "baseline": 1,
+      "extended": 2,
+      "difference": 1
+    },
+    "unique_valid": {
+      "baseline": 2,
+      "extended": 4,
+      "difference": 2
+    },
+    "identity_and_provenance_reviews": {
+      "baseline": 0,
+      "extended": 0,
+      "difference": 0
+    },
+    "official_promotions": {
+      "baseline": 0,
+      "extended": 1,
+      "difference": 1
+    },
+    "closures_matched": {
+      "baseline": 0,
+      "extended": 0,
+      "difference": 0
+    }
+  },
+  "baseline": {
+    "mode": "dry_run",
+    "configuration": {
+      "enabled_providers": [
+        "careers",
+        "greenhouse"
+      ],
+      "disabled_providers": [
+        "arbeitnow",
+        "ashby",
+        "lever",
+        "smartrecruiters"
+      ],
+      "configured_employers": 1,
+      "enabled_employers": 1,
+      "scheduled_sources": 1,
+      "approved_career_page_sources": 1
+    },
+    "discovery": null,
+    "outcomes": {
+      "fetched": 3,
+      "rejected_by_scope": 1,
+      "failed_validation_or_processing": 0,
+      "duplicates_within_run": 0,
+      "existing_catalogue_matches": 1,
+      "potential_new": 1,
+      "unique_valid": 2,
+      "identity_and_provenance_reviews": 0,
+      "official_promotions": 0,
+      "closures_matched": 0
+    },
+    "rates": {
+      "duplicate_rate": 0.333,
+      "rejection_rate": 0.333
+    },
+    "review_records": 0,
+    "source_health": {},
+    "temporary_failures": 0,
+    "freshness_evidence": {},
+    "failed_sources": [],
+    "incomplete_observations": {},
+    "by_provider": {
+      "greenhouse": {
+        "page_verified": false,
+        "fetched": 3,
+        "rejected_by_scope": 1,
+        "failed_validation_or_processing": 0,
+        "duplicates_within_run": 0,
+        "existing_catalogue_matches": 1,
+        "potential_new": 1,
+        "unique_valid": 2,
+        "identity_and_provenance_reviews": 0,
+        "official_promotions": 0,
+        "closures_matched": 0
+      }
+    },
+    "by_source": {
+      "greenhouse.acme": {
+        "provider": "greenhouse",
+        "provenance": "official",
+        "page_verified": false,
+        "status": "completed",
+        "countries": null,
+        "sector": null,
+        "fetched": 3,
+        "rejected_by_scope": 1,
+        "failed_validation_or_processing": 0,
+        "duplicates_within_run": 0,
+        "existing_catalogue_matches": 1,
+        "potential_new": 1,
+        "unique_valid": 2,
+        "identity_and_provenance_reviews": 0,
+        "official_promotions": 0,
+        "closures_matched": 0
+      }
+    },
+    "sources_by_configured_country": {
+      "unknown": 1
+    },
+    "stem_field_note": "Reporting only: a fixed keyword list on the posting title. Anything it does not recognise stays unknown. C3 itself only checks that a posting is STEM."
+  },
+  "extended": {
+    "mode": "dry_run",
+    "configuration": {
+      "enabled_providers": [
+        "careers",
+        "greenhouse"
+      ],
+      "disabled_providers": [
+        "arbeitnow",
+        "ashby",
+        "lever",
+        "smartrecruiters"
+      ],
+      "configured_employers": 1,
+      "enabled_employers": 1,
+      "scheduled_sources": 1,
+      "approved_career_page_sources": 1
+    },
+    "discovery": {
+      "candidates_received": 8,
+      "invalid_or_unapproved": 1,
+      "duplicate_candidates": 1,
+      "routed_to_official_pages": 6,
+      "fetch_or_verification_failed": 1,
+      "fetched_and_verified": 5
+    },
+    "outcomes": {
+      "fetched": 7,
+      "rejected_by_scope": 2,
+      "failed_validation_or_processing": 0,
+      "duplicates_within_run": 1,
+      "existing_catalogue_matches": 2,
+      "potential_new": 2,
+      "unique_valid": 4,
+      "identity_and_provenance_reviews": 0,
+      "official_promotions": 1,
+      "closures_matched": 0
+    },
+    "rates": {
+      "duplicate_rate": 0.429,
+      "rejection_rate": 0.286
+    },
+    "review_records": 2,
+    "source_health": {},
+    "temporary_failures": 0,
+    "freshness_evidence": {
+      "official_http_404": 1,
+      "official_posting_closed": 1,
+      "official_posting_present": 4,
+      "search_observations_partial": 2
+    },
+    "failed_sources": [
+      "careers.acme"
+    ],
+    "incomplete_observations": {
+      "search_verification_incomplete": 1
+    },
+    "by_provider": {
+      "careers": {
+        "page_verified": true,
+        "fetched": 3,
+        "rejected_by_scope": 1,
+        "failed_validation_or_processing": 0,
+        "duplicates_within_run": 0,
+        "existing_catalogue_matches": 1,
+        "potential_new": 1,
+        "unique_valid": 2,
+        "identity_and_provenance_reviews": 0,
+        "official_promotions": 1,
+        "closures_matched": 0
+      },
+      "greenhouse": {
+        "page_verified": true,
+        "fetched": 4,
+        "rejected_by_scope": 1,
+        "failed_validation_or_processing": 0,
+        "duplicates_within_run": 1,
+        "existing_catalogue_matches": 1,
+        "potential_new": 1,
+        "unique_valid": 2,
+        "identity_and_provenance_reviews": 0,
+        "official_promotions": 0,
+        "closures_matched": 0
+      }
+    },
+    "by_source": {
+      "careers.acme": {
+        "provider": "careers",
+        "provenance": "official",
+        "page_verified": true,
+        "status": "failed",
+        "countries": [
+          "DE"
+        ],
+        "sector": "robotics",
+        "fetched": 3,
+        "rejected_by_scope": 1,
+        "failed_validation_or_processing": 0,
+        "duplicates_within_run": 0,
+        "existing_catalogue_matches": 1,
+        "potential_new": 1,
+        "unique_valid": 2,
+        "identity_and_provenance_reviews": 0,
+        "official_promotions": 1,
+        "closures_matched": 0
+      },
+      "greenhouse.acme": {
+        "provider": "greenhouse",
+        "provenance": "official",
+        "page_verified": true,
+        "status": "completed",
+        "countries": null,
+        "sector": null,
+        "fetched": 4,
+        "rejected_by_scope": 1,
+        "failed_validation_or_processing": 0,
+        "duplicates_within_run": 1,
+        "existing_catalogue_matches": 1,
+        "potential_new": 1,
+        "unique_valid": 2,
+        "identity_and_provenance_reviews": 0,
+        "official_promotions": 0,
+        "closures_matched": 0
+      }
+    },
+    "sources_by_configured_country": {
+      "DE": 1,
+      "unknown": 1
+    },
+    "stem_field_note": "Reporting only: a fixed keyword list on the posting title. Anything it does not recognise stays unknown. C3 itself only checks that a posting is STEM."
+  }
+}

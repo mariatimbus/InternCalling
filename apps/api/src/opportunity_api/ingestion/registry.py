@@ -5,6 +5,7 @@ and shared HTTP client, without fetching or opening a database. The legacy
 ``register``/``resolve`` helpers retain their explicit, initially empty registry.
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,8 @@ from .sources.base import SourceAdapter
 
 if TYPE_CHECKING:
     from .sources.http import PublicJSONClient
+    from .sources.live_transport import PinnedHTTPSTransport
+    from .sources.url_verification import FixtureTransport
 
 
 class AdapterRegistry:
@@ -61,12 +64,49 @@ def build_registry(
     providers: Path | None = None,
     employers: Path | None = None,
     client: "PublicJSONClient | None" = None,
+    career_selection: Sequence[str] | None = None,
+    career_transport: "FixtureTransport | PinnedHTTPSTransport | None" = None,
+    live_pilot: bool = False,
 ) -> AdapterRegistry:
-    """Register all supported C4 adapters whose provider AND employer are enabled."""
+    """Build the ordinary registry or an explicitly selected offline careers registry."""
     # Local imports avoid the employers -> AdapterRegistry import cycle.
     from .config import PROVIDERS, load_providers
-    from .sources.employers import REGISTRY, employer_registry, load_employers
+    from .sources.employers import REGISTRY, CareerEmployer, employer_registry, load_employers
 
     config = load_providers(providers if providers is not None else PROVIDERS)
     companies = load_employers(employers if employers is not None else REGISTRY)
-    return employer_registry([e for e in companies if config.enabled(e.provider)], client)
+    if career_selection is None:
+        if career_transport is not None:
+            raise ValueError("career fixture transport requires an explicit source selection")
+        return employer_registry([e for e in companies if config.enabled(e.provider)], client)
+
+    from .sources.careers import CareerPageAdapter
+    from .sources.live_transport import PinnedHTTPSTransport
+    from .sources.url_verification import CareerPageFetcher, FixtureTransport
+
+    if not config.careers or not career_selection:
+        raise ValueError("the careers provider and explicit source selection are required")
+    live = type(career_transport) is PinnedHTTPSTransport
+    if not (type(career_transport) is FixtureTransport or (live and live_pilot)):
+        raise ValueError("career pages need a fixture transport, or the supervised live pilot")
+
+    approved = {
+        employer.source_name: employer
+        for employer in companies
+        if isinstance(employer, CareerEmployer) and employer.enabled
+    }
+    registry = AdapterRegistry()
+    for name in career_selection:
+        employer = approved.get(name)
+        if employer is None:
+            raise ValueError("the selected career source must be configured and enabled")
+        fetcher = CareerPageFetcher(employer.policy(), career_transport, live_pilot=live_pilot)
+        registry.register(
+            CareerPageAdapter(
+                employer.identifier,
+                employer.name,
+                fetcher,
+                personio_account_id=employer.personio_account_id,
+            )
+        )
+    return registry

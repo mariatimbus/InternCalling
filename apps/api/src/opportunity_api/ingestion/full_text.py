@@ -17,6 +17,7 @@ import html
 import json
 import re
 import sys
+from collections.abc import Iterable, Iterator
 from datetime import date
 
 from sqlalchemy import select
@@ -45,7 +46,7 @@ _MAIN = re.compile(r"<main\b[^>]*>(.*?)</main>", re.S | re.I)
 _CHROME = re.compile(r"<(nav|header|footer|form|aside)\b[^>]*>.*?</\1>", re.S | re.I)
 
 
-def _job_postings(value):
+def _job_postings(value: object) -> Iterator[dict]:
     """Every schema.org JobPosting in a JSON-LD value (objects, lists, @graph)."""
     if isinstance(value, list):
         for item in value:
@@ -57,16 +58,40 @@ def _job_postings(value):
         yield from _job_postings(value.get("@graph"))
 
 
+def _unique_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise ValueError("duplicate JSON-LD keys")
+    return values
+
+
+def _reject_json_constant(_value: str) -> None:
+    raise ValueError("non-JSON numeric constant")
+
+
+def job_postings(scripts: Iterable[str], *, strict: bool = False) -> Iterator[dict]:
+    """Yield schema.org JobPosting objects from JSON-LD script bodies."""
+    for block in scripts:
+        # Curated refresh historically accepts HTML-escaped script contents.
+        source = html.unescape(block) if not strict and "&quot;" in block else block
+        try:
+            data = json.loads(
+                source,
+                object_pairs_hook=_unique_json_keys if strict else None,
+                parse_constant=_reject_json_constant if strict else None,
+            )
+        except (ValueError, RecursionError):
+            if strict:
+                raise ValueError("malformed JSON-LD") from None
+            continue
+        yield from _job_postings(data)
+
+
 def from_page(page: str) -> tuple[str, str | None]:
     """(method, text) read from an HTML page."""
-    for block in _LD_JSON.findall(page):
-        try:
-            data = json.loads(html.unescape(block) if "&quot;" in block else block)
-        except ValueError:
-            continue
-        for posting in _job_postings(data):
-            if isinstance(posting.get("description"), str):
-                return "json-ld", clean_html(html.unescape(posting["description"]))
+    for posting in job_postings(_LD_JSON.findall(page)):
+        if isinstance(posting.get("description"), str):
+            return "json-ld", clean_html(html.unescape(posting["description"]))
     sections = _SECTION.findall(page)
     if sections:
         parts = [f"{clean_html(title)}\n{clean_html(body) or ''}" for title, body in sections]

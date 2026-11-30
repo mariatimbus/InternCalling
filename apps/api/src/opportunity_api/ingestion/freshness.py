@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 
-from opportunity_api.models import IngestionSourceState, Opportunity
+from opportunity_api.models import IngestionSourceState, Opportunity, OpportunitySourceAlias
 
 from .dedupe import utc
 from .normalize import canonical_url
@@ -115,6 +115,8 @@ class FreshnessTracker:
                     row.inactive_reason = reason
             if not dry_run and (healthy or seen) and newly_checked:
                 row.last_checked_on = today
+        if not dry_run and identities:
+            self._touch_aliases(name, identities, now)
         # Retain the last positive baseline through outages and suspicious volume drops.
         if healthy and not dry_run and (state is None or state.last_snapshot_on <= today):
             if state is None:
@@ -127,6 +129,24 @@ class FreshnessTracker:
             state.duplicate_ratio = duplicates
         if not dry_run:
             self.session.commit()
+
+    def _touch_aliases(self, name, identities, now) -> None:
+        """Log when this source last listed each identity, including secondary ones.
+
+        Only a timestamp: inactivation above still looks at rows this source owns, so
+        an aggregator's snapshot can never hide or revive an official posting.
+        """
+        ordered = sorted(identities)
+        for start in range(0, len(ordered), 500):
+            self.session.execute(
+                update(OpportunitySourceAlias)
+                .where(
+                    OpportunitySourceAlias.source == name,
+                    OpportunitySourceAlias.source_id.in_(ordered[start : start + 500]),
+                )
+                .values(last_seen_at=now)
+                .execution_options(synchronize_session=False)
+            )
 
 
 def expire_past_deadlines(session, now: datetime | None = None) -> int:
