@@ -9,11 +9,14 @@ rejected / failed — is part of the ingestion contract.
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
+
+PersistenceState = Literal["not_persisted", "persisted", "dry_run", "rolled_back"]
 
 
 class IngestionError(ValueError):
@@ -60,6 +63,24 @@ def record_ref(source: str, identity: str | None) -> str:
 
 
 @dataclass(frozen=True)
+class ExtractionEvidence:
+    """What C7 (the AI fallback) said about one field of one posting.
+
+    ``status`` is "proposed" when the answer passed every check, "rejected" when
+    it did not (``reason`` says which check failed), and "no_proposal" when the
+    model found nothing. ``quote`` and ``value`` are only filled for proposals,
+    so text the model may have invented never ends up in the report.
+    """
+
+    field: str
+    method: Literal["ollama"]
+    status: Literal["proposed", "rejected", "no_proposal"]
+    quote: str | None = None
+    value: str | list[int] | list[str] | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class RecordIssue:
     source: str
     record_ref: str
@@ -68,7 +89,8 @@ class RecordIssue:
     message: str
     outcome: Literal["rejected", "review", "failed", "duplicate", "warning", "info"]
     opportunity_id: str | None = None
-    persistence: Literal["not_persisted", "persisted", "dry_run", "rolled_back"] = "not_persisted"
+    persistence: PersistenceState = "not_persisted"
+    evidence: ExtractionEvidence | None = None
 
 
 @dataclass
@@ -162,10 +184,18 @@ class IngestionReport:
         code: str,
         message: str,
         outcome: Literal["rejected", "review", "failed", "duplicate", "warning", "info"],
+        *,
+        evidence: ExtractionEvidence | None = None,
     ) -> None:
         self.issues.append(
             RecordIssue(
-                safe_source(source), record_ref(source, identity), stage, code, message, outcome
+                safe_source(source),
+                record_ref(source, identity),
+                stage,
+                code,
+                message,
+                outcome,
+                evidence=evidence,
             )
         )
 
@@ -186,7 +216,14 @@ class IngestionReport:
             },
             "totals": asdict(self.totals()),
             "failed_sources": list(self.failed_sources),
-            "issues": [asdict(item) for item in self.issues],
+            "issues": [
+                {
+                    key: value
+                    for key, value in asdict(item).items()
+                    if key != "evidence" or value is not None
+                }
+                for item in self.issues
+            ],
             "review_records": self.review_records(),
             "quality": {
                 "missing_critical_fields": sum(
@@ -217,14 +254,37 @@ class IngestionReport:
         source: str,
         identity: str,
         opportunity_id: str | None,
-        persistence: Literal["not_persisted", "persisted", "dry_run", "rolled_back"],
+        persistence: PersistenceState,
+    ) -> None:
+        self._bind_record(
+            source, identity, opportunity_id, persistence, lambda i: i.outcome == "review"
+        )
+
+    def bind_extraction(
+        self,
+        source: str,
+        identity: str,
+        opportunity_id: str | None,
+        persistence: PersistenceState,
+    ) -> None:
+        """Associate report-only evidence with the canonical row's persistence state."""
+        self._bind_record(
+            source, identity, opportunity_id, persistence, lambda issue: issue.evidence is not None
+        )
+
+    def _bind_record(
+        self,
+        source: str,
+        identity: str,
+        opportunity_id: str | None,
+        persistence: PersistenceState,
+        matches: Callable[[RecordIssue], bool],
     ) -> None:
         reference = record_ref(source, identity)
+        label = safe_source(source)
         self.issues = [
             replace(issue, opportunity_id=opportunity_id, persistence=persistence)
-            if issue.source == safe_source(source)
-            and issue.record_ref == reference
-            and issue.outcome == "review"
+            if issue.source == label and issue.record_ref == reference and matches(issue)
             else issue
             for issue in self.issues
         ]

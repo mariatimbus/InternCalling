@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 
 from pydantic import ValidationError
 
+from .ai_extract import AIExtraction, ExtractionRun
 from .dedupe import Deduplicator, is_official_promotion
 from .freshness import FreshnessTracker
 from .models import RawOpportunity
@@ -44,8 +45,10 @@ class IngestionRunner:
         dry_run: bool = False,
         track_freshness: bool = False,
         allow_page_writes: bool = False,
+        ai_extraction: AIExtraction | None = None,
     ) -> None:
         self.store = store
+        self.ai_extraction = ai_extraction
         # Career pages and search results are dry-run only. No command sets this:
         # writing page results (including official closures) needs its own approval.
         self.allow_page_writes = allow_page_writes
@@ -57,12 +60,13 @@ class IngestionRunner:
 
     def run(self, adapters: Iterable[SourceAdapter]) -> IngestionReport:
         report = IngestionReport(dry_run=self.dry_run)
+        extraction = ExtractionRun(self.ai_extraction) if self.ai_extraction else None
         seen = Deduplicator()  # never retain a batch's seen state for the next run
         if self.dry_run:
             self.store.begin_preview()
         try:
             for adapter in adapters:
-                self._run_adapter(adapter, report, seen)
+                self._run_adapter(adapter, report, seen, extraction)
             report.finished_at = datetime.now(UTC).isoformat()
             return report
         finally:
@@ -102,6 +106,7 @@ class IngestionRunner:
         adapter: SourceAdapter,
         report: IngestionReport,
         seen: Deduplicator,
+        extraction: ExtractionRun | None,
     ) -> None:
         name = adapter.source_name
         source = report.source(name)
@@ -113,6 +118,7 @@ class IngestionRunner:
         if page_source and self.freshness is not None:
             # Listing samples and search results cannot establish an absent posting.
             source.freshness_skipped += 1
+        official_source = page_source or getattr(adapter, "official_postings", False)
         european = bool(getattr(adapter, "european_source", False))
         pending: list[tuple[NormalizedOpportunity, str]] = []
         created_before, updated_before = source.created, source.updated
@@ -382,6 +388,7 @@ class IngestionRunner:
                         )
                         continue
                     prediction = self.store.preview(normalized)
+                    duplicate = prediction == "duplicate"
                     if prediction == "create":
                         source.would_create += 1
                         if page_source:
@@ -410,6 +417,7 @@ class IngestionRunner:
                         )
                 else:
                     result = self.store.upsert(normalized)
+                    duplicate = result == "duplicate"
                     if result == "created":
                         source.created += 1
                         pending.append((normalized, identity))
@@ -438,6 +446,8 @@ class IngestionRunner:
                 if promoted_from is not None:
                     seen.forget(promoted_from)
                 seen.remember(normalized)
+                if extraction is not None and official_source and not duplicate:
+                    self._inspect_extraction(extraction, raw, normalized, report, identity)
             except IngestionError as exc:
                 if exc.review:
                     mark_review()
@@ -487,6 +497,8 @@ class IngestionRunner:
                     report.failed_sources.append(label)
                 for _record, original_identity in pending:
                     report.bind_review(name, original_identity, None, "rolled_back")
+                    if extraction is not None:
+                        report.bind_extraction(name, original_identity, None, "rolled_back")
                     report.issue(
                         name,
                         original_identity,
@@ -526,3 +538,33 @@ class IngestionRunner:
                     "Freshness transaction failed; no expiry changes committed.",
                     "failed",
                 )
+
+    def _inspect_extraction(
+        self,
+        extraction: ExtractionRun,
+        raw: RawOpportunity,
+        record: NormalizedOpportunity,
+        report: IngestionReport,
+        identity: str,
+    ) -> None:
+        # Optional report enrichment cannot affect a canonical ingest or source health.
+        first_issue = len(report.issues)
+        try:
+            extraction.inspect(raw, record, report, identity)
+            if any(issue.evidence is not None for issue in report.issues[first_issue:]):
+                row_id = self.store.opportunity_id(record)
+                report.bind_extraction(
+                    record.source,
+                    identity,
+                    row_id,
+                    "dry_run" if self.dry_run else "persisted" if row_id else "not_persisted",
+                )
+        except Exception:
+            report.issue(
+                record.source,
+                identity,
+                "ai_extract",
+                "ai_extraction_failed",
+                "Optional AI extraction could not complete.",
+                "info",
+            )

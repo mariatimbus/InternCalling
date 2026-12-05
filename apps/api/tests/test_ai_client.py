@@ -72,6 +72,48 @@ def test_health_and_model_offline_are_controlled():
             OllamaClient(url)
 
 
+@pytest.mark.parametrize(
+    "url",
+    ["http://localhost:abc", "http://localhost:65536", "http://localhost:0", "http://[::1"],
+)
+def test_invalid_endpoint_is_rejected_before_request(url):
+    with pytest.raises(AIUnavailable, match="not configured"):
+        OllamaClient(url)
+
+
+def test_httpx_invalid_url_during_request_is_unavailable():
+    def handler(request):
+        raise httpx.InvalidURL("synthetic transport error")
+
+    with pytest.raises(AIUnavailable):
+        client_for(handler).generate("fixture-model", "CV", CVExtraction)
+
+
+@pytest.mark.parametrize("inject_client", [True, False])
+@pytest.mark.parametrize("status, error", [(200, AIInvalidOutput), (503, AIUnavailable)])
+def test_malformed_http_body_and_service_error_are_distinct(
+    monkeypatch, inject_client, status, error
+):
+    def handler(request):
+        return httpx.Response(status, content=b"not JSON")
+
+    if inject_client:
+        client = client_for(handler)
+    else:
+        real_client = httpx.Client
+
+        def mocked_client(**options):
+            assert options["follow_redirects"] is False
+            assert options["trust_env"] is False
+            return real_client(transport=httpx.MockTransport(handler), **options)
+
+        monkeypatch.setattr(httpx, "Client", mocked_client)
+        client = OllamaClient("http://localhost:11434")
+
+    with pytest.raises(error):
+        client.generate("fixture-model", "CV", CVExtraction)
+
+
 @pytest.mark.parametrize("vector", [[], [True], [float("nan")], ["1"], [None]])
 def test_invalid_embedding_values_never_enter_matching(vector):
     class Fake:
