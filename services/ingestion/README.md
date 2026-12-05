@@ -918,6 +918,23 @@ After a parser/source fix, inspect the retained report, rerun a fresh dry-run wi
 new report filename, then reprocess only the approved provider/company configuration.
 The CLI never creates schema; it only reactivates returning rows with `--publish`.
 
+### Partial feeds and official coverage (added after the launch data review)
+
+Two rules came out of the launch data review
+(`docs/audits/2026-12-05-launch-data-qa.md`):
+
+- **A partial feed cannot prove that a posting closed.** Some feeds only show a
+  window of what is live. Arbeitnow is one: in the review, 48 of 55 postings
+  missing from its feed were still open. An adapter marks this with
+  `complete_listing = False`. For such a source, a posting missing from the
+  feed is never counted as missing, and the report gets one `partial_listing`
+  info note per run. Deadlines and scope rules still hide postings as usual.
+- **The company's own job board wins.** If an Arbeitnow posting belongs to a
+  company that is enabled in `employers.json` with its own ATS feed, the
+  Arbeitnow copy is skipped with `covered_by_official_source`, and copies
+  already stored are hidden by the next freshness check. The company is matched
+  by name (`ingestion/official_coverage.py`).
+
 ## C7: AI help for messy postings
 
 ### In one paragraph

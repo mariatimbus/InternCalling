@@ -17,6 +17,7 @@ from .freshness import FreshnessTracker
 from .models import RawOpportunity
 from .normalize import clean_text
 from .normalize import normalize as default_normalize
+from .official_coverage import covered_by_official_source
 from .persistence import NormalizedOpportunity, OpportunityStore
 from .report import IngestionError, IngestionReport, Notice, record_notices, safe_source
 from .scope import assess_scope
@@ -272,6 +273,20 @@ class IngestionRunner:
                     if not self.dry_run:
                         self.store.withdraw(name, raw.source_id)
                     continue
+                # The company's own feed wins over an aggregator's copy of its posting.
+                if covered_by_official_source(name, clean_text(fields.get("organization"))):
+                    source.rejected += 1
+                    report.issue(
+                        name,
+                        identity,
+                        stage,
+                        "covered_by_official_source",
+                        "We read this company's own job board; the official copy is used.",
+                        "rejected",
+                    )
+                    if not self.dry_run:
+                        self.store.withdraw(name, raw.source_id)
+                    continue
                 source.accepted += 1
                 if decision.requires_review:
                     mark_review()
@@ -521,6 +536,7 @@ class IngestionRunner:
                     report,
                     dry_run=self.dry_run,
                     european_source=european,
+                    complete_listing=getattr(adapter, "complete_listing", True),
                 )
             except Exception:
                 self.store.rollback()

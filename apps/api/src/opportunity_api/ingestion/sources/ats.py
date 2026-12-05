@@ -313,6 +313,10 @@ class ArbeitnowAdapter(ATSAdapter):
 
     provider = "arbeitnow"
     official_postings = False
+    # The public feed is a limited, changing window of the newest postings. In the
+    # launch data review (Dec 2026) 48 of 55 postings missing from it were still open, so a
+    # posting's absence must not hide it.
+    complete_listing = False
     endpoint = "https://www.arbeitnow.com/api/job-board-api"
     # The board only lists jobs in Europe; small towns rarely carry a country name.
     european_source = True
