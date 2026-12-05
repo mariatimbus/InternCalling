@@ -8,6 +8,7 @@ from opportunity_api.models import IngestionSourceState, Opportunity, Opportunit
 
 from .dedupe import utc
 from .normalize import canonical_url
+from .official_coverage import covered_by_official_source
 from .scope import assess_scope
 
 
@@ -19,7 +20,24 @@ class FreshnessTracker:
         self.missing_limit = missing_limit
         self.clock = clock or (lambda: datetime.now(UTC))
 
-    def assess(self, name, observations, source, report, *, dry_run=False, european_source=False):
+    def assess(
+        self,
+        name,
+        observations,
+        source,
+        report,
+        *,
+        dry_run=False,
+        european_source=False,
+        complete_listing=True,
+    ):
+        """Update seen/missing state for every stored row of one source.
+
+        ``complete_listing`` is False for feeds that only show part of what is live
+        (Arbeitnow shows a limited, changing window of its newest postings). For
+        those, a posting missing from the feed proves nothing, so it is never
+        counted as missing. Deadlines and the scope rules still hide postings.
+        """
         now = self.clock()
         today = now.date()
         state_query = select(IngestionSourceState).where(IngestionSourceState.source == name)
@@ -59,6 +77,17 @@ class FreshnessTracker:
         healthy = fetched > 0 and not source.failed and not source.source_failures and not drop
         if not healthy:
             source.freshness_skipped += 1
+        # Only a healthy snapshot of a complete listing can show that a posting is gone.
+        proves_absence = healthy and complete_listing
+        if healthy and not complete_listing:
+            report.issue(
+                name,
+                None,
+                "freshness",
+                "partial_listing",
+                "Partial feed: postings missing from it are not counted as gone.",
+                "info",
+            )
         identities = set()
         urls = set()
         for identity, url in observations:
@@ -83,7 +112,7 @@ class FreshnessTracker:
                     row.missing_runs = 0
             newly_checked = row.last_checked_on is None or row.last_checked_on < today
             missing = row.missing_runs or 0
-            if healthy and newly_checked and not seen:
+            if proves_absence and newly_checked and not seen:
                 missing += 1
                 source.missing += 1
                 if not dry_run:
@@ -92,16 +121,20 @@ class FreshnessTracker:
                 "deadline_expired"
                 if expired
                 else "source_missing"
-                if healthy and missing >= self.missing_limit
+                if proves_absence and missing >= self.missing_limit
                 else None
             )
             if (
                 row.is_active
                 and not reason
                 and row.review_status != "approved"  # a reviewer's call outranks the rules
-                and not assess_scope(
-                    row.title, row.description, row.location, european_source=european_source
-                ).accepted
+                and (
+                    not assess_scope(
+                        row.title, row.description, row.location, european_source=european_source
+                    ).accepted
+                    # An aggregator copy of a company we read directly (official_coverage.py).
+                    or covered_by_official_source(row.source, row.organization)
+                )
             ):
                 # Rules tighten over time and a posting the source stopped listing is never
                 # re-fetched. Hidden like a scope withdrawal: no reason, so it can return.
