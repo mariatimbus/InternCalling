@@ -21,6 +21,7 @@ class Prefetched(SourceAdapter):
 
     def __init__(self, adapter: SourceAdapter, records: list, error: Exception | None):
         self.source_name = adapter.source_name
+        self.official_postings = getattr(adapter, "official_postings", False)
         self.european_source = bool(getattr(adapter, "european_source", False))
         self.verified_pages_only = getattr(adapter, "verified_pages_only", False)
         self.page_evidence = tuple(getattr(adapter, "page_evidence", ()))

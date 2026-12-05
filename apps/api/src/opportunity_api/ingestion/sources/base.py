@@ -18,6 +18,8 @@ from ..models import RawOpportunity
 class SourceAdapter(ABC):
     """Fetches raw postings from one opportunity source."""
 
+    official_postings = False
+
     #: Stable source key, stored on ``RawOpportunity.source`` (e.g. "greenhouse").
     source_name: str
 

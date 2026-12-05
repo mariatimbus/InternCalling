@@ -1,5 +1,6 @@
 """One bounded, non-streaming transport for optional local-model operations."""
 
+import json
 import math
 from urllib.parse import urlsplit
 
@@ -18,19 +19,25 @@ class AIInvalidOutput(Exception):
 class OllamaClient:
     def __init__(self, base_url: str, *, timeout: float = 30, client=None, api_key: str = ""):
         base_url = base_url.rstrip("/").removesuffix("/api")  # Ollama Cloud URLs end in /api
-        parsed = urlsplit(base_url)
-        # ".../v1" is Ollama's OpenAI-compatible API (or a gateway exposing only that).
-        self.openai = parsed.path == "/v1"
+        try:
+            parsed = urlsplit(base_url)
+            port = parsed.port
+        except ValueError:
+            raise AIUnavailable("Local model service is not configured") from None
         if (
             parsed.scheme not in {"http", "https"}
             or not parsed.hostname
-            or parsed.username
-            or parsed.password
+            or parsed.username is not None
+            or parsed.password is not None
+            or port == 0
+            or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in base_url)
             or parsed.query
             or parsed.fragment
             or parsed.path not in {"", "/", "/v1"}
         ):
             raise AIUnavailable("Local model service is not configured")
+        # ".../v1" is Ollama's OpenAI-compatible API (or a gateway exposing only that).
+        self.openai = parsed.path == "/v1"
         self.base_url = base_url.rstrip("/")
         self.client = client
         self.timeout = timeout
@@ -46,7 +53,6 @@ class OllamaClient:
                     else self.client.post(self.base_url + path, json=payload, **auth)
                 )
                 response.raise_for_status()
-                result = response.json()
             else:
                 with httpx.Client(
                     timeout=self.timeout,
@@ -63,11 +69,12 @@ class OllamaClient:
                             data.extend(chunk)
                             if len(data) > 2_000_000:
                                 raise AIInvalidOutput("Model response exceeds the allowed size")
-                        import json
-
-                        result = json.loads(data)
-        except (httpx.HTTPError, ValueError, TypeError) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError) as exc:
             raise AIUnavailable("Local model service is unavailable") from exc
+        try:
+            result = response.json() if self.client is not None else json.loads(data)
+        except (ValueError, TypeError):
+            raise AIInvalidOutput("Invalid model response") from None
         if not isinstance(result, dict):
             raise AIInvalidOutput("Invalid model response")
         return result

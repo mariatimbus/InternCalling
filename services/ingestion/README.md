@@ -917,3 +917,193 @@ missing-run allowances. To stop all scheduled writes, set `INGESTION_ENABLED=fal
 After a parser/source fix, inspect the retained report, rerun a fresh dry-run with a
 new report filename, then reprocess only the approved provider/company configuration.
 The CLI never creates schema; it only reactivates returning rows with `--publish`.
+
+## C7: AI help for messy postings
+
+### In one paragraph
+
+Most job postings come with tidy fields: a deadline, a degree, a city. Our normal
+parser reads those. Some postings only mention these things in the middle of a
+long description, for example *"Please submit your application before 15 January
+2027."* C7 asks a local AI model (Ollama, through the A11 service) to find those
+sentences. The program then checks every answer and only keeps the ones it can
+prove from the posting. Kept answers go into the ingestion report as suggestions
+for a human reviewer (C9). They are **never** written into the database.
+
+### What happens, step by step
+
+1. **The normal parser runs first.** If it already found a value, C7 does not
+   touch that field. A value from the source always wins.
+2. **The text is cleaned.** HTML tags, scripts and styles are removed. Anything
+   after an "Example application" heading or an "only an example" note is cut
+   off. E-mail addresses, links, international phone numbers, long random
+   strings and things like `password: ...` are replaced by `[removed]`.
+3. **C7 looks for gaps.** A field is a gap when it is empty *and* at least one
+   sentence clearly talks about it: "deadline" or "apply before" for a deadline,
+   "Master's" or "Master students" for a degree (a plain "Master Git" does not
+   count), "2nd year" or "year of study" for a year of study, and so on. If there
+   are no gaps, the model is not called at all.
+4. **The model gets only those sentences**, at most 12 of them, never the whole
+   page. It must fill only the gap fields and copy the exact sentence it used.
+   While the model is being called anyway, it is also given the sentences that
+   name skills, and asked for those.
+5. **Every answer is checked.** The quote is split at ";" and at full stops,
+   and only the parts that talk about the field count:
+   - the copied sentence must be one of the sentences we sent;
+   - at least one part must be about that field;
+   - none of those parts may be negated ("No deadline has been set",
+     "A master's degree is not required");
+   - phrases like "preferred" or "nice to have" do not count as requirements;
+   - the value must be exactly what those parts say. A deadline date has to sit
+     next to the deadline words, not in "the internship starts on ...". A year of
+     study has to be written as one ("2nd year", "year 2"), not as a duration
+     ("runs for 2 years"). Every proposed skill has to be written in the quote;
+   - the value must pass the same C3 rules as every other record.
+6. **The result goes into the report.** Accepted answers become
+   `ai_review_proposal`. Refused answers become `ai_rejected_proposal` with a
+   short reason. Nothing is written to the opportunity row.
+
+Fields C7 can suggest: `deadline`, `degree_level`, `study_year`, `location`
+and `skills`. Work model, schedule and subject area are not on this list,
+because the matching engine already reads them from the text by itself
+(`matching/filters.py`).
+
+### Who reaches C7
+
+Only postings that came from an official source (an employer's own ATS board or
+a verified career page) and that passed scope and C3 validation. Postings from
+job aggregators, rejected postings and duplicates are skipped.
+
+### When the model is missing or broken
+
+C7 never stops an ingestion run.
+
+| Situation | What you see in the report | What the run does |
+|---|---|---|
+| No model configured | `ai_unconfigured` | carries on without C7 |
+| Model offline or too slow | `ai_unavailable`, then `ai_skipped_unavailable` for the rest | stops calling the model for this run, carries on |
+| Model answers with broken JSON or wrong types | `ai_invalid_output` | tries again on the next posting |
+| More than 8 postings need help | `ai_budget_exhausted` | skips the rest, carries on |
+
+These notes are marked `info`. They never change the exit code or the health
+of a source.
+
+### Reading the report
+
+Open the JSON report and look at `issues` with `"stage": "ai_extract"`. A
+suggestion looks like this:
+
+```json
+{
+  "stage": "ai_extract",
+  "code": "ai_review_proposal",
+  "opportunity_id": "3f6c...",
+  "persistence": "persisted",
+  "evidence": {
+    "field": "deadline",
+    "method": "ollama",
+    "status": "proposed",
+    "quote": "Please submit your application before 15 January 2027.",
+    "value": "2027-01-15",
+    "reason": null
+  }
+}
+```
+
+- `method: "ollama"` marks the value as coming from the model, not from the
+  source. Values from the source never have an `evidence` block.
+- `opportunity_id` and `persistence` tell you which saved row the suggestion
+  belongs to (`dry_run` and `rolled_back` mean the row was not saved).
+- For a refused answer, `quote` and `value` stay empty on purpose, so text the
+  model may have made up never ends up in the report. `reason` is one of:
+
+| Reason | Meaning |
+|---|---|
+| `quote_not_in_posting` | the model "quoted" a sentence we did not send it |
+| `quote_is_not_about_this_field` | the sentence talks about something else (e.g. a start date, or work experience) |
+| `negated` | the sentence says the opposite, e.g. "is not required" or "no deadline" |
+| `value_not_in_quote` | the value does not match what the sentence says |
+| `impossible_date` | the date does not exist, e.g. 31 February |
+| `only_a_preference` | the sentence says "preferred", "nice to have" and similar |
+| `failed_c3_validation` | the value breaks a C3 rule |
+| `not_requested` | the model answered a field we did not ask about; the source value stays |
+
+### Try it by hand on one posting
+
+All commands run from `apps/api`. Nothing is saved to any database.
+
+**Without a model.** The repository has a sample posting and two saved model
+answers: one correct, one full of mistakes. They let you see the checks work
+without installing anything:
+
+```bash
+uv run python -m opportunity_api.ingestion.ai_extract tests/fixtures/ai_extraction/messy_posting.html --model-answer tests/fixtures/ai_extraction/good_answer.json
+```
+
+```bash
+uv run python -m opportunity_api.ingestion.ai_extract tests/fixtures/ai_extraction/messy_posting.html --model-answer tests/fixtures/ai_extraction/bad_answer.json
+```
+
+The output shows the fields C7 asks for (`fields_asked_for`), the exact
+sentences the model would receive (`sentences_sent_to_the_model`), and the result
+for each field. With `good_answer.json` every
+field is `proposed`. With `bad_answer.json` every field is `rejected` with a
+reason. Try editing either JSON file (change a date, add a skill that is not in
+the posting) and run the command again.
+
+**With a real model.** Install [Ollama](https://ollama.com), then:
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+```bash
+APP_OLLAMA_URL=http://127.0.0.1:11434 APP_OLLAMA_EXTRACT_MODEL=qwen2.5:7b uv run python -m opportunity_api.ingestion.ai_extract tests/fixtures/ai_extraction/messy_posting.html
+```
+
+You can point the command at any saved job page (`.html` or `.txt`).
+
+### Run it as part of an ingestion preview
+
+C7 is off unless you pass `--ai-extraction`. The scheduled ingestion does not
+pass it. Use a local SQLite copy of the catalogue for previews:
+
+```bash
+APP_OLLAMA_URL=http://127.0.0.1:11434 \
+APP_OLLAMA_EXTRACT_MODEL=qwen2.5:7b \
+APP_OLLAMA_TIMEOUT=10 \
+DATABASE_URL=sqlite:////absolute/path/to/local-catalogue.sqlite \
+uv run --locked --python 3.13 python -m opportunity_api.ingestion.cli \
+  --dry-run --ai-extraction --report /tmp/ingestion-c7-001.json
+```
+
+### Automated tests
+
+```bash
+uv run pytest tests/test_ingestion_ai_extract.py --no-cov
+```
+
+`--no-cov` matters when you run only this file. The project asks for 80%
+coverage of the *whole* backend, and one test file alone only exercises about
+40% of it, so without the flag pytest prints "FAIL Required test coverage"
+even though every test passed. The coverage rule is checked by the full run
+(`uv run pytest` with no file name), which CI uses.
+
+The tests never call a real model. They cover correct answers, invented quotes,
+wrong dates, negated sentences, durations mistaken for study years, "master" used
+as a verb, private details being removed, preferences, the source-wins rule, the
+model being offline during a full C5/C8 run, and the hand-testing command.
+
+### Known limits
+
+- Suggestions stay in the report. Saving them into the database would need a
+  column that records where each value came from, and an agreement with the
+  backend owner on how eligibility (A9) should treat such values.
+- Skills are suggested as "named in the posting". The posting may not say
+  whether a skill is required or only nice to have.
+- The checks understand English wording and the date formats `2027-01-15`,
+  `15 January 2027` and `January 15, 2027`. Postings in other languages get no
+  suggestions, which is the safe outcome.
+- The negation check is deliberately strict. A sentence such as "No experience
+  needed, we use Python and Git" is refused for skills even though it does name
+  them. Losing a suggestion is better than suggesting something false.
