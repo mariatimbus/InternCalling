@@ -517,7 +517,7 @@
     "identifier": "cursor",
     "careers_url": "https://jobs.ashbyhq.com/cursor",
     "domain": "cursor.com",
-    "enabled": true
+    "enabled": false
   },
   {
     "name": "Dataiku",
