@@ -97,6 +97,7 @@ def application_url(value: object) -> str:
 
 class ATSAdapter(SourceAdapter):
     provider: str
+    official_postings = True
 
     def __init__(self, employer, client: PublicJSONClient | None = None):
         if employer.provider != self.provider:
@@ -311,6 +312,7 @@ class ArbeitnowAdapter(ATSAdapter):
     """Public multi-company board (free API; postings link back to Arbeitnow)."""
 
     provider = "arbeitnow"
+    official_postings = False
     endpoint = "https://www.arbeitnow.com/api/job-board-api"
     # The board only lists jobs in Europe; small towns rarely carry a country name.
     european_source = True
