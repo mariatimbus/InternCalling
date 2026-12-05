@@ -15,7 +15,12 @@ from sqlalchemy.orm import Session
 
 from opportunity_api.ai.client import OllamaClient
 from opportunity_api.ingestion import ai_extract
-from opportunity_api.ingestion.ai_extract import MAX_CALLS, AIExtraction, ExtractionRun
+from opportunity_api.ingestion.ai_extract import (
+    MAX_CALLS,
+    MAX_EXCERPTS,
+    AIExtraction,
+    ExtractionRun,
+)
 from opportunity_api.ingestion.models import RawOpportunity
 from opportunity_api.ingestion.normalize import normalize
 from opportunity_api.ingestion.persistence import OpportunityStore
@@ -407,6 +412,39 @@ def test_quotes_that_do_not_state_the_fact_are_rejected(text, field, fact, reaso
     issues, calls = run_c7(raw(f"<p>{text}</p>"), answer(**{field: fact}))
     assert len(calls) == 1
     assert by_field(issues)[field]["reason"] == reason
+
+
+def test_a_long_posting_still_sends_evidence_for_every_field_it_asks_about():
+    # Twelve sentences about the deadline used to fill every slot, so the model
+    # was asked for the location without ever seeing the sentence about it.
+    deadlines = "".join(
+        f"<p>Deadline reminder number {number} is on the careers page.</p>" for number in range(12)
+    )
+    issues, calls = run_c7(
+        raw(deadlines + f"<p>{PLACE}</p>"),
+        answer(location={"value": "Cluj-Napoca", "quote": PLACE}),
+    )
+    prompt = json.loads(calls[0]["prompt"])
+
+    assert prompt["requested_fields"] == ["deadline", "location"]
+    assert PLACE in prompt["posting_excerpts"]
+    assert len(prompt["posting_excerpts"]) <= MAX_EXCERPTS
+    assert by_field(issues)["location"]["status"] == "proposed"
+
+
+def test_a_field_is_not_asked_for_when_its_sentences_do_not_fit():
+    # Four fields with three sentences each use all twelve slots. Skills come
+    # last and do not fit, so the model is not asked for them at all.
+    def three(sentence):
+        return "".join(f"<p>{sentence[:-1]} (copy {number}).</p>" for number in range(3))
+
+    page = three(DEADLINE) + three(DEGREE) + three(YEARS) + three(PLACE) + f"<p>{SKILLS}</p>"
+    _, calls = run_c7(raw(page), answer())
+    prompt = json.loads(calls[0]["prompt"])
+
+    assert len(prompt["posting_excerpts"]) == MAX_EXCERPTS
+    assert "skills" not in prompt["requested_fields"]
+    assert SKILLS not in prompt["posting_excerpts"]
 
 
 def test_master_as_a_verb_is_not_a_degree():

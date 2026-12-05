@@ -943,10 +943,13 @@ for a human reviewer (C9). They are **never** written into the database.
    "Master's" or "Master students" for a degree (a plain "Master Git" does not
    count), "2nd year" or "year of study" for a year of study, and so on. If there
    are no gaps, the model is not called at all.
-4. **The model gets only those sentences**, at most 12 of them, never the whole
-   page. It must fill only the gap fields and copy the exact sentence it used.
-   While the model is being called anyway, it is also given the sentences that
-   name skills, and asked for those.
+4. **The model gets only those sentences**, never the whole page: at most 3 per
+   field and at most 12 in total, so one field that is mentioned many times
+   cannot push the others out. A field is only asked for if at least one of its
+   sentences fits in those 12. The model must fill only the gap fields and copy
+   the exact sentence it used. While the model is being called anyway, it is
+   also given the sentences that name skills (if there is room), and asked for
+   those.
 5. **Every answer is checked.** The quote is split at ";" and at full stops,
    and only the parts that talk about the field count:
    - the copied sentence must be one of the sentences we sent;

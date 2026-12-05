@@ -56,9 +56,11 @@ from .validate import validate
 # How many postings may be sent to the model in one ingestion run. A local model
 # is slow, and C7 is a fallback, so a small number keeps runs short.
 MAX_CALLS = 8
-# How many sentences we send for one posting, and how long one may be. A
-# sentence longer than this cannot be quoted back, so it is not sent at all.
+# How many sentences we send for one posting, how many of them may be about the
+# same field (so one chatty field cannot crowd out the others), and how long one
+# sentence may be. A longer sentence cannot be quoted back, so it is not sent.
 MAX_EXCERPTS = 12
+MAX_PER_FIELD = 3
 MAX_QUOTE = 500
 
 # Fields that exist on the opportunity row (the C3 schema).
@@ -325,9 +327,18 @@ def prepare_request(text: str, row: NormalizedOpportunity) -> Request:
     excerpts: list[str] = []
 
     def add(field: str) -> bool:
+        """Add a few sentences about ``field`` while there is room left.
+
+        Returns True only when at least one sentence about the field is really in
+        the excerpts. A field whose sentences did not fit is not asked for, because
+        the model could not quote anything for it.
+        """
         found = [sentence for sentence in usable if _TALKS_ABOUT[field](sentence)]
-        excerpts.extend(sentence for sentence in found if sentence not in excerpts)
-        return bool(found)
+        found = found[:MAX_PER_FIELD]
+        for sentence in found:
+            if sentence not in excerpts and len(excerpts) < MAX_EXCERPTS:
+                excerpts.append(sentence)
+        return any(sentence in excerpts for sentence in found)
 
     for field in ROW_FIELDS:
         if getattr(row, field) is not None:
@@ -341,7 +352,7 @@ def prepare_request(text: str, row: NormalizedOpportunity) -> Request:
         for field in EXTRA_FIELDS:
             if add(field):
                 fields.append(field)
-    return Request(fields, excerpts[:MAX_EXCERPTS])
+    return Request(fields, excerpts)
 
 
 # ---------------------------------------------------------------------------
