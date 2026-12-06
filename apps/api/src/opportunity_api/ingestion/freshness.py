@@ -8,6 +8,7 @@ from sqlalchemy.orm import defer
 from opportunity_api.models import IngestionSourceState, Opportunity, OpportunitySourceAlias
 
 from .dedupe import utc
+from .descriptions import load_missing_descriptions
 from .normalize import canonical_url
 from .official_coverage import covered_by_official_source
 from .scope import assess_scope
@@ -101,7 +102,7 @@ class FreshnessTracker:
                     pass
         # The description is only needed for the scope re-check of live rows, so it
         # is not read for the (many) hidden ones. Rows matched earlier in the same
-        # run already have it loaded and cost nothing extra.
+        # run already have it loaded; the rest are filled in with one query.
         query = (
             select(Opportunity)
             .where(Opportunity.source == name)
@@ -109,7 +110,13 @@ class FreshnessTracker:
         )
         if not dry_run:
             query = query.with_for_update()
-        rows = self.session.scalars(query.execution_options(populate_existing=True))
+        rows = self.session.scalars(query.execution_options(populate_existing=True)).all()
+        load_missing_descriptions(
+            self.session,
+            (row for row in rows if row.is_active),
+            Opportunity.source == name,
+            Opportunity.is_active,
+        )
         for row in rows:
             seen = row.source_id in identities or row.url in urls
             expired = row.deadline is not None and utc(row.deadline) < now

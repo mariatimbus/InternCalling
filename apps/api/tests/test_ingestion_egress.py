@@ -14,7 +14,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from opportunity_api.core.database import Base
+from opportunity_api.ingestion.freshness import FreshnessTracker
 from opportunity_api.ingestion.persistence import OpportunityStore
+from opportunity_api.ingestion.report import IngestionReport
 from opportunity_api.ingestion.runner import IngestionRunner
 from opportunity_api.models import Opportunity
 from tests.test_ingestion_runner import StaticAdapter, make_raw
@@ -115,3 +117,41 @@ def test_freshness_still_checks_live_postings_against_the_scope_rules(engine):
     report = run(engine, [make_raw(SOURCE, 2, deadline_raw=None)], track_freshness=True)
 
     assert report.source(SOURCE).inactivated == 1
+
+
+def test_freshness_on_its_own_reads_live_descriptions_in_one_query(engine):
+    # Found in review: when nothing else had loaded the catalogue first (a dry run,
+    # or a source with no accepted postings), freshness read each live description
+    # with its own query.
+    run(engine, [make_raw(SOURCE, number, deadline_raw=None) for number in range(4)])
+
+    def assess():
+        with Session(engine) as session:
+            report = IngestionReport()
+            source = report.source(SOURCE)
+            source.fetched = 10
+            FreshnessTracker(session).assess(SOURCE, [], source, report)
+
+    _, reads = reads_during(engine, assess)
+
+    per_row = [s for s in reads if "opportunities.description" in s and "opportunities.id =" in s]
+    assert per_row == []
+    assert len([s for s in reads if "opportunities.description" in s]) == 1
+
+
+def test_loading_descriptions_keeps_an_unsaved_edit(engine):
+    # Found in review: loading descriptions replaced an edit that was made in the
+    # same session but not saved yet.
+    record = make_raw(SOURCE, 1, deadline_raw=None)
+    run(engine, [record])
+
+    with Session(engine, autoflush=False) as session:
+        row = session.scalar(select(Opportunity).where(Opportunity.source_id == record.source_id))
+        row.description = "Edited, not saved yet."
+        OpportunityStore(session)._identities()  # builds the catalogue snapshot
+        assert row.description == "Edited, not saved yet."
+        session.commit()
+
+    with Session(engine) as check:
+        stored = check.scalar(select(Opportunity).where(Opportunity.source_id == record.source_id))
+        assert stored.description == "Edited, not saved yet."
