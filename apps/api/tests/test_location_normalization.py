@@ -22,6 +22,8 @@ from tests.test_opportunities import make_opportunity
         ("33100, Nordrhein-Westfalen, Deutschland", ("DE", None, False)),
         ("München, Bayern, Germany", ("DE", "Munich", False)),
         ("Munich Office", ("DE", "Munich", False)),
+        ("Stuttgart Schockenriedstr. 17", ("DE", "Stuttgart", False)),
+        ("Berlin Hauptstraße 5a", ("DE", "Berlin", False)),
         ("London, England, UK", ("GB", "London", False)),
         ("Belfast, Northern Ireland", ("GB", "Belfast", False)),
         ("Dublin, IE", ("IE", "Dublin", False)),
