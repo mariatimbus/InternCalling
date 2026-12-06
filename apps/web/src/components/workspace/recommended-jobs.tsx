@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Drawer } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { opportunitySummary } from "@/lib/opportunities";
+import { opportunitySummary, postedAgo } from "@/lib/opportunities";
 import { degreeLabels, safeJobSource, studyYears } from "@/components/jobs/opportunity-details";
 import { OpportunityDetailView, opportunityDisplayDate } from "@/components/jobs/opportunity-detail-view";
 import type { OpportunityAssessment } from "@/lib/api/opportunity-assessment";
@@ -24,7 +24,8 @@ export type RankedOpportunity = {
 };
 function summary({ opportunity: job, match, companyLogoUrl }: RankedOpportunity): JobSummary {
   const card = opportunitySummary(job);
-  return { ...card, initials: job.organization?.trim() ? card.initials : "–",
+  // The card metadata already says when it was posted.
+  return { ...card, postedLabel: "", initials: job.organization?.trim() ? card.initials : "–",
     companyLogoUrl: companyLogoUrl ?? logoFor("url" in job ? job.company_domain : null, "source" in job ? job.source : null) ?? organizationLogo(job.organization),
     matchScore: match?.score ?? null, eligibility: match?.eligibility ?? "unknown", matchReason: topReason(match?.reasons), matchRequirements: match?.requirements };
 }
@@ -33,7 +34,7 @@ function cardMetadata(job: RankedOpportunity["opportunity"]) {
   const fields = [deadline];
   if ("url" in job) {
     fields.push(
-      { label: "Posted", value: opportunityDisplayDate(job.posted_at) },
+      { label: "Posted", value: postedAgo(job.posted_at) },
       { label: "Degree level", value: job.degree_level ? degreeLabels[job.degree_level] : undefined },
       { label: "Study year", value: studyYears(job.study_year) },
     );
