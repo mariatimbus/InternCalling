@@ -185,6 +185,11 @@ unchanged. See [English catalog display](english-catalog.md) for cache preparati
 and hosting requirements. The `search` filter still searches the persisted employer
 text; it does not index translated display text.
 
+`country` (ISO 3166-1 alpha-2), `city` and `is_remote` are derived from `location`
+at ingestion (`ingestion/countries.py`). Local spellings map to one code
+("Nederland", "The Netherlands" → `NL`). Unknown places, and postings in several
+countries, have `country: null`.
+
 ```json
 {
   "id": "1d9a…",
@@ -193,6 +198,9 @@ text; it does not index translated display text.
   "organization": "Example Corp",
   "opportunity_type": "internship",
   "location": "Berlin",
+  "country": "DE",
+  "city": "Berlin",
+  "is_remote": false,
   "url": "https://example.com/job/1",
   "source": "example",
   "source_id": "1",
