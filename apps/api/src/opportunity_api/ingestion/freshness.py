@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import select, update
+from sqlalchemy.orm import defer
 
 from opportunity_api.models import IngestionSourceState, Opportunity, OpportunitySourceAlias
 
@@ -98,7 +99,14 @@ class FreshnessTracker:
                     urls.add(canonical_url(url))
                 except ValueError:
                     pass
-        query = select(Opportunity).where(Opportunity.source == name)
+        # The description is only needed for the scope re-check of live rows, so it
+        # is not read for the (many) hidden ones. Rows matched earlier in the same
+        # run already have it loaded and cost nothing extra.
+        query = (
+            select(Opportunity)
+            .where(Opportunity.source == name)
+            .options(defer(Opportunity.description))
+        )
         if not dry_run:
             query = query.with_for_update()
         rows = self.session.scalars(query.execution_options(populate_existing=True))

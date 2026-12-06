@@ -935,6 +935,24 @@ Two rules came out of the launch data review
   already stored are hidden by the next freshness check. The company is matched
   by name (`ingestion/official_coverage.py`).
 
+### Keeping database reads small (egress)
+
+Everything ingestion reads from the hosted database counts as Supabase egress.
+Descriptions are about 95% of a row's size, so a run reads them only where it
+needs them:
+
+- The catalogue snapshot loads every row **without** its description, plus one
+  query with the descriptions of live postings (updates compare all fields).
+- Freshness reads a source's rows without descriptions; the scope re-check of
+  live rows reuses the descriptions already loaded.
+- A hidden posting that returns to its feed loads its own description once.
+- A dry run reads no descriptions at all.
+
+A run therefore makes the same three snapshot reads however large the catalogue
+gets, and hidden postings (most of the table over time) cost almost nothing.
+`tests/test_ingestion_egress.py` keeps it that way. How often the job runs is
+the other half of the egress budget.
+
 ## C7: AI help for messy postings
 
 ### In one paragraph
