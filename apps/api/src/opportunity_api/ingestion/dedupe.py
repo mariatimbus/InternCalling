@@ -17,6 +17,16 @@ from .report import IngestionError
 
 # Only known language selectors may differ when considering a weak fingerprint.
 LANGUAGE_PARAMS = frozenset({"lang", "language", "locale"})
+_OFFICIAL_FAMILIES = {"ashby", "careers", "greenhouse", "lever", "smartrecruiters"}
+
+
+def is_aggregator_source(source: str) -> bool:
+    return source.startswith("arbeitnow.")
+
+
+def is_official_source(source: str) -> bool:
+    family, _, employer = source.partition(".")
+    return bool(employer) and family in _OFFICIAL_FAMILIES
 
 
 def storage_id(record: Any) -> str:
@@ -73,13 +83,42 @@ class IdentityMatch:
     record: Any
 
 
+def is_official_promotion(record: Any, match: IdentityMatch | None) -> bool:
+    """True when an official record proves it is the same posting as an aggregator row.
+
+    Only strong evidence counts: the same provider identity (through an alias) or the
+    exact canonical URL. A weak fingerprint or similar text never promotes a row.
+    """
+    return (
+        match is not None
+        and match.kind in ("provider_id", "url")
+        and is_official_source(record.source)
+        and explicit_id(record) is not None
+        and is_aggregator_source(match.record.source)
+    )
+
+
 class Deduplicator:
     """A fresh instance per run. Matching never mutates an opportunity."""
 
     def __init__(self) -> None:
         self.providers: dict[tuple[str, str], Any] = {}
+        # Other feeds' identities for a row (source aliases). Kept apart so that
+        # forgetting and re-remembering an updated row does not drop them.
+        self.aliases: dict[tuple[str, str], Any] = {}
         self.urls: dict[str, list[Any]] = {}
         self.fingerprints: dict[str, list[Any]] = {}
+
+    def remember_alias(self, source: str, source_id: str, record: Any) -> None:
+        self.aliases[(source, source_id)] = record
+
+    def replace(self, old: Any, new: Any) -> None:
+        """Swap a row for its updated copy, keeping the aliases that point at it."""
+        self.forget(old)
+        self.remember(new)
+        for key, value in self.aliases.items():
+            if value is old:
+                self.aliases[key] = new
 
     def remember(self, record: Any) -> None:
         if key := explicit_id(record):
@@ -104,7 +143,11 @@ class Deduplicator:
 
     def find(self, record: Any, *, allow_update: bool = False) -> IdentityMatch | None:
         key = explicit_id(record)
-        primary = self.providers.get((record.source, key)) if key else None
+        primary = None
+        if key:
+            primary = self.providers.get((record.source, key)) or self.aliases.get(
+                (record.source, key)
+            )
         url = canonical_url(record.url)
         urls = self.urls.get(url, [])
         if primary is not None:

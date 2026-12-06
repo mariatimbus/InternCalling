@@ -37,6 +37,8 @@
   --color-accent: var(--color-royal-blue);
   --color-accent-hover: var(--color-indigo);
   --color-logo-surface: var(--color-warm-white);
+  /* Company initials when no logo is known: a pale blue tile, royal blue letters (5.7:1). */
+  --color-mark-surface: var(--color-pale-blue);
   --color-danger-surface: #fff1f2;
   --color-danger-border: #be123c;
   --color-danger-foreground: #881337;

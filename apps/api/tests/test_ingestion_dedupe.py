@@ -1,6 +1,7 @@
 """C3 identity priority and safe repeat imports, without a hosted database."""
 
 from datetime import UTC, datetime
+from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -13,7 +14,13 @@ from opportunity_api.ingestion.persistence import NormalizedOpportunity, Opportu
 from opportunity_api.ingestion.report import IngestionError
 from opportunity_api.ingestion.runner import IngestionRunner
 from opportunity_api.ingestion.smoke import FixtureAdapter
-from opportunity_api.models import Application, Opportunity, User
+from opportunity_api.ingestion.sources.ats import GreenhouseAdapter
+from opportunity_api.ingestion.sources.employers import Employer
+from opportunity_api.models import Application, Opportunity, OpportunitySourceAlias, User
+
+OFFICIAL_URL = "https://boards.greenhouse.io/acme-fixture/jobs/12345"
+OFFICIAL_SOURCE = "greenhouse.acme-fixture"
+AGGREGATOR_SOURCE = "arbeitnow.fixture"
 
 
 def record(**changes):
@@ -387,3 +394,135 @@ def test_regression_fingerprint_is_useful_without_overriding_provider_or_url_ids
     rows = list(store.session.scalars(select(Opportunity)))
     assert len(rows) == 4
     assert {"provider-1", "provider-2"} <= {row.source_id for row in rows}
+
+
+def provenance_feeds(aggregator_url=OFFICIAL_URL + "?utm_source=fixture"):
+    employer = Employer(
+        provider="greenhouse",
+        identifier="acme-fixture",
+        name="Acme",
+        careers_url="https://boards.greenhouse.io/acme-fixture",
+        enabled=True,
+    )
+    client = Mock()
+    client.get.return_value = {
+        "jobs": [
+            {
+                "id": 12345,
+                "title": "Software Intern",
+                "absolute_url": OFFICIAL_URL,
+                "location": {"name": "Berlin, Germany"},
+                "content": "Build official Python tools.",
+            }
+        ]
+    }
+    aggregator = RawOpportunity(
+        source=AGGREGATOR_SOURCE,
+        source_id="syndicated-12345",
+        source_url=aggregator_url,
+        title="Software Intern",
+        organization="Acme",
+        location="Berlin, Germany",
+        description="Secondary description.",
+        deadline_raw="01/02/2027",
+    )
+    return GreenhouseAdapter(employer, client), FixtureAdapter(aggregator.source, [aggregator])
+
+
+def alias_map(store):
+    return {
+        (alias.source, alias.source_id): alias.opportunity_id
+        for alias in store.session.scalars(select(OpportunitySourceAlias))
+    }
+
+
+@pytest.mark.parametrize("official_first", [True, False])
+def test_official_source_owns_a_shared_posting_in_either_order(store, official_first):
+    """Scenarios A and B end in the same state: one UUID, official owner, both identities."""
+    official, aggregator = provenance_feeds()
+    ordered = [official, aggregator] if official_first else [aggregator, official]
+    store.publish = True
+    initial = IngestionRunner(store).run(ordered)
+    assert initial.totals().created == 1
+    promoted = any(issue.code == "official_source_promoted" for issue in initial.issues)
+    assert promoted is (not official_first)
+
+    saved = store.session.scalar(select(Opportunity))
+    original_id = saved.id
+    assert (saved.source, saved.source_id, saved.url) == (OFFICIAL_SOURCE, "12345", OFFICIAL_URL)
+    assert saved.description == "Build official Python tools."
+    assert saved.is_active
+    identities = {(OFFICIAL_SOURCE, "12345"), (AGGREGATOR_SOURCE, "syndicated-12345")}
+    assert alias_map(store) == dict.fromkeys(identities, original_id)
+
+    app = Application(
+        user=User(email="application@example.invalid", full_name="Fixture"),
+        opportunity=saved,
+    )
+    store.session.add(app)
+    store.session.commit()
+    app_id = app.id
+    before = saved.source, saved.source_id, saved.description, saved.updated_at, saved.is_active
+    for dry_run in (True, False, False):
+        report = IngestionRunner(store, dry_run=dry_run).run(reversed(ordered))
+        totals = report.totals()
+        assert totals.failed == totals.created == totals.would_create == 0
+        assert not any(issue.code == "official_source_promoted" for issue in report.issues)
+        store.session.expire_all()
+        assert [row.id for row in store.session.scalars(select(Opportunity))] == [original_id]
+        assert store.session.get(Application, app_id).opportunity_id == original_id
+        assert (
+            saved.source,
+            saved.source_id,
+            saved.description,
+            saved.updated_at,
+            saved.is_active,
+        ) == before
+        assert alias_map(store) == dict.fromkeys(identities, original_id)
+
+
+def test_secondary_review_cannot_hold_or_update_an_official_opportunity(store):
+    official = record(
+        source=OFFICIAL_SOURCE, source_id="12345", url=OFFICIAL_URL, description="Official text"
+    )
+    store.publish = True
+    store.upsert(official)
+    store.commit()
+    secondary = record(
+        source=AGGREGATOR_SOURCE,
+        source_id="syndicated-12345",
+        url=OFFICIAL_URL,
+        description="Secondary text",
+    )
+    secondary._requires_review = True
+    assert store.hold_for_review(secondary) is False
+    assert store.upsert(secondary) == "duplicate"
+    store.commit()
+    saved = store.session.scalar(select(Opportunity))
+    assert saved.is_active and saved.description == "Official text"
+
+
+def test_similar_official_and_aggregator_urls_remain_distinct(store):
+    official, aggregator = provenance_feeds("https://jobs.example.invalid/roles/syndicated")
+    report = IngestionRunner(store).run([aggregator, official])
+    assert report.totals().created == 2
+    assert {row.source for row in store.session.scalars(select(Opportunity))} == {
+        AGGREGATOR_SOURCE,
+        OFFICIAL_SOURCE,
+    }
+
+
+def test_conflicting_official_id_and_aggregator_url_do_not_merge_two_rows(store):
+    second_url = "https://boards.greenhouse.io/acme-fixture/jobs/54321"
+    saved_official = record(source=OFFICIAL_SOURCE, source_id="12345", url=OFFICIAL_URL)
+    saved_aggregator = record(source=AGGREGATOR_SOURCE, source_id="secondary", url=second_url)
+    store.upsert(saved_official)
+    store.upsert(saved_aggregator)
+    store.commit()
+    before = {row.id: (row.source, row.url) for row in store.session.scalars(select(Opportunity))}
+    with pytest.raises(IngestionError) as error:
+        store.upsert(saved_official.model_copy(update={"url": second_url}))
+    assert error.value.code == "identity_conflict" and error.value.review
+    assert {
+        row.id: (row.source, row.url) for row in store.session.scalars(select(Opportunity))
+    } == before

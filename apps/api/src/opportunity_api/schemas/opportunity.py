@@ -23,6 +23,10 @@ class OpportunityResponse(BaseModel):
     organization: str | None
     opportunity_type: OpportunityType
     location: str | None
+    # ISO 3166-1 alpha-2, derived from location; null when unknown or several countries.
+    country: str | None = None
+    city: str | None = None
+    is_remote: bool = False
     url: str
     source: str
     source_id: str
@@ -50,3 +54,11 @@ class PaginatedOpportunityResponse(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class OpportunityCounts(BaseModel):
+    """Active postings per opportunity type and per ISO country code (unknown omitted)."""
+
+    types: dict[str, int]
+    countries: dict[str, int]
+    remote: int

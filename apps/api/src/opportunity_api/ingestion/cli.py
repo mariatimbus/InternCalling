@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from opportunity_api.models import Opportunity
 
+from .ai_extract import AIExtraction
 from .database import checked_url, explicit_database_url, ingestion_session
 from .freshness import expire_past_deadlines
 from .persistence import OpportunityStore
@@ -60,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="succeed when some sources fail but at least one source was ingested",
     )
+    parser.add_argument(
+        "--ai-extraction", action="store_true", help="include optional A11 proposals for C9 review"
+    )
     args = parser.parse_args(argv)
     try:
         registry = build_registry(providers=args.providers, employers=args.employers)
@@ -96,7 +100,10 @@ def main(argv: list[str] | None = None) -> int:
                 started = time.monotonic()
                 # Hosts download in parallel; each finished source is processed at once.
                 report = IngestionRunner(
-                    store, dry_run=args.dry_run, track_freshness=args.freshness
+                    store,
+                    dry_run=args.dry_run,
+                    track_freshness=args.freshness,
+                    ai_extraction=AIExtraction.from_settings() if args.ai_extraction else None,
                 ).run(prefetch(adapters))
                 if args.apply and args.freshness:
                     expired = expire_past_deadlines(session)

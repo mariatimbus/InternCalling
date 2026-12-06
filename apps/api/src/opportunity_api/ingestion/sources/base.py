@@ -18,6 +18,11 @@ from ..models import RawOpportunity
 class SourceAdapter(ABC):
     """Fetches raw postings from one opportunity source."""
 
+    official_postings = False
+    #: True when the feed lists every live posting, so a missing posting has closed.
+    #: Set it to False for feeds that only show a window of their postings.
+    complete_listing = True
+
     #: Stable source key, stored on ``RawOpportunity.source`` (e.g. "greenhouse").
     source_name: str
 
