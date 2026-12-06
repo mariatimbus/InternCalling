@@ -21,7 +21,6 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer
-from sqlalchemy.orm.attributes import set_committed_value
 
 from opportunity_api.models import (
     Opportunity,
@@ -39,6 +38,7 @@ from .dedupe import (
     storage_id,
     utc,
 )
+from .descriptions import load_missing_descriptions
 from .normalize import canonical_url, clean_text
 from .report import IngestionError, Notice
 
@@ -237,11 +237,7 @@ class OpportunityStore:
         rows are almost always live, so loading only those keeps a run at a fixed
         number of reads. A hidden row that comes back loads its own on first use.
         """
-        query = select(Opportunity.id, Opportunity.description).where(Opportunity.is_active)
-        with self.session.no_autoflush:
-            for row_id, description in self.session.execute(query):
-                if (row := rows.get(row_id)) is not None:
-                    set_committed_value(row, "description", description)
+        load_missing_descriptions(self.session, rows.values(), Opportunity.is_active)
 
     def _alias_rows(self) -> Iterable[OpportunitySourceAlias]:
         with self.session.no_autoflush:
