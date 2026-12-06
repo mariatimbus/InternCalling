@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from urllib.parse import quote, urlencode, urlsplit
 
 from ..models import RawOpportunity
+from ..normalize import clean_html
 from ..scope import maybe_student_title
 from .base import SourceAdapter
 from .http import PublicJSONClient
@@ -308,6 +309,51 @@ ARBEITNOW_FOOTER = re.compile(
 )
 
 
+# Arbeitnow sometimes puts a job title in company_name ("Signal Processing Engineer (f/m/d)").
+JOB_TITLE_WORDS = re.compile(
+    r"[()]|\b(?:engineer|developer|intern(?:ship)?|manager|scientist|analyst|specialist|"
+    r"consultant|designer|researcher|architect|assistant|trainee|werkstudent\w*|praktik\w*|"
+    r"working\s+student|m/w/d|f/m/d|w/m/d)\b",
+    re.I,
+)
+ARBEITNOW_COMPANY_SLUG = re.compile(r"/companies/([a-z0-9]+(?:-[a-z0-9]+)*)/", re.I)
+# "Harmattan AI is a next-generation ...", "At Harmattan AI, we ..." near the top of the text.
+STATED_COMPANY = re.compile(
+    r"(?:^|\n)(?:At )?([A-Z][\w&.'-]*(?: [A-Z][\w&.'-]*){0,3})(?: is (?:a|an|the)\b|, we\b)"
+)
+
+
+def _capitals(value: str) -> int:
+    return sum(char.isupper() for char in value)
+
+
+def _slugify(value: str) -> str:
+    return "-".join(re.findall(r"[a-z0-9]+", value.lower()))
+
+
+def arbeitnow_company(name: str, url: str, description: str | None) -> str:
+    """The real company when Arbeitnow's company_name is a job title; else the feed's name.
+
+    Order: the company slug in the posting URL (unless the slug is just the job title),
+    then the company the description names in its opening lines. Nothing found: unchanged.
+    """
+    text_ = clean_html(description) or ""
+    if not JOB_TITLE_WORDS.search(name):
+        # Arbeitnow title-cases names ("Harmattan Ai"); restore capitals the text uses.
+        found = re.search(r"\b" + re.escape(name) + r"\b", text_, re.I)
+        spelled = found.group(0) if found else name
+        return spelled if not spelled.isupper() and _capitals(spelled) > _capitals(name) else name
+    slug = ARBEITNOW_COMPANY_SLUG.search(url)
+    if slug and slug.group(1).lower() != _slugify(name):
+        words = slug.group(1).split("-")
+        spelled = re.search(r"\b" + r"[\s-]+".join(map(re.escape, words)) + r"\b", text_, re.I)
+        return spelled.group(0) if spelled else " ".join(word.capitalize() for word in words)
+    stated = STATED_COMPANY.search(text_[:600])
+    if stated and not JOB_TITLE_WORDS.search(stated.group(1)):
+        return stated.group(1)
+    return name
+
+
 class ArbeitnowAdapter(ATSAdapter):
     """Public multi-company board (free API; postings link back to Arbeitnow)."""
 
@@ -347,4 +393,5 @@ class ArbeitnowAdapter(ATSAdapter):
             description=ARBEITNOW_FOOTER.sub("", raw.get("description") or "") or None,
             posted=raw.get("created_at"),
         )
-        return record.model_copy(update={"organization": text(raw["company_name"])[:255]})
+        company = arbeitnow_company(text(raw["company_name"]), raw["url"], raw.get("description"))
+        return record.model_copy(update={"organization": company[:255]})

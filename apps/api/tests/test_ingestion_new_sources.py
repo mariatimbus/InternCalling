@@ -232,3 +232,44 @@ def test_arbeitnow_footer_is_not_part_of_the_posting():
     assert ARBEITNOW_FOOTER.sub("", "<p>Find bugs on Arbeitnow's API.</p>") == (
         "<p>Find bugs on Arbeitnow's API.</p>"
     )
+
+
+def test_arbeitnow_job_title_in_company_name_falls_back_to_the_company():
+    """Launch data review: 4 Harmattan AI postings showed a job title as the company."""
+    from opportunity_api.ingestion.sources.ats import arbeitnow_company
+
+    title = "Signal Processing Engineer (RF Processing & Analytics)"
+    # The feed URL slug is the job title too, so only the description names the company.
+    title_slug = "https://www.arbeitnow.fr/jobs/companies/signal-processing-engineer-rf-processing-analytics/c2-optronic-system-intern-paris-135822"
+    company_slug = (
+        "https://www.arbeitnow.ch/jobs/companies/harmattan-ai/gnc-engineer-intern-lausanne-300382"
+    )
+    described = (
+        "<p>About Us</p><p>Harmattan AI is a next-generation defense prime building "
+        "autonomous systems.</p>"
+    )
+    assert arbeitnow_company(title, title_slug, described) == "Harmattan AI"
+    assert arbeitnow_company(title, company_slug, described) == "Harmattan AI"
+    assert arbeitnow_company(title, company_slug, "<p>No name.</p>") == "Harmattan Ai"
+    assert arbeitnow_company("Harmattan Ai", company_slug, described) == "Harmattan AI"
+    assert arbeitnow_company(title, title_slug, "<p>At Acme Robotics, we build.</p>") == (
+        "Acme Robotics"
+    )
+    # Nothing better is known: keep what the feed says rather than guess.
+    assert arbeitnow_company(title, title_slug, "<p>Join our team.</p>") == title
+    # Normal names stay unchanged.
+    for name in ["Acme GmbH", "Engineering Solutions GmbH", "N26", "Zalando SE", "Epicgames"]:
+        text = described + "<p>ACME GMBH, engineering solutions gmbh, epicgames.com</p>"
+        assert arbeitnow_company(name, company_slug, text) == name
+
+    row = {
+        "slug": "harmattan-1",
+        "company_name": title,
+        "title": "C2 Optronic System Intern",
+        "description": described,
+        "url": title_slug,
+        "location": "Paris",
+    }
+    adapter = ArbeitnowAdapter(employer("arbeitnow", "board"), Client({"data": [row], "links": {}}))
+    [record] = list(adapter.fetch())
+    assert record.organization == "Harmattan AI"
