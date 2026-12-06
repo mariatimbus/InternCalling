@@ -138,7 +138,12 @@ CITY_SPELLINGS = {
 }  # fmt: skip
 _REMOTE = re.compile(r"\bremote\b", re.I)
 # Labels around a city name: "Paris offices", "Hamburg (hybrid)", "The Hague - hybrid".
-_CITY_NOISE = re.compile(r"\s*(?:\(.*?\)|-\s*hybrid\b.*|\b(?:office|offices|hybrid)\b)\s*", re.I)
+# A trailing German street and house number ("Stuttgart Schockenriedstr. 17") is not the city.
+_CITY_NOISE = re.compile(
+    r"\s*(?:\(.*?\)|-\s*hybrid\b.*|\b(?:office|offices|hybrid)\b)\s*"
+    r"|\s+\S*?(?:str(?:aße|asse|\.)?|weg|platz|allee|gasse)\s+\d+\w*\s*$",
+    re.I,
+)
 
 
 def _country(part: str, *, first: bool) -> str | None:
