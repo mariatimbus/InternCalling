@@ -35,6 +35,7 @@ from ..schemas.matching import (
     MatchingProfile,
     MatchResult,
 )
+from ..schemas.opportunity import OpportunityCounts
 from ..schemas.recommendation import Recommendation, RecommendationPage
 from ..schemas.workspace import WORK_TYPES, experience_type
 from .deps import get_current_user
@@ -55,6 +56,8 @@ def _apply_filters(
     degree_level: OpportunityDegreeLevel | None,
     location: str | None,
     is_active: bool | None,
+    country: str | None = None,
+    remote: bool | None = None,
     deadline_after: datetime | None,
     deadline_before: datetime | None,
     search: str | None,
@@ -74,6 +77,10 @@ def _apply_filters(
         stmt = stmt.where(Opportunity.location.ilike(f"%{location}%"))
     if is_active is not None:
         stmt = stmt.where(Opportunity.is_active == is_active)
+    if country:
+        stmt = stmt.where(Opportunity.country == country.upper())
+    if remote is not None:
+        stmt = stmt.where(Opportunity.is_remote == remote)
     if deadline_after is not None:
         stmt = stmt.where(Opportunity.deadline >= deadline_after)
     if deadline_before is not None:
@@ -99,6 +106,8 @@ def list_opportunities(
     degree_level: OpportunityDegreeLevel | None = None,
     study_year: Annotated[int | None, Query(ge=1, le=6)] = None,
     location: str | None = None,
+    country: Annotated[str | None, Query(pattern="^[A-Za-z]{2}$")] = None,
+    remote: bool | None = None,
     # Public listings never include hidden (inactive or under review) postings.
     is_active: bool = True,
     deadline_after: datetime | None = None,
@@ -113,6 +122,8 @@ def list_opportunities(
         opportunity_type=opportunity_type,
         degree_level=degree_level,
         location=location,
+        country=country,
+        remote=remote,
         is_active=is_active,
         deadline_after=deadline_after,
         deadline_before=deadline_before,
@@ -149,6 +160,24 @@ def list_opportunities(
         items = matches[start : start + page_size]
 
     return PaginatedOpportunityResponse(items=items, page=page, page_size=page_size, total=total)
+
+
+@router.get("/counts", response_model=OpportunityCounts)
+def opportunity_counts(db: Db) -> OpportunityCounts:
+    """Active postings per type and per country: the totals the list returns for each filter."""
+
+    def grouped(column) -> dict[str, int]:
+        rows = db.execute(
+            select(column, func.count()).where(Opportunity.is_active).group_by(column)
+        )
+        return {getattr(key, "value", key): count for key, count in rows if key is not None}
+
+    remote = db.scalar(select(func.count()).where(Opportunity.is_active, Opportunity.is_remote))
+    return OpportunityCounts(
+        types=grouped(Opportunity.opportunity_type),
+        countries=grouped(Opportunity.country),
+        remote=remote or 0,
+    )
 
 
 @lru_cache

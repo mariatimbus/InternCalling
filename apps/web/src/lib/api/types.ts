@@ -18,6 +18,8 @@ export type Opportunity = {
   degree_level?: "bachelor" | "master" | "both" | null; study_year?: number[] | null;
 };
 export type OpportunityPage = { items: Opportunity[]; page: number; page_size: number; total: number };
+/** Active postings per type and ISO country code; types and countries with none are left out. */
+export type OpportunityCounts = { types: Record<string, number>; countries: Record<string, number>; remote: number };
 export type Match = {
   score: number;
   eligibility: "eligible" | "possibly_eligible" | "not_eligible" | "unknown";
