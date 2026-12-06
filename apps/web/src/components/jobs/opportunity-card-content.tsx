@@ -19,13 +19,15 @@ export function opportunityCardClasses(selected = false, density: CardDensity = 
 }
 
 /** Shared information hierarchy; callers provide a native link or button as the heading. */
-export function OpportunityCardContent({ job, heading, action, density = "comfortable", applied = false, showMatch = true }: {
+export function OpportunityCardContent({ job, heading, action, density = "comfortable", applied = false, showMatch = true, showDescription = true }: {
   job: JobSummary;
   heading: ReactNode;
   action?: ReactNode;
   density?: CardDensity;
   applied?: boolean;
   showMatch?: boolean;
+  /** Short lists (home page) leave the snippet out to keep cards low. */
+  showDescription?: boolean;
 }) {
   if (density === "compact") return <>
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -78,7 +80,7 @@ export function OpportunityCardContent({ job, heading, action, density = "comfor
         {job.workMode && <p className="flex items-center gap-2"><Icon name="clock" className="size-4" />{job.workMode}</p>}
         {(job.deadlineText || job.deadlineLabel) && <p className="flex items-start gap-2"><Icon name="calendar" className="mt-0.5 size-4" />{job.deadlineText ?? job.deadlineLabel}</p>}
       </div>
-      {descriptionSnippet(job.description) && <p className="reading-text mt-3 line-clamp-2">{descriptionSnippet(job.description)}</p>}
+      {showDescription && descriptionSnippet(job.description) && <p className="reading-text mt-3 line-clamp-2">{descriptionSnippet(job.description)}</p>}
       {(job.skills.length > 0 || applied) && <div className="mt-3 flex flex-wrap gap-1.5">{job.skills.slice(0, 5).map((skill) => <Badge key={skill}>{skill}</Badge>)}{applied && <Badge variant="accent">Applied</Badge>}</div>}
       {showMatch && (job.matchRequirements?.length
         ? <div className="mt-3"><MatchChips requirements={job.matchRequirements} /></div>
