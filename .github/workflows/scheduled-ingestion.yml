@@ -1,8 +1,10 @@
-name: Scheduled ingestion (every 10 minutes)
+name: Scheduled ingestion (daily)
 on:
   schedule:
-    # GitHub runs schedules best-effort; a busy hour can delay or skip a slot.
-    - cron: "*/10 * * * *"
+    # Daily, as C8 specified: freshness counts one missing day per day anyway, and every
+    # run reads the catalogue snapshot (Supabase egress). GitHub runs schedules
+    # best-effort; a busy hour can delay or skip a slot.
+    - cron: "0 5 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -60,7 +62,9 @@ jobs:
         shell: bash
         run: |
           if [ -s "$REPORT_PATH" ]; then
-            uv run python -m opportunity_api.ingestion.summary "$REPORT_PATH" >> "$GITHUB_STEP_SUMMARY"
+            # Healthy sources are saved first (--allow-partial); a failed source or a health
+            # warning then turns the job red, with one annotation per problem.
+            uv run python -m opportunity_api.ingestion.summary "$REPORT_PATH" --fail-on-source-problems 2>&1 >> "$GITHUB_STEP_SUMMARY"
           else
             echo "No usable ingestion report was produced; inspect the failed setup/execution step." >> "$GITHUB_STEP_SUMMARY"
           fi

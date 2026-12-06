@@ -25,16 +25,16 @@ async function screenshot(name) { const result = await send("Page.captureScreens
 
 try {
   await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await navigate("/"); await until("document.querySelectorAll('main article a[target=_blank]').length > 0");
+  await navigate("/"); await until("document.querySelectorAll('main article a[href*=opportunities]').length > 0");
   await check("home contains real opportunities without fictional workspace wording", "!/demo|fictional|example internships|illustrative/i.test(document.body.innerText)");
-  let urls = await evaluate("[...document.querySelectorAll('main article a[target=_blank]')].map(link => link.href)");
+  let urls = await evaluate("[...document.querySelectorAll('main article a[href*=opportunities]')].map(link => link.href)");
   assert.ok(urls.length && urls.every((url) => official.has(url)), "home links come from the real API catalog");
   await screenshot("home-desktop");
   await navigate("/explore"); await until("document.querySelectorAll('main article').length === 12");
   await check("catalog shows the actual database total", `document.querySelector('main').innerText.includes('${catalog.total} opportunities')`);
   const all = new Set();
   for (let page = 1; page <= Math.ceil(catalog.total / 12); page++) {
-    await navigate(`/explore?page=${page}`); await until("document.querySelector('main article a[target=_blank]')");
+    await navigate(`/explore?page=${page}`); await until("document.querySelector('main article a[href*=opportunities]')");
     urls = await evaluate("[...document.querySelectorAll('main article h3 a')].map(link => link.href)");
     for (const url of urls) { assert.ok(official.has(url)); all.add(url); }
   }

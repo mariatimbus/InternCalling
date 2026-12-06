@@ -1,0 +1,42 @@
+name: Arbeitnow link check (daily)
+on:
+  schedule:
+    # Once a day, after the night's ingestion runs (06:15 UTC).
+    - cron: "15 6 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Read-only preview or approved persistence
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+permissions:
+  contents: read
+concurrency:
+  # Same group as ingestion: never write the catalogue at the same time.
+  group: scheduled-ingestion
+  cancel-in-progress: false
+jobs:
+  link-check:
+    if: vars.INGESTION_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    environment: ingestion-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.INGESTION_DATABASE_URL }}
+      RUN_MODE: ${{ github.event.inputs.mode || 'apply' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        with:
+          python-version: "3.13"
+      - run: uv sync --project apps/api --locked
+      - name: Check up to 100 Arbeitnow pages; HTTP 410 hides the posting
+        working-directory: apps/api
+        shell: bash
+        run: |
+          if [ "$RUN_MODE" = apply ]; then
+            uv run python -m opportunity_api.ingestion.link_check --apply --allow-hosted --limit 100 | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            uv run python -m opportunity_api.ingestion.link_check --dry-run --limit 100 | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

@@ -840,7 +840,8 @@ without live HTTP or hosted database calls. No schema migration or public API ch
 ## C8 scheduler and conservative freshness
 
 `scheduled-ingestion.yml` runs fixture-only smoke separately from configured live
-sources. It is scheduled **every 10 minutes** (GitHub runs schedules best-effort, on
+sources. It is scheduled **once a day at 05:00 UTC** (every 10 minutes until
+Dec 2026; daily as C8 asked, to stay within Supabase egress; GitHub runs schedules best-effort, on
 the default branch after release; a busy hour can delay or skip a slot). A full run
 over ~170 sources takes under 2 minutes locally: hosts download in parallel (one
 worker per host, so per-host spacing and robots rules are unchanged) and each finished
@@ -849,7 +850,8 @@ rather than overlaps runs. Manual dispatch defaults to dry-run.
 
 Because GitHub's schedule rarely fires for this repository, Supabase also starts the
 workflow: migration `20261124100000_ingestion_dispatch_cron.sql` schedules the
-`dispatch-ingestion` `pg_cron` job (every 10 minutes, `mode=apply` on `main`) through
+`dispatch-ingestion` `pg_cron` job (daily at 05:00 UTC since
+`20261206130000_ingestion_dispatch_daily.sql`, `mode=apply` on `main`) through
 `pg_net`. Its token lives only in Vault as `github_dispatch_token`: a fine-grained
 token with **Actions: read and write** on this repository alone. Without the secret
 the job sends nothing. Check results in `net._http_response` (204 = dispatched); to
@@ -871,8 +873,11 @@ Obvious non-European places (US state codes, major US/Asian cities) are rejected
 rather than queued for review. Business-function titles (marketing, sales, legal,
 HR, finance, content...) are not STEM unless the title itself is technical. With
 `--publish`, a live posting that the current rules reject is hidden again.
-`--allow-partial` keeps a run green when individual boards fail, but fails when every
-source fails; failed sources are still listed in the report and summary.
+`--allow-partial` keeps healthy sources' writes when individual boards fail, and fails
+when every source fails. The scheduled job then runs the summary with
+`--fail-on-source-problems`: any failed source or health warning (`source_zero`,
+`source_volume_drop`, ...) turns the job red, with one annotation per problem. Before
+the launch data review a broken board (Cursor) stayed green for 5 days.
 
 The same commands are used locally and in Actions (from `apps/api`):
 
@@ -934,6 +939,13 @@ Two rules came out of the launch data review
   Arbeitnow copy is skipped with `covered_by_official_source`, and copies
   already stored are hidden by the next freshness check. The company is matched
   by name (`ingestion/official_coverage.py`).
+- **A daily page check closes what the feed cannot.** Once a day
+  (`.github/workflows/arbeitnow-link-check.yml`, 06:15 UTC, started by the
+  `dispatch-link-check` `pg_cron` job) `ingestion/link_check.py`
+  opens the page of up to 100 active Arbeitnow postings not seen in the feed for a
+  day, least recently checked first (`link_checked_at`). HTTP 410 hides the posting
+  (`inactive_reason = source_missing`); 200, 403, 429, 5xx and timeouts change
+  nothing. Manual run: `uv run python -m opportunity_api.ingestion.link_check --dry-run`.
 
 ### Keeping database reads small (egress)
 
