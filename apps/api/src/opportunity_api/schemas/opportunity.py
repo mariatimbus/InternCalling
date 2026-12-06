@@ -54,3 +54,11 @@ class PaginatedOpportunityResponse(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class OpportunityCounts(BaseModel):
+    """Active postings per opportunity type and per ISO country code (unknown omitted)."""
+
+    types: dict[str, int]
+    countries: dict[str, int]
+    remote: int

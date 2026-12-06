@@ -161,6 +161,8 @@ Query params (all optional, combined with AND):
 | `degree_level` | enum | `bachelor`/`master` match themselves **and** `both`; `null` (unknown) never matches |
 | `study_year` | int (1–6) | containment: opportunity's `study_year` must include it; `null` (unknown) never matches |
 | `location` | string | case-insensitive substring |
+| `country` | ISO alpha-2 | exact derived `country` (case-insensitive); unknown never matches |
+| `remote` | bool | `true`: only remote postings; `false`: only non-remote |
 | `is_active` | `true` only | default `true`; hidden postings (inactive or under review) are never listed, and `false` is rejected with 422. A saved posting stays readable by id. |
 | `deadline_after` / `deadline_before` | datetime ISO 8601 | inclusive bounds on `deadline` |
 | `search` | string | case-insensitive substring of `title`, `organization`, or `description` |
@@ -173,6 +175,14 @@ Query params (all optional, combined with AND):
   "page_size": 20,
   "total": 50
 }
+```
+
+`GET /api/v1/opportunities/counts` (public) gives the number of active postings per
+type and per country, and how many are remote. Each number equals the list `total`
+for that one filter. Types and countries with no active posting are left out.
+
+```json
+{ "types": { "internship": 183, "research": 3 }, "countries": { "DE": 51, "NL": 30 }, "remote": 12 }
 ```
 
 Item shape (same as the detail endpoint):
