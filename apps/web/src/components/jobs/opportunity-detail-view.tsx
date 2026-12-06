@@ -238,7 +238,7 @@ function opportunityDecision(copilot: OpportunityCopilotData, standalone: boolea
       </section> : assessmentCards;
 }
 
-export function OpportunityDetailView({ opportunity: job, assessment, status, companyLogoUrl, detailContext = "", standalone = false, saveControl, tracking, copilotEnabled = false, profileSkills = null, catalogStatus, onClose }: {
+export function OpportunityDetailView({ opportunity: job, assessment, status, companyLogoUrl, detailContext = "", standalone = false, saveControl, tracking, copilotEnabled = false, profileSkills = null, catalogStatus, onClose, guestActions }: {
   opportunity: Opportunity | Application["opportunity"];
   assessment: OpportunityAssessment | null;
   status?: Application["status"];
@@ -252,6 +252,8 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
   catalogStatus?: "loading" | "loaded" | "failed";
   /** Shows an X that closes this panel. */
   onClose?: () => void;
+  /** Visitors without an account: shown instead of the match score and fit panel. */
+  guestActions?: ReactNode;
 }) {
   const Heading = standalone ? "h1" : "h2";
   const SectionHeading = standalone ? "h2" : "h3";
@@ -278,7 +280,7 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
     <div role="region" aria-label="Opportunity information" tabIndex={0}
       className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:p-4">
       <header className="border-b border-line pb-6">
-        {(tracking || listing || saveControl || onClose) && <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        {!guestActions && (tracking || listing || saveControl || onClose) && <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           {(tracking || listing) && <div className="min-w-0 flex-1 max-sm:basis-full">
           <ApplicationControls key={`${job.id}:${tracking?.application?.updated_at ?? "new"}`}
             opportunityId={job.id} application={tracking?.application} showSave={tracking?.showSave}
@@ -306,7 +308,7 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
           </div>
         </div>
         </div>
-        <section aria-label="Match overview" className="rounded-xl border border-accent/25 bg-primary/10 p-4">
+        {guestActions ?? <section aria-label="Match overview" className="rounded-xl border border-accent/25 bg-primary/10 p-4">
           <p className="metadata-text font-semibold">Profile match</p>
           <div className="mt-2" aria-live="polite">
             <div className="flex flex-wrap items-center justify-between gap-3 @lg:block">
@@ -317,7 +319,7 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
             </div>
             {copilot.match && <p className="metadata-text mt-2">Based on your profile</p>}
           </div>
-        </section>
+        </section>}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {listing?.is_active === false && <Badge>Closed on InternCalling</Badge>}
@@ -351,9 +353,9 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
         {listing && descriptionBody(listing, description, standalone ? "h3" : "h4")}
       </section>}
       </div>
-      <aside aria-label="Your fit for this opportunity" className={standalone ? "@container min-w-0 @4xl:sticky @4xl:top-0 @4xl:border-l @4xl:border-line @4xl:pl-6" : "@container min-w-0 border-t border-line pt-6"}>
+      {!guestActions && <aside aria-label="Your fit for this opportunity" className={standalone ? "@container min-w-0 @4xl:sticky @4xl:top-0 @4xl:border-l @4xl:border-line @4xl:pl-6" : "@container min-w-0 border-t border-line pt-6"}>
       {opportunityDecision(copilot, standalone, copilotEnabled)}
-      </aside>
+      </aside>}
       </div>
     </div>
     {(officialUrl || sourceNotice) && <footer aria-label="Opportunity actions" className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface p-3">
