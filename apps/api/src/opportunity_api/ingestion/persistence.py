@@ -20,7 +20,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm.attributes import set_committed_value
 
 from opportunity_api.models import (
     Opportunity,
@@ -221,10 +222,26 @@ class OpportunityStore:
         self._index = None
 
     def _identity_rows(self) -> Iterable[Opportunity]:
-        # Full rows: comparing an update needs every field, and lazy-loading the rest
-        # cost one round trip per column per record on a distant database.
+        # Every column except the description. Descriptions are about 95% of a row's
+        # size, and reading all of them on every run (hidden postings included) was the
+        # main cause of the Supabase egress overage in Nov/Dec 2026.
         with self.session.no_autoflush:
-            yield from self.session.scalars(select(Opportunity))
+            yield from self.session.scalars(
+                select(Opportunity).options(defer(Opportunity.description))
+            )
+
+    def _load_live_descriptions(self, rows: dict[UUID, Opportunity]) -> None:
+        """Fill in the descriptions of live postings with one query.
+
+        Updates compare every field, so a matched row needs its description. Matched
+        rows are almost always live, so loading only those keeps a run at a fixed
+        number of reads. A hidden row that comes back loads its own on first use.
+        """
+        query = select(Opportunity.id, Opportunity.description).where(Opportunity.is_active)
+        with self.session.no_autoflush:
+            for row_id, description in self.session.execute(query):
+                if (row := rows.get(row_id)) is not None:
+                    set_committed_value(row, "description", description)
 
     def _alias_rows(self) -> Iterable[OpportunitySourceAlias]:
         with self.session.no_autoflush:
@@ -239,6 +256,7 @@ class OpportunityStore:
             for row in self._identity_rows():
                 self._remember(row)
                 rows[row.id] = row
+            self._load_live_descriptions(rows)
             for alias in self._alias_rows():
                 if (row := rows.get(alias.opportunity_id)) is not None:
                     self._index.remember_alias(alias.source, alias.source_id, row)
