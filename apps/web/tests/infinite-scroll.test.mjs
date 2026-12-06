@@ -126,11 +126,17 @@ test("public continuation normalizes filters and refuses invalid pages before AP
     "@/lib/opportunities": { opportunityTypes: ["internship", "scholarship"] },
   });
   await loadExplorePage({ search: "python", type: "scholarship" }, 2);
-  assert.deepEqual(calls, [{ search: "python", type: "scholarship", page: 2 }]);
+  await loadExplorePage({ type: "nope", country: "DE", remote: true }, 3);
+  await loadExplorePage({ country: "Germany", remote: "yes" }, 4);
+  assert.deepEqual(calls, [
+    { search: "python", type: "scholarship", country: "", remote: false, page: 2 },
+    { search: "", type: "", country: "DE", remote: true, page: 3 },
+    { search: "", type: "", country: "", remote: false, page: 4 },
+  ]);
   for (const invalid of [0, -1, 1.5, 10001, "2", null]) {
     await assert.rejects(() => loadExplorePage({}, invalid));
   }
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 3);
 });
 
 test("recommendation continuation verifies identity and retains the same filters and internship scope", async () => {
