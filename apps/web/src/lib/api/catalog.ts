@@ -1,7 +1,13 @@
 import "server-only";
 import { createApiClient } from "./client";
-import type { OpportunityPage } from "./types";
+import type { OpportunityCounts, OpportunityPage } from "./types";
 import { getApiBaseUrl } from "@/lib/auth/server-config";
+
+/** Active postings per type and country, for filters that never offer an empty choice. */
+export async function getPublicCounts() {
+  const api = createApiClient({ baseUrl: getApiBaseUrl(), getAccessToken: async () => null });
+  return api.request<OpportunityCounts>("/api/v1/opportunities/counts", { authentication: "none" });
+}
 
 /** Public reads use the same API transport without attaching a user's access token. */
 export async function getPublicCatalog({ page = 1, pageSize = 12, search = "", type = "" } = {}) {
