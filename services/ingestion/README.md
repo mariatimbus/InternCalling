@@ -935,7 +935,8 @@ Two rules came out of the launch data review
   already stored are hidden by the next freshness check. The company is matched
   by name (`ingestion/official_coverage.py`).
 - **A daily page check closes what the feed cannot.** Once a day
-  (`.github/workflows/arbeitnow-link-check.yml`, 06:15 UTC) `ingestion/link_check.py`
+  (`.github/workflows/arbeitnow-link-check.yml`, 06:15 UTC, started by the
+  `dispatch-link-check` `pg_cron` job) `ingestion/link_check.py`
   opens the page of up to 100 active Arbeitnow postings not seen in the feed for a
   day, least recently checked first (`link_checked_at`). HTTP 410 hides the posting
   (`inactive_reason = source_missing`); 200, 403, 429, 5xx and timeouts change
