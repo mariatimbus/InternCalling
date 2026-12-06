@@ -63,6 +63,12 @@ class Opportunity(TimestampMixin, Base):
         sa.Enum(OpportunityType, native_enum=True, name="opportunity_type")
     )
     location: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
+    # Derived from location at ingestion (ingestion/countries.py); unknown stays null.
+    country: orm.Mapped[str | None] = orm.mapped_column(sa.String(2), nullable=True)
+    city: orm.Mapped[str | None] = orm.mapped_column(sa.String(100), nullable=True)
+    is_remote: orm.Mapped[bool] = orm.mapped_column(
+        sa.Boolean, default=False, server_default=sa.false()
+    )
     url: orm.Mapped[str] = orm.mapped_column(sa.String(512), unique=True)
     source: orm.Mapped[str] = orm.mapped_column(sa.String(100))
     source_id: orm.Mapped[str] = orm.mapped_column(sa.String(255))
