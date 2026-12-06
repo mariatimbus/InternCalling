@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer
@@ -29,6 +29,7 @@ from opportunity_api.models import (
     OpportunityType,
 )
 
+from .countries import parse_location
 from .dedupe import (
     Deduplicator,
     explicit_id,
@@ -69,6 +70,10 @@ class NormalizedOpportunity(BaseModel):
     posted_at: datetime | None = None
     degree_level: OpportunityDegreeLevel | None = None
     study_year: list[int] | None = None
+    # Derived from location by the validator below; never taken from the source.
+    country: str | None = None
+    city: str | None = None
+    is_remote: bool = False
     is_active: Literal[False] = False
     _requires_review: bool = PrivateAttr(default=False)
     _review_notices: tuple[Notice, ...] = PrivateAttr(default=())
@@ -101,6 +106,11 @@ class NormalizedOpportunity(BaseModel):
     def _official_url(cls, value: str) -> str:
         return canonical_url(value)
 
+    @model_validator(mode="after")
+    def _derive_place(self):
+        self.country, self.city, self.is_remote = parse_location(self.location)
+        return self
+
     @field_validator("deadline", "posted_at")
     @classmethod
     def _utc_dates(cls, value: datetime | None) -> datetime | None:
@@ -122,6 +132,9 @@ class NormalizedOpportunity(BaseModel):
                 raise ValueError("Study years must be integers 1-6")
             return sorted(set(value))
         return None
+
+
+DERIVED_PLACE = frozenset({"country", "city", "is_remote"})
 
 
 def _row_values(record: NormalizedOpportunity) -> dict[str, object]:
@@ -551,7 +564,9 @@ class OpportunityStore:
             same = _same(previous, value)
             if not same:
                 setattr(row, field_name, value)
-                changed = True
+                # Derived columns follow location; filling them is not a posting change
+                # (it would send reviewed postings back to the review queue).
+                changed = changed or field_name not in DERIVED_PLACE
         expired = row.deadline is not None and utc(row.deadline) < datetime.now(UTC)
         if row.inactive_reason == "official_closed" and is_official_source(record.source):
             if not expired:
