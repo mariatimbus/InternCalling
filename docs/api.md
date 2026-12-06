@@ -161,6 +161,8 @@ Query params (all optional, combined with AND):
 | `degree_level` | enum | `bachelor`/`master` match themselves **and** `both`; `null` (unknown) never matches |
 | `study_year` | int (1–6) | containment: opportunity's `study_year` must include it; `null` (unknown) never matches |
 | `location` | string | case-insensitive substring |
+| `country` | ISO alpha-2 | exact derived `country` (case-insensitive); unknown never matches |
+| `remote` | bool | `true`: only remote postings; `false`: only non-remote |
 | `is_active` | `true` only | default `true`; hidden postings (inactive or under review) are never listed, and `false` is rejected with 422. A saved posting stays readable by id. |
 | `deadline_after` / `deadline_before` | datetime ISO 8601 | inclusive bounds on `deadline` |
 | `search` | string | case-insensitive substring of `title`, `organization`, or `description` |
@@ -175,6 +177,14 @@ Query params (all optional, combined with AND):
 }
 ```
 
+`GET /api/v1/opportunities/counts` (public) gives the number of active postings per
+type and per country, and how many are remote. Each number equals the list `total`
+for that one filter. Types and countries with no active posting are left out.
+
+```json
+{ "types": { "internship": 183, "research": 3 }, "countries": { "DE": 51, "NL": 30 }, "remote": 12 }
+```
+
 Item shape (same as the detail endpoint):
 
 `title` and `description` are display text: prepared English translations are used
@@ -185,6 +195,11 @@ unchanged. See [English catalog display](english-catalog.md) for cache preparati
 and hosting requirements. The `search` filter still searches the persisted employer
 text; it does not index translated display text.
 
+`country` (ISO 3166-1 alpha-2), `city` and `is_remote` are derived from `location`
+at ingestion (`ingestion/countries.py`). Local spellings map to one code
+("Nederland", "The Netherlands" → `NL`). Unknown places, and postings in several
+countries, have `country: null`.
+
 ```json
 {
   "id": "1d9a…",
@@ -193,6 +208,9 @@ text; it does not index translated display text.
   "organization": "Example Corp",
   "opportunity_type": "internship",
   "location": "Berlin",
+  "country": "DE",
+  "city": "Berlin",
+  "is_remote": false,
   "url": "https://example.com/job/1",
   "source": "example",
   "source_id": "1",

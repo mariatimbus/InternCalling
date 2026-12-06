@@ -63,6 +63,12 @@ class Opportunity(TimestampMixin, Base):
         sa.Enum(OpportunityType, native_enum=True, name="opportunity_type")
     )
     location: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
+    # Derived from location at ingestion (ingestion/countries.py); unknown stays null.
+    country: orm.Mapped[str | None] = orm.mapped_column(sa.String(2), nullable=True)
+    city: orm.Mapped[str | None] = orm.mapped_column(sa.String(100), nullable=True)
+    is_remote: orm.Mapped[bool] = orm.mapped_column(
+        sa.Boolean, default=False, server_default=sa.false()
+    )
     url: orm.Mapped[str] = orm.mapped_column(sa.String(512), unique=True)
     source: orm.Mapped[str] = orm.mapped_column(sa.String(100))
     source_id: orm.Mapped[str] = orm.mapped_column(sa.String(255))
@@ -87,6 +93,10 @@ class Opportunity(TimestampMixin, Base):
     last_checked_on: orm.Mapped[date | None] = orm.mapped_column(sa.Date, nullable=True)
     missing_runs: orm.Mapped[int] = orm.mapped_column(sa.Integer, default=0, server_default="0")
     inactive_reason: orm.Mapped[str | None] = orm.mapped_column(sa.String(40), nullable=True)
+    # When the daily link check (ingestion/link_check.py) last opened the posting's page.
+    link_checked_at: orm.Mapped[datetime | None] = orm.mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
     # Human review of postings the scope rules could not decide (pending/approved/rejected).
     review_status: orm.Mapped[str | None] = orm.mapped_column(sa.String(20), nullable=True)
     review_reason: orm.Mapped[str | None] = orm.mapped_column(sa.String(500), nullable=True)

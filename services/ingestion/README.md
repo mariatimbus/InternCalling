@@ -12,6 +12,435 @@ Default behavior is offline validation only. See
 IDs, atomic upserts, rejection reports and the explicit `--apply` approval gate.
 Do not run hosted imports or publish candidates without Dalia's approval.
 
+## C6 source discovery (offline pilot)
+
+### What C6 does and why
+
+C4 and C5 read public ATS boards (Greenhouse, Lever, Ashby, SmartRecruiters)
+and the Arbeitnow feed. Many European employers publish student roles only on
+their own career sites, so those feeds miss them. C6 adds two more ways in,
+without relaxing any C3 rule:
+
+- **Direct career pages** for employers a person has reviewed and approved.
+- **Search discovery**: people search with generated queries, and every result
+  must be confirmed on an approved official page before it counts.
+
+Page results are always a dry run, so nothing is published. By default the
+pages come from saved fixtures. Only the supervised live pilot reads real
+employer pages, and only reviewed ones. Acceptance status and open blockers are
+in [the C6 status page](../../docs/ingestion-c6-status.md).
+
+```text
+query templates -> manual search -> candidates.csv / .json -> load_candidates()
+  -> run_discovery(): match each URL to one approved policy
+       (a reviewed career site, or an enabled ATS employer)
+  -> CareerPageFetcher: robots.txt, exact host and path, public IP, no redirects
+  -> CareerPageAdapter: one JobPosting whose employer, URL and ID agree
+  -> C3 runner in dry-run mode -> JSON report -> coverage_report
+```
+
+### Registry configuration
+
+Career sites live in the same `employers.json` array as the ATS employers. Each
+entry records who reviewed which exact listing, and when. This example is
+synthetic:
+
+```json
+{
+  "provider": "careers",
+  "identifier": "acme",
+  "name": "Acme Robotics",
+  "hostname": "careers.example",
+  "listing_path": "/acme/openings",
+  "posting_prefix": "/acme/jobs/",
+  "sector": "robotics",
+  "countries": ["DE"],
+  "enabled": true,
+  "verification": {
+    "official_listing_url": "https://careers.example/acme/openings",
+    "reviewed_on": "2026-11-30",
+    "reviewed_by": "fixture-reviewer"
+  }
+}
+```
+
+- `sector` and `countries` are optional. Leave them out when you do not know
+  them, and they will be reported as unknown.
+- Career sites stay off twice: `"careers": false` in `providers.json`, and
+  `enabled` defaults to `false` on each entry. The checked-in registry has no
+  career entries.
+- The registry used by C5 and the C8 schedule never builds career adapters,
+  even with both switches on. Only an explicit `career_selection` together with
+  a `FixtureTransport` does, through `build_registry()`.
+
+### Career page extraction
+
+`CareerPageAdapter` reads the approved listing, keeps at most 20 links under
+`posting_prefix`, and opens each posting page. A posting is accepted only if:
+
+- the page holds exactly one schema.org `JobPosting` (JSON-LD, strict parsing);
+- `hiringOrganization.name` is the approved employer;
+- every `url`, canonical link and `identifier` points to the page that was
+  fetched. The last path segment becomes the posting ID.
+
+A canonical link may carry exactly one language selector (`lang`, `language`
+or `locale` with a value like `en` or `en-GB`). It is dropped only for this
+comparison. Any other, repeated or ambiguous query (`?language=null`) is
+rejected, and pages are still never fetched with a query.
+
+Personio pages declare the identifier `<position id>-<account id>`. An entry
+on a `*.jobs.personio.de` host may record its `personio_account_id` during the
+route review. Only then does the adapter also accept that exact form, and only
+with that account ID. The original identifier is kept as `official_identifier`
+in the verified record and in the pilot's new-postings report.
+
+Fields come only from that page. A missing field stays empty. The adapter
+never guesses it. One field is translated: a two-letter ISO code in
+`addressCountry` ("DE") becomes the country name ("Germany", see `countries.py`)
+so that C3 does not read it as a US state. Invalid codes and existing names are
+kept as written. `applicationStatus` (`open` or `closed`) and `validThrough`
+become freshness evidence (see below).
+
+### Query generation and manual import
+
+`discovery_queries.build_queries(policies)` returns up to 24 search queries in
+English, German and French for European STEM student roles. They target the
+approved career hosts and the supported ATS hosts.
+
+Save the search results as UTF-8 CSV or JSON. Only `url` is required. `query`,
+`source` (default `manual`), `discovered_at` (ISO time with a time zone) and
+`employer_hint` are optional. `title` and `snippet` are accepted but thrown
+away: search text never becomes posting content.
+
+```csv
+url,query,source,discovered_at,employer_hint
+https://careers.example/acme/jobs/robotics,Werkstudent Robotik Berlin,manual,2026-11-30T09:00:00Z,Acme Robotics
+```
+
+`discovery_import.load_candidates(path)` reads at most 500 rows and 256,000
+bytes, keeps the first copy of each URL, and returns fixed diagnostic codes with
+row numbers. It makes no network requests.
+
+### Search candidate discovery
+
+`discovery.run_discovery(session, candidates, ...)` needs a local SQLite
+session. Each candidate must match exactly one approved policy. That is either
+a reviewed career site (`career_sources`) or, when `ats_transport` is given, an
+enabled ATS employer and provider. Greenhouse and SmartRecruiters IDs must be
+numeric, Lever and Ashby IDs must be UUIDs. Query strings, fragments and extra
+path segments are refused.
+
+A matching page is read through the same `CareerPageAdapter` checks and then
+goes through C3 under the official source name. Candidate problems are reported
+as `invalid_candidate`, `unapproved_url`, `ambiguous_policy`,
+`duplicate_candidate` or `fetch_or_verification_failed`.
+
+Pass `baseline_sources=` (ordinary C4/C5 adapters) to run them first in the
+same dry run. A candidate that repeats one of their postings is then a
+duplicate, not a new opportunity.
+
+### URL verification
+
+`CareerURLPolicy` approves one lowercase hostname, one listing path and one
+posting prefix. A URL is refused unless it:
+
+- uses `https`, on the default port, with no user name or password;
+- has no query, fragment, percent-encoding, backslash, `.` or `..` segment, or
+  control character;
+- has exactly one path segment after the posting prefix.
+
+Relative links are resolved only against an approved page. `CareerPageFetcher`
+then reads `robots.txt` first. A missing file (HTTP 404) means no rules. A
+denial, or any other robots error, blocks the page. Before every request it checks that the destination is a public
+unicast address. It accepts only HTTP 200, so redirects are refused. Each
+request has a 5-second limit and responses are capped at 1 MB.
+
+### Secure transport and the live pilot switch
+
+`sources/live_transport.py` provides `PinnedHTTPSTransport`. It uses only the
+standard library (`socket`, `ssl`, `http.client`), so no dependency changed.
+
+- Every DNS answer must be public. One private, loopback, link-local or
+  reserved answer is enough to refuse the request.
+- TCP goes to that checked IP literal on port 443, and the peer is checked
+  before TLS starts. The hostname is never looked up again, which blocks DNS
+  rebinding. `http.client` ignores proxy environment variables.
+- TLS checks the certificate against the original hostname, which is also the
+  SNI and the `Host` header.
+- DNS (at most 5 s, in a pool of two threads), connect and each read are
+  bounded, and a timer closes the socket at the total deadline (5 s).
+- Requests are at least one second apart, longer if `robots.txt` sets a
+  `Crawl-delay` (above 10 s the site is refused). A request is retried once,
+  only after a timeout, a dropped connection or HTTP 502/503/504.
+- A request budget (default 60) and a time budget (default 15 minutes) stop
+  the run. A stopped page is reported as `live_budget_exhausted`.
+
+Live pages are never a default. Every layer asks for them by name:
+
+- `CareerPageFetcher` refuses the live transport unless `live_pilot=True`.
+- `build_registry()` accepts it only with `live_pilot=True` and an explicit
+  `career_selection` of enabled, reviewed entries.
+- The runner always treats live page sources as a dry run, even if page writes
+  were allowed. ATS search candidates stay fixture-only.
+- Only `python -m opportunity_api.ingestion.pilot --live` sets these switches.
+  The C5 command and the C8 schedule never import it (a test checks the code
+  and the workflows).
+
+### Provenance: source aliases
+
+`opportunity_source_aliases` (migration `20261130120000`) records every
+`(source, source_id)` that published an opportunity. The row's own source
+stays in `opportunities.source`. Each alias keeps `source_url`,
+`first_seen_at`, `last_seen_at` and `verified_at`. `verified_at` is set only
+when the employer's own page was read and checked. It is never backfilled.
+
+Two records are the same posting only when the provider ID (or an alias) or
+the exact canonical URL matches. Similar employer, title and location never
+link them. In a page preview they only raise `possible_aggregator_duplicate`.
+
+| Situation | Result |
+| --- | --- |
+| Official row exists, an aggregator sends the same posting | The aggregator's key becomes an alias. Nothing on the row changes. |
+| Aggregator row exists, a verified official posting arrives | Promotion: same UUID and applications. The official source becomes the owner, its URL and fields replace the copy, and the aggregator key stays as an alias. Reported as `official_source_promoted`. |
+| The identities point at two different rows | `identity_conflict` for review. Nothing is merged or deleted. |
+| An aggregator replays the posting later, even with another URL | Found through its alias. It counts as a duplicate, never a new row. |
+
+Every decision runs in one savepoint. If another writer stores the same
+identity first, the unique constraints reject the second write, and the store
+re-reads the catalogue and decides once more. Tests cover these races on
+PostgreSQL. Source freshness still looks only at rows a source owns, so an
+aggregator can never hide or revive an official posting. Aliases only log when
+each source last listed the posting.
+
+### Freshness evidence and official closure
+
+Career pages and search results are partial observations. The runner never
+gives them to the C8 tracker, so they cannot raise `missing_runs` or hide a
+posting by their absence.
+
+| Observation | Report code | Effect |
+| --- | --- | --- |
+| Open posting (`applicationStatus: open`) | `official_posting_active` | none |
+| Posting present, status not stated | `official_posting_present` | none |
+| Closed (`applicationStatus: closed`) | `official_posting_closed` | matching catalogue row: see below |
+| Deadline passed | `official_deadline_expired` | none (C8 already hides expired rows) |
+| HTTP 404 / 410 | `official_http_404` / `official_http_410` | review only: page gone, closure not proven |
+| HTTP 403 / 429 | `official_http_403` / `official_http_429` | none: failed observation |
+| Timeout, HTTP 5xx, network error | `official_timeout`, `official_network_failure` | none |
+| TLS failure, malformed or ambiguous page | `official_response_unverified` | none, review |
+| Listing cut short, search batch partly failed | `career_snapshot_incomplete`, `search_verification_incomplete` | none |
+
+An explicit closure on a verified official page is matched to the catalogue
+by alias, provider ID or exact URL. In a dry run it is reported as
+`official_closure_would_inactivate`. When page writes are allowed
+(`IngestionRunner(allow_page_writes=True)`, which no command sets yet), the
+store hides the row with `inactive_reason = 'official_closed'` (migration
+`20261130121000`) and stores the check time in the alias's `verified_at`.
+
+- The row, its history and its applications stay.
+- An existing `deadline_expired` reason is kept, never replaced.
+- A secondary feed can neither rewrite nor reopen a closed row.
+- Only a later observation from the official source can lift the closure,
+  and only while the deadline has not passed. Normal review and publication
+  rules then apply.
+
+### Run the offline pilot
+
+From `apps/api`, run the C6 tests, including the synthetic comparison:
+
+```sh
+uv run --locked pytest tests/test_career_registry.py tests/test_career_sources.py \
+  tests/test_career_url_verification.py tests/test_career_live_transport.py \
+  tests/test_discovery_flow.py tests/test_discovery_import.py \
+  tests/test_discovery_queries.py tests/test_coverage_inventory.py \
+  tests/test_coverage_report.py tests/test_ingestion_dedupe.py \
+  tests/test_source_provenance.py tests/test_pilot.py --no-cov -q
+```
+
+The PostgreSQL race tests need a disposable local database with every
+migration applied. They are skipped without it:
+
+```sh
+C6_POSTGRES_URL='postgresql+psycopg://postgres@/c6?host=/path/to/socket' \
+  uv run --locked pytest tests/test_source_provenance_postgres.py --no-cov -q
+```
+
+Review the registry configuration (local files only):
+
+```sh
+uv run --locked python -m opportunity_api.ingestion.coverage_inventory
+```
+
+To try your own saved pages, put `pilot-providers.json` (with
+`"careers": true`), `pilot-employers.json` (an entry like the example above),
+`robotics.html` and `candidates.csv` in a working folder, and run this script
+there with `uv run --project <path-to>/apps/api python offline_pilot.py`:
+
+```python
+import json
+from pathlib import Path
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from opportunity_api.core.database import Base
+from opportunity_api.ingestion.discovery import run_discovery
+from opportunity_api.ingestion.discovery_import import load_candidates
+from opportunity_api.ingestion.registry import build_registry
+from opportunity_api.ingestion.sources.url_verification import FixtureResponse, FixtureTransport
+
+# Saved pages stand in for the employer's site. Nothing is fetched.
+transport = FixtureTransport(
+    {"careers.example": "93.184.216.34"},
+    {
+        "https://careers.example/robots.txt": FixtureResponse(b""),
+        "https://careers.example/acme/jobs/robotics": FixtureResponse(
+            Path("robotics.html").read_bytes()
+        ),
+    },
+)
+registry = build_registry(
+    providers=Path("pilot-providers.json"),
+    employers=Path("pilot-employers.json"),
+    career_selection=["careers.acme"],
+    career_transport=transport,
+)
+imported = load_candidates("candidates.csv")
+print("import issues:", imported.issues)
+
+engine = create_engine("sqlite://")  # or a local copy of the catalogue
+Base.metadata.create_all(engine)
+with Session(engine) as session:
+    report = run_discovery(session, imported.candidates, career_sources=registry.resolve())
+Path("extended.json").write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
+print(report.ingestion.render())
+```
+
+### Run the supervised live pilot
+
+Only after the route review on the [status page](../../docs/ingestion-c6-status.md)
+is done. From the repository root, with a reviewed `pilot-employers.json`, a
+`pilot-providers.json` that sets `"careers": true`, and the candidate URLs
+collected by hand:
+
+```sh
+uv run --project apps/api python -m opportunity_api.ingestion.pilot --live \
+  --select careers.synapticon \
+  --employers ../c6-pilot/pilot-employers.json --providers ../c6-pilot/pilot-providers.json \
+  --candidates ../c6-pilot/candidates.csv \
+  --catalogue ../c6-pilot/catalogue.db --empty-catalogue \
+  --out ../c6-pilot/reports/001 \
+  --max-requests 60 --max-minutes 15
+```
+
+- Without `--empty-catalogue`, `--catalogue` must be an existing local SQLite
+  copy. It is opened read-only. Hosted databases are not accepted.
+- The C4/C5 baseline comes from the normal registry (`--baseline-providers`
+  and `--baseline-employers` override it). It is fetched once from the public
+  ATS feeds, exactly as C5 does, and replayed in both runs.
+- `--crawl-listings` also reads the approved listing pages (at most 20
+  postings each).
+- Keep pilot inputs and reports outside the repository (here `../c6-pilot/`).
+  `../c6-pilot/reports/001/` must not exist yet. It receives `baseline.json`,
+  `extended.json`, `comparison.json`, `comparison.md`, `new-postings.json`,
+  `new-postings.md` and `run.json` (budgets, request count, input hashes).
+
+### Read the coverage report
+
+`coverage_report` reads exported JSON reports: a C5 `--report` file,
+`DiscoveryReport.to_dict()`, or the pilot's `baseline.json` and
+`extended.json`. With one file it prints a summary. With two it compares them.
+Add `--json` for machine-readable output and `--synthetic` when the inputs are
+invented.
+
+```sh
+uv run --locked python -m opportunity_api.ingestion.coverage_report extended.json \
+  --providers pilot-providers.json --employers pilot-employers.json --synthetic
+uv run --locked python -m opportunity_api.ingestion.coverage_report baseline.json extended.json --json
+```
+
+| Outcome | Meaning |
+| --- | --- |
+| `potential_new` | Would create a row: valid, not in the catalogue, not repeated in the run. |
+| `existing_catalogue_matches` | Already in the catalogue, under its own source or another one (including promotions). |
+| `unique_valid` | The two above together. |
+| `duplicates_within_run` | Repeats a posting already processed in the same run. |
+| `rejected_by_scope` / `failed_validation_or_processing` | Stopped by C3. |
+| `identity_and_provenance_reviews` | Held for a person to decide. Never counted as valid. |
+| `official_promotions` | Aggregator rows an official posting would take over. |
+| `closures_matched` | Catalogue rows an official closure would hide (or hid). |
+
+The report also gives duplicate and rejection rates, source-health alerts,
+temporary page failures, and each source's provenance (`official`,
+`aggregator`, `other`), including whether its pages were verified in this run.
+
+Country and sector per source come only from reviewed career entries. For new
+postings the pilot adds two **reporting-only** labels, never used to accept a
+posting:
+
+- country: an ISO code when the location names exactly one known European
+  country, otherwise `unknown`. A city alone is not enough;
+- STEM field: the first match in a short keyword list on the title, otherwise
+  `unknown`.
+
+`verified_at` in these lists is when the official page was read. It is not an
+ingestion time and not a C8 `last_seen_at`.
+
+The [synthetic comparison](../../apps/api/tests/fixtures/coverage/synthetic_comparison.md)
+is rebuilt by `tests/test_coverage_report.py`. It shows that the counting is
+right. It does **not** show that the live catalogue would grow.
+
+### Migrations, deployment order and rollback
+
+1. `20261130120000_opportunity_source_aliases.sql`: new server-only table, RLS
+   on, `service_role` only, then backfill of every existing row's own identity
+   with its real `created_at` and `last_seen_at`.
+2. `20261130121000_official_closed_reason.sql`: the `inactive_reason` check
+   also accepts `official_closed`.
+
+Order: review, then `npx supabase db push --dry-run`, then apply both
+migrations on the development project. Run `npm run db:test`, and only then
+deploy the backend that reads aliases. A backend that reads aliases needs the
+table, so do not deploy it first.
+
+The old backend keeps working on the new schema. This was checked by running
+the `develop` code against the migrated database. It ignores the alias table,
+never writes `official_closed`, and keeps inserting rows without alias rows
+while the rollout is in progress. The new backend handles those rows: their
+owner identity is still read from `opportunities`, and missing aliases are
+added when a secondary feed or a promotion needs them. To fill in the owner
+aliases of rows created during the rollout, you can rerun the backfill. It is
+optional and safe to repeat:
+
+```sql
+INSERT INTO public.opportunity_source_aliases
+  (source, source_id, opportunity_id, source_url, first_seen_at, last_seen_at)
+SELECT source, source_id, id, url, created_at, last_seen_at
+FROM public.opportunities
+ON CONFLICT (source, source_id) DO NOTHING;
+```
+
+Rollback: the backend can go back to the previous version at any time.
+Reverting migration 2 needs every `official_closed` row to get another reason
+first. Dropping the alias table loses the recorded secondary identities and
+check times, so export it first. Neither rollback touches opportunities or
+applications.
+
+### Known limitations
+
+- One employer route (Synapticon) is reviewed, for the pilot only. Its first
+  live dry run is on the status page. ASML was stopped because its terms are
+  unclear for this use.
+- Page results are dry-run only. Writing them, official closures included,
+  needs `allow_page_writes=True`, which no command sets, and a team decision.
+- If two official sources disagree about a closure, the latest observation
+  wins.
+- `getaddrinfo` cannot be cancelled. A stuck lookup holds one of two DNS
+  threads until the system gives up, and later lookups then time out (the
+  pilot fails closed).
+- Listings are limited to 20 postings per run, and search results are partial
+  by design. Neither can show that a posting disappeared.
+
 ## C5 command-line ingestion
 
 Run from the **outer repository root**, not a nested checkout. Install the backend's
@@ -411,7 +840,8 @@ without live HTTP or hosted database calls. No schema migration or public API ch
 ## C8 scheduler and conservative freshness
 
 `scheduled-ingestion.yml` runs fixture-only smoke separately from configured live
-sources. It is scheduled **every 10 minutes** (GitHub runs schedules best-effort, on
+sources. It is scheduled **once a day at 05:00 UTC** (every 10 minutes until
+Dec 2026; daily as C8 asked, to stay within Supabase egress; GitHub runs schedules best-effort, on
 the default branch after release; a busy hour can delay or skip a slot). A full run
 over ~170 sources takes under 2 minutes locally: hosts download in parallel (one
 worker per host, so per-host spacing and robots rules are unchanged) and each finished
@@ -420,7 +850,8 @@ rather than overlaps runs. Manual dispatch defaults to dry-run.
 
 Because GitHub's schedule rarely fires for this repository, Supabase also starts the
 workflow: migration `20261124100000_ingestion_dispatch_cron.sql` schedules the
-`dispatch-ingestion` `pg_cron` job (every 10 minutes, `mode=apply` on `main`) through
+`dispatch-ingestion` `pg_cron` job (daily at 05:00 UTC since
+`20261206130000_ingestion_dispatch_daily.sql`, `mode=apply` on `main`) through
 `pg_net`. Its token lives only in Vault as `github_dispatch_token`: a fine-grained
 token with **Actions: read and write** on this repository alone. Without the secret
 the job sends nothing. Check results in `net._http_response` (204 = dispatched); to
@@ -442,8 +873,11 @@ Obvious non-European places (US state codes, major US/Asian cities) are rejected
 rather than queued for review. Business-function titles (marketing, sales, legal,
 HR, finance, content...) are not STEM unless the title itself is technical. With
 `--publish`, a live posting that the current rules reject is hidden again.
-`--allow-partial` keeps a run green when individual boards fail, but fails when every
-source fails; failed sources are still listed in the report and summary.
+`--allow-partial` keeps healthy sources' writes when individual boards fail, and fails
+when every source fails. The scheduled job then runs the summary with
+`--fail-on-source-problems`: any failed source or health warning (`source_zero`,
+`source_volume_drop`, ...) turns the job red, with one annotation per problem. Before
+the launch data review a broken board (Cursor) stayed green for 5 days.
 
 The same commands are used locally and in Actions (from `apps/api`):
 
@@ -488,3 +922,238 @@ missing-run allowances. To stop all scheduled writes, set `INGESTION_ENABLED=fal
 After a parser/source fix, inspect the retained report, rerun a fresh dry-run with a
 new report filename, then reprocess only the approved provider/company configuration.
 The CLI never creates schema; it only reactivates returning rows with `--publish`.
+
+### Partial feeds and official coverage (added after the launch data review)
+
+Two rules came out of the launch data review
+(`docs/audits/2026-12-05-launch-data-qa.md`):
+
+- **A partial feed cannot prove that a posting closed.** Some feeds only show a
+  window of what is live. Arbeitnow is one: in the review, 48 of 55 postings
+  missing from its feed were still open. An adapter marks this with
+  `complete_listing = False`. For such a source, a posting missing from the
+  feed is never counted as missing, and the report gets one `partial_listing`
+  info note per run. Deadlines and scope rules still hide postings as usual.
+- **The company's own job board wins.** If an Arbeitnow posting belongs to a
+  company that is enabled in `employers.json` with its own ATS feed, the
+  Arbeitnow copy is skipped with `covered_by_official_source`, and copies
+  already stored are hidden by the next freshness check. The company is matched
+  by name (`ingestion/official_coverage.py`).
+- **A daily page check closes what the feed cannot.** Once a day
+  (`.github/workflows/arbeitnow-link-check.yml`, 06:15 UTC, started by the
+  `dispatch-link-check` `pg_cron` job) `ingestion/link_check.py`
+  opens the page of up to 100 active Arbeitnow postings not seen in the feed for a
+  day, least recently checked first (`link_checked_at`). HTTP 410 hides the posting
+  (`inactive_reason = source_missing`); 200, 403, 429, 5xx and timeouts change
+  nothing. Manual run: `uv run python -m opportunity_api.ingestion.link_check --dry-run`.
+
+### Keeping database reads small (egress)
+
+Everything ingestion reads from the hosted database counts as Supabase egress.
+Descriptions are about 95% of a row's size, so a run reads them only where it
+needs them:
+
+- The catalogue snapshot loads every row **without** its description, plus one
+  query with the descriptions of live postings (updates compare all fields).
+- Freshness reads a source's rows without descriptions; the scope re-check of
+  live rows reuses the descriptions already loaded.
+- A hidden posting that returns to its feed loads its own description once.
+- A dry run reads no descriptions at all.
+
+A run therefore makes the same three snapshot reads however large the catalogue
+gets, and hidden postings (most of the table over time) cost almost nothing.
+`tests/test_ingestion_egress.py` keeps it that way. How often the job runs is
+the other half of the egress budget.
+
+## C7: AI help for messy postings
+
+### In one paragraph
+
+Most job postings come with tidy fields: a deadline, a degree, a city. Our normal
+parser reads those. Some postings only mention these things in the middle of a
+long description, for example *"Please submit your application before 15 January
+2027."* C7 asks a local AI model (Ollama, through the A11 service) to find those
+sentences. The program then checks every answer and only keeps the ones it can
+prove from the posting. Kept answers go into the ingestion report as suggestions
+for a human reviewer (C9). They are **never** written into the database.
+
+### What happens, step by step
+
+1. **The normal parser runs first.** If it already found a value, C7 does not
+   touch that field. A value from the source always wins.
+2. **The text is cleaned.** HTML tags, scripts and styles are removed. Anything
+   after an "Example application" heading or an "only an example" note is cut
+   off. E-mail addresses, links, international phone numbers, long random
+   strings and things like `password: ...` are replaced by `[removed]`.
+3. **C7 looks for gaps.** A field is a gap when it is empty *and* at least one
+   sentence clearly talks about it: "deadline" or "apply before" for a deadline,
+   "Master's" or "Master students" for a degree (a plain "Master Git" does not
+   count), "2nd year" or "year of study" for a year of study, and so on. If there
+   are no gaps, the model is not called at all.
+4. **The model gets only those sentences**, never the whole page: at most 3 per
+   field and at most 12 in total, so one field that is mentioned many times
+   cannot push the others out. A field is only asked for if at least one of its
+   sentences fits in those 12. The model must fill only the gap fields and copy
+   the exact sentence it used. While the model is being called anyway, it is
+   also given the sentences that name skills (if there is room), and asked for
+   those.
+5. **Every answer is checked.** The quote is split at ";" and at full stops,
+   and only the parts that talk about the field count:
+   - the copied sentence must be one of the sentences we sent;
+   - at least one part must be about that field;
+   - none of those parts may be negated ("No deadline has been set",
+     "A master's degree is not required");
+   - phrases like "preferred" or "nice to have" do not count as requirements;
+   - the value must be exactly what those parts say. A deadline date has to sit
+     next to the deadline words, not in "the internship starts on ...". A year of
+     study has to be written as one ("2nd year", "year 2"), not as a duration
+     ("runs for 2 years"). Every proposed skill has to be written in the quote;
+   - the value must pass the same C3 rules as every other record.
+6. **The result goes into the report.** Accepted answers become
+   `ai_review_proposal`. Refused answers become `ai_rejected_proposal` with a
+   short reason. Nothing is written to the opportunity row.
+
+Fields C7 can suggest: `deadline`, `degree_level`, `study_year`, `location`
+and `skills`. Work model, schedule and subject area are not on this list,
+because the matching engine already reads them from the text by itself
+(`matching/filters.py`).
+
+### Who reaches C7
+
+Only postings that came from an official source (an employer's own ATS board or
+a verified career page) and that passed scope and C3 validation. Postings from
+job aggregators, rejected postings and duplicates are skipped.
+
+### When the model is missing or broken
+
+C7 never stops an ingestion run.
+
+| Situation | What you see in the report | What the run does |
+|---|---|---|
+| No model configured | `ai_unconfigured` | carries on without C7 |
+| Model offline or too slow | `ai_unavailable`, then `ai_skipped_unavailable` for the rest | stops calling the model for this run, carries on |
+| Model answers with broken JSON or wrong types | `ai_invalid_output` | tries again on the next posting |
+| More than 8 postings need help | `ai_budget_exhausted` | skips the rest, carries on |
+
+These notes are marked `info`. They never change the exit code or the health
+of a source.
+
+### Reading the report
+
+Open the JSON report and look at `issues` with `"stage": "ai_extract"`. A
+suggestion looks like this:
+
+```json
+{
+  "stage": "ai_extract",
+  "code": "ai_review_proposal",
+  "opportunity_id": "3f6c...",
+  "persistence": "persisted",
+  "evidence": {
+    "field": "deadline",
+    "method": "ollama",
+    "status": "proposed",
+    "quote": "Please submit your application before 15 January 2027.",
+    "value": "2027-01-15",
+    "reason": null
+  }
+}
+```
+
+- `method: "ollama"` marks the value as coming from the model, not from the
+  source. Values from the source never have an `evidence` block.
+- `opportunity_id` and `persistence` tell you which saved row the suggestion
+  belongs to (`dry_run` and `rolled_back` mean the row was not saved).
+- For a refused answer, `quote` and `value` stay empty on purpose, so text the
+  model may have made up never ends up in the report. `reason` is one of:
+
+| Reason | Meaning |
+|---|---|
+| `quote_not_in_posting` | the model "quoted" a sentence we did not send it |
+| `quote_is_not_about_this_field` | the sentence talks about something else (e.g. a start date, or work experience) |
+| `negated` | the sentence says the opposite, e.g. "is not required" or "no deadline" |
+| `value_not_in_quote` | the value does not match what the sentence says |
+| `impossible_date` | the date does not exist, e.g. 31 February |
+| `only_a_preference` | the sentence says "preferred", "nice to have" and similar |
+| `failed_c3_validation` | the value breaks a C3 rule |
+| `not_requested` | the model answered a field we did not ask about; the source value stays |
+
+### Try it by hand on one posting
+
+All commands run from `apps/api`. Nothing is saved to any database.
+
+**Without a model.** The repository has a sample posting and two saved model
+answers: one correct, one full of mistakes. They let you see the checks work
+without installing anything:
+
+```bash
+uv run python -m opportunity_api.ingestion.ai_extract tests/fixtures/ai_extraction/messy_posting.html --model-answer tests/fixtures/ai_extraction/good_answer.json
+```
+
+```bash
+uv run python -m opportunity_api.ingestion.ai_extract tests/fixtures/ai_extraction/messy_posting.html --model-answer tests/fixtures/ai_extraction/bad_answer.json
+```
+
+The output shows the fields C7 asks for (`fields_asked_for`), the exact
+sentences the model would receive (`sentences_sent_to_the_model`), and the result
+for each field. With `good_answer.json` every
+field is `proposed`. With `bad_answer.json` every field is `rejected` with a
+reason. Try editing either JSON file (change a date, add a skill that is not in
+the posting) and run the command again.
+
+**With a real model.** Install [Ollama](https://ollama.com), then:
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+```bash
+APP_OLLAMA_URL=http://127.0.0.1:11434 APP_OLLAMA_EXTRACT_MODEL=qwen2.5:7b uv run python -m opportunity_api.ingestion.ai_extract tests/fixtures/ai_extraction/messy_posting.html
+```
+
+You can point the command at any saved job page (`.html` or `.txt`).
+
+### Run it as part of an ingestion preview
+
+C7 is off unless you pass `--ai-extraction`. The scheduled ingestion does not
+pass it. Use a local SQLite copy of the catalogue for previews:
+
+```bash
+APP_OLLAMA_URL=http://127.0.0.1:11434 \
+APP_OLLAMA_EXTRACT_MODEL=qwen2.5:7b \
+APP_OLLAMA_TIMEOUT=10 \
+DATABASE_URL=sqlite:////absolute/path/to/local-catalogue.sqlite \
+uv run --locked --python 3.13 python -m opportunity_api.ingestion.cli \
+  --dry-run --ai-extraction --report /tmp/ingestion-c7-001.json
+```
+
+### Automated tests
+
+```bash
+uv run pytest tests/test_ingestion_ai_extract.py --no-cov
+```
+
+`--no-cov` matters when you run only this file. The project asks for 80%
+coverage of the *whole* backend, and one test file alone only exercises about
+40% of it, so without the flag pytest prints "FAIL Required test coverage"
+even though every test passed. The coverage rule is checked by the full run
+(`uv run pytest` with no file name), which CI uses.
+
+The tests never call a real model. They cover correct answers, invented quotes,
+wrong dates, negated sentences, durations mistaken for study years, "master" used
+as a verb, private details being removed, preferences, the source-wins rule, the
+model being offline during a full C5/C8 run, and the hand-testing command.
+
+### Known limits
+
+- Suggestions stay in the report. Saving them into the database would need a
+  column that records where each value came from, and an agreement with the
+  backend owner on how eligibility (A9) should treat such values.
+- Skills are suggested as "named in the posting". The posting may not say
+  whether a skill is required or only nice to have.
+- The checks understand English wording and the date formats `2027-01-15`,
+  `15 January 2027` and `January 15, 2027`. Postings in other languages get no
+  suggestions, which is the safe outcome.
+- The negation check is deliberately strict. A sentence such as "No experience
+  needed, we use Python and Git" is refused for skills even though it does name
+  them. Losing a suggestion is better than suggesting something false.

@@ -28,7 +28,9 @@ export async function proxy(request: NextRequest) {
     const { data, error } = await supabase.auth.getUser();
     const protectedPath = /^\/(jobs|opportunities|profile|resumes|applications|settings|onboarding)(\/|$)/.test(request.nextUrl.pathname);
     if (protectedPath && !data.user && !isAuthNetworkError(error)) {
-      const redirect = NextResponse.redirect(new URL("/sign-in", request.url));
+      // A posting stays readable without an account: send visitors to its public page.
+      const posting = /^\/opportunities\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/?$/i.exec(request.nextUrl.pathname);
+      const redirect = NextResponse.redirect(new URL(posting ? "/explore/" + posting[1] : "/sign-in", request.url));
       response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
       return applyHeaders(redirect);
     }

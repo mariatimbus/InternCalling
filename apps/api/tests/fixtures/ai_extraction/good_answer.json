@@ -1,0 +1,7 @@
+{
+  "deadline": {"value": "2027-01-15", "quote": "Please submit your application before 15 January 2027."},
+  "degree_level": {"value": "both", "quote": "We welcome Bachelor's or Master's students in Computer Science."},
+  "study_year": {"value": [2, 3], "quote": "You should be in your 2nd or 3rd year of study."},
+  "location": {"value": "Cluj-Napoca", "quote": "This role is based in our Cluj-Napoca office."},
+  "skills": {"value": ["Python", "SQL", "Git"], "quote": "You know Python and SQL, and you have used Git."}
+}
