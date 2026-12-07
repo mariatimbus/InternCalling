@@ -52,7 +52,11 @@ def ingestion_session(
 ) -> Iterator[Session]:
     url = checked_url(value, dry_run=dry_run, allow_hosted=allow_hosted)
     # pre_ping: a pooled connection the server closed (long model calls) is replaced.
-    engine = create_engine(url, echo=False, hide_parameters=True, pool_pre_ping=True)
+    # Supabase's transaction pooler drops psycopg's server-side prepared statements.
+    connect_args = {"prepare_threshold": None} if url.drivername == "postgresql+psycopg" else {}
+    engine = create_engine(
+        url, echo=False, hide_parameters=True, pool_pre_ping=True, connect_args=connect_args
+    )
     if engine.dialect.name == "sqlite":
 
         @event.listens_for(engine, "connect")
