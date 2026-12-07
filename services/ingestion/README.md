@@ -942,10 +942,11 @@ Two rules came out of the launch data review
 - **A daily page check closes what the feed cannot.** Once a day
   (`.github/workflows/arbeitnow-link-check.yml`, 06:15 UTC, started by the
   `dispatch-link-check` `pg_cron` job) `ingestion/link_check.py`
-  opens the page of up to 100 active Arbeitnow postings not seen in the feed for a
-  day, least recently checked first (`link_checked_at`). HTTP 410 hides the posting
-  (`inactive_reason = source_missing`); 200, 403, 429, 5xx and timeouts change
-  nothing. Manual run: `uv run python -m opportunity_api.ingestion.link_check --dry-run`.
+  opens the page of up to 100 active Arbeitnow postings, least recently checked
+  first (`link_checked_at`), including ones the feed still lists: the feed can list
+  a posting whose page is already closed. HTTP 410 hides the posting
+  (`inactive_reason = page_gone`), which a later feed sighting does not republish;
+  200, 403, 429, 5xx and timeouts change nothing. Manual run: `uv run python -m opportunity_api.ingestion.link_check --dry-run`.
 
 ### Keeping database reads small (egress)
 

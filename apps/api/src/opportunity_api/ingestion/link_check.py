@@ -1,16 +1,18 @@
-"""Daily check of Arbeitnow postings that its partial feed no longer lists.
+"""Daily check of live Arbeitnow postings' own pages.
 
 The feed shows only a window of the newest postings, so absence proves nothing
-(launch data review, Dec 2026). The posting page does: HTTP 410 means closed and
-hides the posting. Any other answer (200, 403, 429, 5xx, timeout) changes nothing.
+(launch data review, Dec 2026), and it can still list a posting whose page is
+closed. The page decides: HTTP 410 hides the posting as page_gone, which a later
+feed sighting does not undo. Any other answer (200, 403, 429, 5xx, timeout)
+changes nothing.
 """
 
 import argparse
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import defer
 
 from opportunity_api.models import Opportunity
@@ -22,7 +24,7 @@ DEFAULT_LIMIT = 100
 
 
 def candidates(session, now: datetime, limit: int):
-    """Active Arbeitnow rows not seen in the feed for a day, least recently checked first."""
+    """Active Arbeitnow rows, least recently checked first."""
     return session.scalars(
         select(Opportunity)
         .options(
@@ -31,10 +33,6 @@ def candidates(session, now: datetime, limit: int):
         .where(
             Opportunity.source.like("arbeitnow%"),
             Opportunity.is_active,
-            or_(
-                Opportunity.last_seen_at.is_(None),
-                Opportunity.last_seen_at < now - timedelta(days=1),
-            ),
         )
         .order_by(Opportunity.link_checked_at.asc().nullsfirst(), Opportunity.last_seen_at)
         .limit(limit)
@@ -64,7 +62,7 @@ def check_links(session, client, *, now=None, limit=DEFAULT_LIMIT, dry_run=False
         row.link_checked_at = now
         if closed:
             row.is_active = False
-            row.inactive_reason = "source_missing"
+            row.inactive_reason = "page_gone"
         session.commit()  # per row, so a later failure keeps the work already done
     return counts
 
