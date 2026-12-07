@@ -15,5 +15,5 @@
   "regions": [
     "fra1"
   ],
-  "buildCommand": "uv run --frozen --no-dev --python 3.13 python -m opportunity_api.documents.warm"
+  "buildCommand": "UV_PROJECT_ENVIRONMENT=/tmp/warm-venv uv run --frozen --no-dev --python 3.13 python -m opportunity_api.documents.warm && mkdir -p public"
 }
