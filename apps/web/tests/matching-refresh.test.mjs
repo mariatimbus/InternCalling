@@ -65,6 +65,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
     const { JobsListing } = await load("../src/app/(workspace)/jobs/jobs-listing.tsx", {
       "react/jsx-runtime": runtime, "next/link": "Link", "@/lib/auth/account": { requireCompletedAccount: account },
       "@/components/workspace/recommended-feed": { RecommendedFeed: "RecommendedJobs" },
+      "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
       "@/components/jobs/jobs-search": { JobsSearch: "JobsSearch" }, "@/components/ui/button": { Button: "Button" },
       "@/components/ui/empty-state": { EmptyState: "EmptyState" }, "@/components/ui/error-state": { ErrorState: "ErrorState" },
       "./save-action": { saveOpportunity() {} },

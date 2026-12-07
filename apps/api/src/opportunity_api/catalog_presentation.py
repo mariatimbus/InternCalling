@@ -34,8 +34,17 @@ def source_hash(title: str, description: str | None) -> str:
     return hashlib.sha256(source.encode()).hexdigest()
 
 
-def english_text(title: str, description: str | None) -> tuple[str, str | None]:
+def english_text(
+    title: str,
+    description: str | None,
+    stored: tuple[str | None, str | None, str | None] = (None, None, None),
+) -> tuple[str, str | None]:
+    """English title and description: the stored translation of this exact source,
+    else a local cache file, else the original."""
     digest = source_hash(title, description)
+    stored_hash, stored_title, stored_description = stored
+    if stored_hash == digest and stored_title and stored_title.strip() and stored_description:
+        return clean_ats_markers(stored_title), clean_ats_markers(stored_description)
     try:
         path = translation_directory() / (digest + ".json")
         if path.stat().st_size <= 200_000:

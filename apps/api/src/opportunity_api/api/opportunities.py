@@ -310,6 +310,7 @@ def _to_matching_profile(user: User, db: Session) -> MatchingProfile:
         preferred_tech_domains=profile.preferred_tech_domains or [],
         preferred_locations=profile.preferred_locations or [],
         remote_preferred=profile.remote_preferred,
+        open_to_relocation=bool(profile.open_to_relocation),
     )
 
 

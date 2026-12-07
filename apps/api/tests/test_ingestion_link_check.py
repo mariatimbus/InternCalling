@@ -63,22 +63,23 @@ def test_only_410_hides_a_posting(db_factory):
         counts = check_links(session, Pages(answers), now=NOW)
     assert counts == {"checked": 7, "closed": 1, "open": 1, "unknown": 5}
     stored = rows(db_factory)
-    assert not stored["gone"].is_active and stored["gone"].inactive_reason == "source_missing"
+    assert not stored["gone"].is_active and stored["gone"].inactive_reason == "page_gone"
     for slug in ["open", "blocked", "limited", "down", "slow", "offline"]:
         assert stored[slug].is_active and stored[slug].inactive_reason is None
         assert stored[slug].link_checked_at is not None
 
 
-def test_only_active_arbeitnow_rows_missing_from_the_feed_are_checked(db_factory):
+def test_every_active_arbeitnow_row_is_checked_even_while_the_feed_lists_it(db_factory):
+    # The feed can still list a posting whose page answers 410 (arbeitnow.fr, Dec 2026).
     missing = seed(db_factory, "missing")
     never_seen = seed(db_factory, "never-seen", seen=None)
-    seed(db_factory, "in-feed", seen=NOW - timedelta(hours=2))
+    in_feed = seed(db_factory, "in-feed", seen=NOW - timedelta(hours=2))
     seed(db_factory, "hidden", is_active=False)
     seed(db_factory, "official", source="greenhouse.acme")
-    pages = Pages({missing: 200, never_seen: 200})
+    pages = Pages({missing: 200, never_seen: 200, in_feed: 200})
     with db_factory() as session:
         check_links(session, pages, now=NOW)
-    assert sorted(pages.opened) == sorted([missing, never_seen])
+    assert sorted(pages.opened) == sorted([missing, never_seen, in_feed])
 
 
 def test_the_batch_is_bounded_and_rotates(db_factory):
