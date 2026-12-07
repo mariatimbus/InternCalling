@@ -778,6 +778,39 @@ def _relevance(entry: Entry, wanted: list[str]) -> int:
     return sum(1 for k in wanted if _pattern(canonical(k)).search(body))
 
 
+def _focused(entry: Entry, wanted: list[str]) -> list[str]:
+    """The entry's own lines, those naming the posting's keywords first (stable)."""
+    hits = [sum(1 for k in wanted if _pattern(canonical(k)).search(line)) for line in entry.lines]
+    order = sorted(range(len(entry.lines)), key=lambda i: -hits[i])
+    return [entry.lines[i] for i in order][:4]
+
+
+def _study(candidate: Candidate) -> str:
+    """'Bachelor's Computer Science student at TU Munich', from saved education only."""
+    what = candidate.education.replace(" · ", " ")
+    student = f"{what} student" if what else "student"
+    return f"{student} at {candidate.school}" if candidate.school else student
+
+
+def template_summary(
+    candidate: Candidate, title: str, organization: str, strengths: list[str]
+) -> str:
+    """Summary without a model: the student's own bio, else one built from saved facts,
+    then one line aimed at this posting. Names only skills the student has."""
+    company = f" at {organization}" if organization else ""
+    aim = f"Applying for the {title} role{company}"
+    aim += f", bringing {', '.join(strengths[:4])}." if strengths else "."
+    bio = " ".join(candidate.bio.split())
+    if bio and len(bio) + len(aim) <= 600:
+        return f"{bio.rstrip('.')}. {aim}"
+    if bio and len(bio) <= 450:
+        return bio
+    year = candidate.graduation.replace("Expected ", "")
+    study = _study(candidate)
+    opening = study[0].upper() + study[1:] + (f", graduating in {year}." if year else ".")
+    return f"{opening} {aim}"
+
+
 def resume_document(
     candidate: Candidate,
     opportunity: MatchingOpportunity,
@@ -798,8 +831,8 @@ def resume_document(
     skills = _unique(spelling.get(canonical(k), k) for k in [*found, *candidate.skills])
     projects = sorted(candidate.projects, key=lambda e: -_relevance(e, wanted))[:4]
     entries = candidate.experience + projects + candidate.activities
-    bullets = {e.id: e.lines[:4] for e in entries}
-    summary = candidate.bio if len(candidate.bio) <= 450 else candidate.headline
+    bullets = {e.id: _focused(e, wanted) for e in entries}
+    summary = template_summary(candidate, opportunity.title, organization, found)
     used_ai = False
 
     writer = _writer()
@@ -885,20 +918,19 @@ def letter_document(
         key=lambda e: -_relevance(e, wanted),
     )
     company = organization or "your team"
-    study = (
-        f"a {candidate.education} student at {candidate.school}"
-        if candidate.school
-        else (f"a {candidate.education} student" if candidate.education else "a student")
-    )
+    study = f"a {_study(candidate)}"
     paragraphs = [
         f"I am applying for the {opportunity.title} position at {company}. As {study}, "
         "I am looking for a role where I can contribute from day one and keep learning.",
     ]
-    if best:
-        top = best[0]
-        what = f"{top.title} ({top.subtitle})" if top.subtitle else top.title
-        detail = f" {top.lines[0]}" if top.lines else ""
-        paragraphs.append(f"Most relevant to this role is my work on {what}.{detail}")
+    for position, entry in enumerate(best[:2]):
+        what = f"{entry.title} ({entry.subtitle})" if entry.subtitle else entry.title
+        lines = _focused(entry, wanted)
+        detail = f" {lines[0].rstrip('.')}." if lines else ""
+        lead = "Most relevant to this role is" if position == 0 else "I have also worked on"
+        paragraphs.append(
+            f"{lead} my work on {what}.{detail}" if position == 0 else f"{lead} {what}.{detail}"
+        )
     paragraphs.append(
         "I bring hands-on experience with " + ", ".join(strengths) + ", which this role asks for."
         if strengths

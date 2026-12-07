@@ -174,9 +174,11 @@ def test_cover_letter_without_a_model(monkeypatch):
     monkeypatch.setattr(content, "_writer", lambda: None)
     candidate, profile = student()
     doc, by_model = content.letter_document(candidate, POSTING, "Acme", [], profile)
-    assert not by_model and len(doc["paragraphs"]) == 4
+    assert not by_model and len(doc["paragraphs"]) == 5
     assert "Backend Software Intern position at Acme" in doc["paragraphs"][0]
-    assert "Developer (Acme)" in doc["paragraphs"][1]
+    assert "Bachelor's Computer Science student at University of Bucharest" in doc["paragraphs"][0]
+    assert "Developer (Acme). Built Python APIs." in doc["paragraphs"][1]
+    assert doc["paragraphs"][2] == "I have also worked on Chess app. React front end."
     assert "Dear Hiring Team" in latex.letter_source(doc)
 
 
@@ -476,3 +478,25 @@ def test_model_bullets_must_restate_the_entrys_own_facts(monkeypatch):
         "Built Python APIs",
         "Ran tests in CI",
     ]  # saved wording
+
+
+def test_cv_without_a_model_is_still_aimed_at_the_posting(monkeypatch):
+    monkeypatch.setattr(content, "_writer", lambda: None)
+    candidate, profile = student()
+    candidate.experience[0].lines = ["Ran tests in CI", "Wrote Docker images for the Python API"]
+    doc, by_model = content.resume_document(candidate, POSTING, "Acme", [], profile)
+    assert not by_model
+    # No bio: a summary from saved facts, naming only skills the student shows (Docker
+    # is in their own experience line).
+    assert doc["summary"] == (
+        "Bachelor's Computer Science student at University of Bucharest. "
+        "Applying for the Backend Software Intern role at Acme, bringing Docker, Python."
+    )
+    # The student's own lines, those naming the posting's keywords first.
+    assert doc["experience"][0]["bullets"] == [
+        "Wrote Docker images for the Python API",
+        "Ran tests in CI",
+    ]
+    candidate.bio = "I like building backends."
+    doc, _ = content.resume_document(candidate, POSTING, "Acme", [], profile)
+    assert doc["summary"].startswith("I like building backends. Applying for the Backend")
