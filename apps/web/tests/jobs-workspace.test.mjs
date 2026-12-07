@@ -59,7 +59,7 @@ async function fixture(request) {
   const account = { requireCompletedAccount: async () => ({ api: { request: async (path, init) => {
     calls.push([path, init]);
     return request(path, init);
-  } } }) };
+  } }, profile: { open_to_relocation: false } }) };
   const action = await load(jobs + "save-action.ts", {
     "next/cache": { revalidatePath: (path) => invalidated.push(path) },
     "@/lib/auth/account": account, "@/lib/api/client": { ApiError },
@@ -70,6 +70,7 @@ async function fixture(request) {
   const { JobsListing } = await load(jobs + "jobs-listing.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account,
     "@/components/workspace/recommended-feed": { RecommendedFeed: "JobsList" },
+    "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
     "@/components/jobs/jobs-search": { JobsSearch: "JobsSearch" },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
     "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },

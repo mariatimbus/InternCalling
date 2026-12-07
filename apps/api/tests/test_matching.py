@@ -193,6 +193,15 @@ def test_field_and_location_tiers():
         assert requirements(score_match(cs, opportunity))["location"].status == status, place
 
 
+def test_open_to_relocation_accepts_any_location():
+    mover = MatchingProfile(location="Bucharest, Romania", open_to_relocation=True)
+    abroad = MatchingOpportunity(title="Intern", location="London, United Kingdom")
+    location = requirements(score_match(mover, abroad))["location"]
+    assert (location.status, location.summary) == ("met", "Open to moving abroad")
+    stay = MatchingProfile(location="Bucharest, Romania")
+    assert requirements(score_match(stay, abroad))["location"].status == "missing"
+
+
 def test_reasons_mirror_requirements_for_older_clients():
     profile = MatchingProfile(skills=["python"], field_of_study="Computer Science")
     opportunity = MatchingOpportunity(title="Software Intern", description="Python and Docker.")

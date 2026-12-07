@@ -373,6 +373,8 @@ def check_location(profile: MatchingProfile, opportunity: MatchingOpportunity) -
         return Check("location", "Location", "met", "In a location you chose", [place], [], 1.0)
     if re.search(r"\bremote\b", lowered):
         return Check("location", "Location", "met", "Remote", [place], [], 1.0)
+    if profile.open_to_relocation:
+        return Check("location", "Location", "met", "Open to moving abroad", [place], [], 1.0)
     country = _country(lowered)
     if country and any(country == (_country(w.lower()) or w.lower()) for w in wanted):
         return Check("location", "Location", "partial", "In your country", [place], [], 0.5)

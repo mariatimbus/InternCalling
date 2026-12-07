@@ -74,6 +74,8 @@ class MatchingProfile(BaseModel):
     preferred_tech_domains: list[str] = Field(default_factory=list)
     preferred_locations: list[str] = Field(default_factory=list)
     remote_preferred: bool | None = None
+    # Would move abroad: any posting location is acceptable.
+    open_to_relocation: bool = False
     # Role titles from the student's experience and projects ("Frontend Developer").
     roles: list[str] = Field(default_factory=list)
     languages: list["LanguageSkill"] = Field(default_factory=list)

@@ -84,3 +84,14 @@ def test_preferences_have_bounded_values(client, payload):
         ).status_code
         == 422
     )
+
+
+def test_open_to_relocation_defaults_off_and_rejects_null(client):
+    headers = auth_headers(client, "mover@example.invalid")
+    assert client.get("/api/v1/profile", headers=headers).json()["open_to_relocation"] is False
+    saved = client.patch("/api/v1/profile", headers=headers, json={"open_to_relocation": True})
+    assert saved.json()["open_to_relocation"] is True
+    kept = client.patch("/api/v1/profile", headers=headers, json={"headline": "Hi"}).json()
+    assert kept["open_to_relocation"] is True
+    null = client.patch("/api/v1/profile", headers=headers, json={"open_to_relocation": None})
+    assert null.status_code == 422
