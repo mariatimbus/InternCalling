@@ -28,23 +28,26 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
     return view.value === "all" || status !== "saved";
   });
 
-  return <div className="mx-auto max-w-4xl px-5 py-9 sm:px-8">
+  return <div className="mx-auto max-w-4xl px-5 py-7 sm:px-8">
     <h1 className="page-title">{view.value === "saved" ? "Saved internships" : "Applications"}</h1>
-    <p className="reading-text mt-4">Your saved roles and application progress.</p>
-    <nav aria-label="Application lists" className="my-7 flex flex-wrap gap-3 text-sm">
+    <p className="reading-text mt-2">Your saved roles and application progress.</p>
+    <nav aria-label="Application lists" className="my-5 flex flex-wrap gap-1 text-sm">
       {views.map((filter) => <Link key={filter.value} href={`/applications?view=${filter.value}`}
         aria-current={view.value === filter.value ? "page" : undefined}
         className={`rounded-control px-3 py-2 ${view.value === filter.value ? "bg-primary text-on-primary font-semibold" : "text-foreground hover:bg-surface"}`}>
         {filter.label}{"status" in filter && ` (${counts[filter.status]})`}
       </Link>)}
     </nav>
-    {items.length ? <ul className="space-y-4">
-      {items.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-card p-6">
-        <div className="min-w-0 [overflow-wrap:anywhere]">
-          <p className="metadata-text">{item.opportunity.organization}</p>
-          <h2 className="card-title mt-2">{item.opportunity.title}</h2>
+    {items.length ? <ul className="space-y-2">
+      {items.map((item) => <li key={item.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-card border border-line bg-card px-4 py-3">
+        <div className="min-w-0 flex-[1_1_16rem] [overflow-wrap:anywhere]">
+          <h2 className="text-base font-semibold text-foreground"><Link href={`/opportunities/${item.opportunity_id}`} className="hover:text-accent">{item.opportunity.title}</Link></h2>
+          <p className="text-sm text-muted">{item.opportunity.organization}</p>
         </div>
-        <ApplicationControls key={item.updated_at} opportunityId={item.opportunity_id} application={item} />
+        {/* Compact: status and notes open on demand, so a saved role is one short row. */}
+        <div className="w-full sm:w-auto sm:max-w-sm">
+          <ApplicationControls key={item.updated_at} opportunityId={item.opportunity_id} application={item} inline />
+        </div>
       </li>)}
     </ul> : <EmptyState title={view.empty}
       description={confirmed.length ? "Choose another filter to see more tracked opportunities." : "Explore internships to find your next opportunity."}

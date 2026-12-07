@@ -177,12 +177,16 @@ test("confirmed signup, profile, ranking, filters, save/apply/status/notes and r
   await page.getByRole("button", { name: "Edit notes", exact: true }).click();
   await expect(page.getByLabel("Notes", { exact: true })).toHaveValue("Fixture application note");
   await page.goto("/applications?view=applied");
+  // Each row is compact: status opens on demand from its "Status · …" button.
+  const openStatus = () => page.getByRole("button", { name: /^Status · / }).click();
   for (const status of ["interview", "offer", "rejected"]) {
+    await openStatus();
     await page.getByRole("combobox", { name: "Application status", exact: true }).selectOption(status);
     await submit(page, "Save progress");
     await page.reload();
+    await openStatus();
     await expect(page.getByRole("combobox", { name: "Application status", exact: true })).toHaveValue(status);
-    await expect(page.getByLabel("Notes", { exact: true })).toHaveValue("Fixture application note");
+    await expect(page.locator("textarea[name=notes]")).toHaveValue("Fixture application note");
   }
   const results = await new AxeBuilder({ page }).include("main").analyze();
   expect(results.violations).toEqual([]);
