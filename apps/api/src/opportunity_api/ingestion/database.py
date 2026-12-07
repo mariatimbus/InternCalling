@@ -51,7 +51,8 @@ def ingestion_session(
     allow_hosted: bool = False,
 ) -> Iterator[Session]:
     url = checked_url(value, dry_run=dry_run, allow_hosted=allow_hosted)
-    engine = create_engine(url, echo=False, hide_parameters=True)
+    # pre_ping: a pooled connection the server closed (long model calls) is replaced.
+    engine = create_engine(url, echo=False, hide_parameters=True, pool_pre_ping=True)
     if engine.dialect.name == "sqlite":
 
         @event.listens_for(engine, "connect")
