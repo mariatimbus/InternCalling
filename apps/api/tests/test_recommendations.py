@@ -76,6 +76,16 @@ def test_excludes_mismatch_inactive_expired_but_preserves_unknown(client, db_fac
     }
 
 
+def test_all_opportunities_include_mismatches_last(client, db_factory, headers):
+    fit = make_opportunity(title="Python internship")
+    master = make_opportunity(title="Master only", degree_level=OpportunityDegreeLevel.master)
+    seed(db_factory, fit, master, make_opportunity(is_active=False))
+    result = client.get(URL, headers=headers, params={"include_ineligible": "true"}).json()
+    assert result["total"] == 2  # still only active postings
+    assert [i["opportunity"]["id"] for i in result["items"]] == [str(fit.id), str(master.id)]
+    assert result["items"][1]["match"]["eligibility"] == "not_eligible"
+
+
 def test_filters_apply_before_ranking(client, db_factory, headers):
     seed(
         db_factory,
