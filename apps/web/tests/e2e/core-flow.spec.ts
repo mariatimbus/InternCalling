@@ -179,8 +179,8 @@ test("confirmed signup, profile, ranking, filters, save/apply/status/notes and r
   await page.goto("/applications?view=applied");
   // Each row is compact: status opens on demand from its "Status · …" button.
   const openStatus = () => page.getByRole("button", { name: /^Status · / }).click();
+  await openStatus();
   for (const status of ["interview", "offer", "rejected"]) {
-    await openStatus();
     await page.getByRole("combobox", { name: "Application status", exact: true }).selectOption(status);
     await submit(page, "Save progress");
     await page.reload();
