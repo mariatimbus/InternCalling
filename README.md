@@ -23,6 +23,9 @@ This repository is a monorepo:
 
 See `docs/architecture.md` for structure and `docs/contributing.md` for workflow.
 
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for Bianca's and Dalia's original work,
+with links to the author commits, and the team ownership summary.
+
 ## Shared database setup
 
 Follow [the Supabase team guide](supabase/README.md) to connect to the shared development project, apply committed migrations and run RLS tests. Normal team development uses the shared hosted Supabase project.
