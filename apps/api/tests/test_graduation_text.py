@@ -18,6 +18,13 @@ NOV = date(2026, 11, 25)
         ("Must be planning on graduating in 2027.", [2027]),
         ("Vous devez prévoir d'obtenir votre diplôme en 2027.", [2027]),
         ("Open to students graduating between 2027 and 2028", [2027, 2028]),
+        (
+            "You will graduate between fall 2027 and Summer 2028 with a degree in CS",
+            [2027, 2028],
+        ),
+        ("graduating between Autumn 2027 and Summer 2028", [2027, 2028]),
+        ("Must be graduating in May 2028.", [2028]),
+        ("Join our 2027 intern cohort.", None),
         ("Class of 2028 only", [2028]),
         ("Expected graduation date: 2027", [2027]),
         ("Voraussichtlicher Abschluss im Jahr 2028", [2028]),
