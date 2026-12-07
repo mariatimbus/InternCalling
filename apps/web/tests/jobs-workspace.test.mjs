@@ -163,6 +163,26 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
 });
 
 
+test("All opportunities asks the API for ineligible postings and survives search changes", async () => {
+  const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : { items: [], page_size: 12, total: 0 });
+  const link = (page) => page.find((node) => node.type === "Link" && /^(All opportunities|Only my matches)$/.test(String(node.props.children))).props;
+  const off = await app.visit({ q: "python" });
+  assert.equal(queryOf(app.calls.at(-1)[0]).include_ineligible, undefined);
+  assert.equal(link(off).children, "All opportunities");
+  assert.equal(new URL(link(off).href, "http://x").searchParams.get("include_ineligible"), "true");
+  const on = await app.visit({ q: "python", include_ineligible: "true" });
+  assert.equal(queryOf(app.calls.filter(([path]) => path.includes("recommended?")).at(-1)[0]).include_ineligible, "true");
+  assert.equal(link(on).children, "Only my matches");
+  assert.equal(new URL(link(on).href, "http://x").searchParams.get("include_ineligible"), null);
+  const search = on.find((node) => node.type === "JobsSearch").props;
+  const box = await searchFixture(search);
+  box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
+  const drawer = box.render().find((node) => node.type === "Drawer").props.children;
+  drawer.props.onSubmit(submit);
+  assert.equal(queryOf(box.history.at(-1)).include_ineligible, "true");
+});
+
+
 test("suggestions are case-insensitive, prioritize prefixes, and only search on selection or submit", async () => {
   const applied = { location: "Berlin", degree_level: "master", study_year: "1" };
   const box = await searchFixture({ search: "", applied });

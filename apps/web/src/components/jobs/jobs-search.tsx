@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 
-type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string };
+type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible?: string };
 
 const suggestions = [
   { label: "Software Engineering", query: "software", aliases: ["swe", "software developer", "frontend", "backend"] },
@@ -86,6 +86,8 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
     for (const [name, value] of Object.entries(filters)) {
       if (value.trim()) params.set(name, value.trim());
     }
+    // "All opportunities" is a list mode, not a filter: searching or clearing filters keeps it.
+    if (applied.include_ineligible) params.set("include_ineligible", "true");
     router.push(basePath + (params.size ? "?" + params : ""));
   }
 
