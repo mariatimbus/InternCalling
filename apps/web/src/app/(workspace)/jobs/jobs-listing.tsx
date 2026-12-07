@@ -37,7 +37,7 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
   const query = readJobsQuery(await searchParams);
   // Saved and Applied live on Jobs; Early careers is one ranked list.
   const state = early ? { ...query, view: "recommended" as const } : query;
-  const { view, search, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, page } = state;
+  const { view, search, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, all, page } = state;
   const copilotEnabled = opportunityCopilotEnabled();
 
   function urlParams(target: JobsView, next: number) {
@@ -49,6 +49,9 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
   }
 
   const params = recommendationParams(state, state.page, kind);
+  // "All opportunities" also lists postings the student is not eligible for (ranked last).
+  const toggled = urlParams(view, 1);
+  if (all) toggled.delete("include_ineligible"); else toggled.set("include_ineligible", "true");
   const [tracker, catalog, profileSkills, savedSearches] = await Promise.allSettled([
     api.request<{ items: Application[]; total: number }>("/api/v1/applications"),
     view === "recommended" ? api.request<RecommendationPage>("/api/v1/opportunities/recommended?" + params) : null,
@@ -86,7 +89,7 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
       </div>
     </div>
     {view === "recommended" && <div className="mt-6">
-      <JobsSearch search={search} applied={{ location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience }} navigationKey={href(view)} basePath={basePath} />
+      <JobsSearch search={search} applied={{ location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience, ...(all && { include_ineligible: all }) }} navigationKey={href(view)} basePath={basePath} />
       {!early && <SavedSearches saved={saved} current={{ search, location, degree, year }} action={savedSearchAction} />}
     </div>}
     {!early && <nav aria-label="Job lists" className={`segmented-track mb-5 ${view === "recommended" ? "" : "mt-6"}`}>
@@ -100,8 +103,10 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
         <p className="text-sm font-semibold tabular-nums text-foreground">
           {result?.total ?? items.length} {(result?.total ?? items.length) === 1 ? "opportunity" : "opportunities"}
         </p>
-        {result && <p className="metadata-text">{sort === "recent" ? "Newest first." : sort === "deadline" ? "Closing soonest first." : sort === "company" ? "By company name." : "Ranked across all matching opportunities."}</p>}
+        {result && <p className="metadata-text">{sort === "recent" ? "Newest first." : sort === "deadline" ? "Closing soonest first." : sort === "company" ? "By company name." : all ? "Ranked; ones you are not eligible for come last." : "Ranked across all matching opportunities."}</p>}
         {result && <SortSelect sort={sort} params={urlParams(view, 1).toString()} basePath={basePath} />}
+        {result && <Link href={basePath + "?" + toggled} prefetch={false}
+          className="text-sm text-accent underline underline-offset-4">{all ? "Only my matches" : "All opportunities"}</Link>}
       </div>}
   </>;
   return <div className="mx-auto max-w-7xl px-5 py-7 sm:px-8">
