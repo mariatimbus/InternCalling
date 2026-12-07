@@ -56,6 +56,17 @@ jobs:
           else
             uv run python -m opportunity_api.ingestion.cli --dry-run --freshness --fail-on-anomaly --report "$REPORT_PATH"
           fi
+      - name: Translate new non-English postings to English
+        # Optional: needs OLLAMA_API_URL (and OLLAMA_API_KEY) in this environment. When the
+        # model is unset or down the original text keeps showing; ingestion stays green.
+        if: env.RUN_MODE == 'apply'
+        continue-on-error: true
+        timeout-minutes: 15
+        working-directory: apps/api
+        env:
+          OLLAMA_API_URL: ${{ secrets.OLLAMA_API_URL }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+        run: uv run python -m opportunity_api.ingestion.translate --apply --allow-hosted --limit 40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Human-readable quality summary
         if: always()
         working-directory: apps/api
