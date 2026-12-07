@@ -2,12 +2,14 @@
 
 import itertools
 import json
+import re
 import uuid
 from datetime import datetime
 
 from fastapi.testclient import TestClient
 
 from opportunity_api.catalog_presentation import source_hash
+from opportunity_api.ingestion.sources.employers import organization_domains
 from opportunity_api.models import Opportunity, OpportunityDegreeLevel, OpportunityType, Skill
 
 URL = "/api/v1/opportunities"
@@ -288,11 +290,15 @@ def test_company_domain_comes_from_the_employer_registry(client: TestClient, db_
     seed(
         db_factory,
         make_opportunity(source="greenhouse.stripe", title="Known"),
-        make_opportunity(source="arbeitnow.board", title="Board"),
+        make_opportunity(source="arbeitnow.board", title="Board", organization="Unlisted Co"),
+        make_opportunity(source="arbeitnow.board", title="Listed", organization="Volcura GmbH"),
     )
     items = {item["title"]: item for item in client.get(URL).json()["items"]}
     assert items["Known"]["company_domain"] == "stripe.com"
     assert items["Board"]["company_domain"] is None  # job boards have no single company site
+    assert items["Listed"]["company_domain"] == "volcura.de"  # known by organization name
+    domain = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$")  # what the web logo route accepts
+    assert all(k == k.casefold() and domain.match(v) for k, v in organization_domains().items())
 
 
 def test_english_display_is_shared_by_list_and_detail_without_overwriting_source(

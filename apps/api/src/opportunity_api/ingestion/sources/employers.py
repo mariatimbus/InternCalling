@@ -29,6 +29,9 @@ from .http import PublicJSONClient
 from .url_verification import CareerURLPolicy
 
 REGISTRY = Path(__file__).with_name("employers.json")
+# Websites of companies outside the registry (job boards, manual sources), checked by
+# hand against each site's title. Logos only; never fetched by ingestion.
+ORGANIZATION_DOMAINS = Path(__file__).with_name("organization_domains.json")
 
 
 class Employer(BaseModel):
@@ -192,3 +195,9 @@ def employer_registry(
         if isinstance(employer, Employer) and employer.enabled:
             registry.register(adapters[employer.provider](employer, client))
     return registry
+
+
+@cache
+def organization_domains() -> dict[str, str]:
+    """Casefolded organization name ("volcura gmbh") -> website domain ("volcura.de")."""
+    return load_config_json(ORGANIZATION_DOMAINS)
