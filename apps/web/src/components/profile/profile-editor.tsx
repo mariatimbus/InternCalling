@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/select";
 import { Field, fieldControl } from "@/components/ui/field";
 import { ErrorState } from "@/components/ui/error-state";
 import { Icon } from "@/components/ui/icon";
+import { RelocationToggle } from "@/components/profile/relocation-toggle";
 
 const labels: Record<ProfileField, string> = { headline: "Headline", bio: "Bio", degree_level: "Degree level", university: "University", field_of_study: "Field of study", graduation_year: "Graduation year", location: "Location", study_year: "Year of study" };
 
@@ -92,6 +93,7 @@ export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, o
         {current.location?.trim() && <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-elevated px-3 py-1.5 [overflow-wrap:anywhere]"><span className="font-medium">Location</span>{current.location}</span>}
         {contactEmail && <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-full bg-elevated px-3 py-1.5 [overflow-wrap:anywhere]"><span className="font-medium">Email</span><span>{contactEmail}</span></span>}
       </div>
+      <RelocationToggle initial={current.open_to_relocation === true} />
     </div>}
     </section>
     <section id="profile-education" aria-labelledby="profile-education-title" className="border-t border-line py-7">

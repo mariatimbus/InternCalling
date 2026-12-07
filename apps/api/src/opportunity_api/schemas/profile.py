@@ -41,6 +41,7 @@ class ProfileResponse(BaseModel):
     preferred_tech_domains: list[Preference] | None = Field(default=None, max_length=50)
     preferred_locations: list[Preference] | None = Field(default=None, max_length=50)
     remote_preferred: bool | None = None
+    open_to_relocation: bool = False
 
     headline: str | None
     bio: str | None
@@ -62,6 +63,7 @@ class ProfileUpsert(BaseModel):
     preferred_tech_domains: list[Preference] | None = Field(default=None, max_length=50)
     preferred_locations: list[Preference] | None = Field(default=None, max_length=50)
     remote_preferred: bool | None = None
+    open_to_relocation: bool = False
 
     headline: str | None = Field(default=None, max_length=255)
     bio: str | None = None
@@ -84,6 +86,7 @@ class ProfilePatch(BaseModel):
     preferred_tech_domains: list[Preference] | None = Field(default=None, max_length=50)
     preferred_locations: list[Preference] | None = Field(default=None, max_length=50)
     remote_preferred: bool | None = None
+    open_to_relocation: bool = False  # PATCH: only when sent; null is rejected
 
     headline: str | None = Field(default=None, max_length=255)
     bio: str | None = None

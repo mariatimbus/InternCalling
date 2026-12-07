@@ -75,5 +75,8 @@ class Profile(TimestampMixin, Base):
     )
 
     remote_preferred: orm.Mapped[bool | None] = orm.mapped_column(sa.Boolean, nullable=True)
+    open_to_relocation: orm.Mapped[bool] = orm.mapped_column(
+        sa.Boolean, default=False, server_default=sa.false()
+    )
 
     user: orm.Mapped["User"] = orm.relationship(back_populates="profile")
