@@ -240,7 +240,9 @@ class OpportunityStore:
         # main cause of the Supabase egress overage in Nov/Dec 2026.
         with self.session.no_autoflush:
             yield from self.session.scalars(
-                select(Opportunity).options(defer(Opportunity.description))
+                select(Opportunity).options(
+                    defer(Opportunity.description), defer(Opportunity.description_en)
+                )
             )
 
     def _load_live_descriptions(self, rows: dict[UUID, Opportunity]) -> None:

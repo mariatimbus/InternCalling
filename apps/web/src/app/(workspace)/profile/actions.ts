@@ -34,3 +34,18 @@ export async function saveProfile(changes: unknown): Promise<ProfileSaveResult> 
   revalidatePath("/jobs");
   return { profile: persisted, success: "Profile saved." };
 }
+
+/** Open to moving abroad: postings outside the student's places stop counting against them. */
+export async function saveRelocation(open: unknown): Promise<{ open?: boolean; error?: string }> {
+  if (typeof open !== "boolean") return { error: "The choice could not be read. Reload the page and try again." };
+  const account = await getAccountState();
+  if (account.kind !== "ready") return { error: "Your session has ended. Sign in again, then retry." };
+  try {
+    const persisted = await account.api.request<unknown>("/api/v1/profile", { method: "PATCH", body: { open_to_relocation: open } });
+    if (!isProfile(persisted) || persisted.user_id !== account.user.id) throw new ApiError(502, "invalid_profile");
+    revalidatePath("/profile"); revalidatePath("/jobs"); revalidatePath("/early-careers");
+    return { open: persisted.open_to_relocation === true };
+  } catch {
+    return { error: "We could not save this choice. Check your connection and try again." };
+  }
+}

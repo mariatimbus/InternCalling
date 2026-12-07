@@ -58,6 +58,10 @@ class Opportunity(TimestampMixin, Base):
     id: orm.Mapped[uuid.UUID] = orm.mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     title: orm.Mapped[str] = orm.mapped_column(sa.String(255))
     description: orm.Mapped[str | None] = orm.mapped_column(sa.Text, nullable=True)
+    # English display text for non-English postings, valid while translated_hash matches.
+    title_en: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
+    description_en: orm.Mapped[str | None] = orm.mapped_column(sa.Text, nullable=True)
+    translated_hash: orm.Mapped[str | None] = orm.mapped_column(sa.String(64), nullable=True)
     organization: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
     opportunity_type: orm.Mapped[OpportunityType] = orm.mapped_column(
         sa.Enum(OpportunityType, native_enum=True, name="opportunity_type")

@@ -493,6 +493,11 @@ fields; PUT clears omitted fields. NULL study year remains unknown. Preferences
 influence relevance, never hard eligibility. Remote false is a soft preference,
 not a prohibition. Tech domains use descriptive text (e.g. `backend`, `data science`).
 
+`open_to_relocation` (boolean, default `false`, never null) records that the student
+would move abroad for an internship. When true, the match's location requirement is
+met for any posting location ("Open to moving abroad"). PATCH rejects `null`; PUT
+without it resets it to `false`. Migration: `20261207100000_profile_open_to_relocation.sql`.
+
 Apply `20261117120000_profile_v2.sql` before deploying this API. The migration is
 additive, backfills no facts, and retains existing owner-only RLS policies/grants.
 Run `npm run db:test:fresh` for disposable PostgreSQL migration and two-user RLS

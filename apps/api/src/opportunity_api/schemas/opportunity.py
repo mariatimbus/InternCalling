@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from opportunity_api.catalog_presentation import english_text
 from opportunity_api.ingestion.sources.employers import company_domains
@@ -36,10 +36,15 @@ class OpportunityResponse(BaseModel):
     degree_level: OpportunityDegreeLevel | None
     study_year: list[int] | None
     skills: list[SkillResponse]
+    # Stored English translation; read here, never sent (title/description carry it).
+    title_en: str | None = Field(default=None, exclude=True)
+    description_en: str | None = Field(default=None, exclude=True)
+    translated_hash: str | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
     def display_in_english(self):
-        self.title, self.description = english_text(self.title, self.description)
+        stored = (self.translated_hash, self.title_en, self.description_en)
+        self.title, self.description = english_text(self.title, self.description, stored)
         return self
 
     @computed_field

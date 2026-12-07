@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireCompletedAccount } from "@/lib/auth/account";
+import { RelocationToggle } from "@/components/profile/relocation-toggle";
 import type { Application, RecommendationPage } from "@/lib/api/types";
 import type { RankedOpportunity } from "@/components/workspace/recommended-jobs";
 import { RecommendedFeed } from "@/components/workspace/recommended-feed";
@@ -32,7 +33,7 @@ const copyFor = {
 export async function JobsListing({ searchParams, kind }: { searchParams: Promise<JobsQuery>; kind: JobsKind }) {
   const basePath = jobsPath(kind);
   const early = kind === "early_career";
-  const { api } = await requireCompletedAccount();
+  const { api, profile } = await requireCompletedAccount();
   const query = readJobsQuery(await searchParams);
   // Saved and Applied live on Jobs; Early careers is one ranked list.
   const state = early ? { ...query, view: "recommended" as const } : query;
@@ -79,7 +80,10 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
         <h1 className="page-title">{copyFor[kind].title}</h1>
         <p className="reading-text mt-3 max-w-2xl">{copyFor[kind].intro}</p>
       </div>
-      <Link href="/profile" className="text-sm text-accent underline underline-offset-4">Your profile</Link>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <RelocationToggle initial={profile.open_to_relocation === true} />
+        <Link href="/profile" className="text-sm text-accent underline underline-offset-4">Your profile</Link>
+      </div>
     </div>
     {view === "recommended" && <div className="mt-6">
       <JobsSearch search={search} applied={{ location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience }} navigationKey={href(view)} basePath={basePath} />
