@@ -40,3 +40,4 @@ npm-debug.log*
 apps/web/playwright-report/
 apps/web/test-results/
 release-check.json
+.tectonic/
