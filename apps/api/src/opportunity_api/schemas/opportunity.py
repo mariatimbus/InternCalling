@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from opportunity_api.catalog_presentation import english_text
-from opportunity_api.ingestion.sources.employers import company_domains
+from opportunity_api.ingestion.sources.employers import company_domains, organization_domains
 from opportunity_api.models.opportunity import OpportunityDegreeLevel, OpportunityType
 
 from .skill import SkillResponse
@@ -51,7 +51,9 @@ class OpportunityResponse(BaseModel):
     @property
     def company_domain(self) -> str | None:
         """The employer's website domain (for its logo), when the source registry knows it."""
-        return company_domains().get(self.source.lower())
+        return company_domains().get(self.source.lower()) or organization_domains().get(
+            (self.organization or "").casefold()
+        )
 
 
 class PaginatedOpportunityResponse(BaseModel):
