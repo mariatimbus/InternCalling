@@ -15,5 +15,5 @@
   "regions": [
     "fra1"
   ],
-  "buildCommand": "python3 -m pip install -q uv && python3 -m uv run --frozen --no-dev --python 3.13 python -m opportunity_api.documents.warm"
+  "buildCommand": "uv run --frozen --no-dev --python 3.13 python -m opportunity_api.documents.warm"
 }
