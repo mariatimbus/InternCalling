@@ -263,6 +263,16 @@ def test_publish_mode_revives_returning_postings_but_not_expired_ones(session):
     }
 
 
+def test_a_closed_page_stays_hidden_while_the_feed_still_lists_it(session):
+    records = [make_raw("ashby", 1, deadline_raw=None)]
+    IngestionRunner(OpportunityStore(session, publish=True)).run([StaticAdapter("ashby", records)])
+    row = session.scalars(select(Opportunity)).one()
+    row.is_active, row.inactive_reason = False, "page_gone"  # the link check saw HTTP 410
+    session.commit()
+    IngestionRunner(OpportunityStore(session, publish=True)).run([StaticAdapter("ashby", records)])
+    assert _active(session) == {"ashby-job-1": (False, "page_gone")}
+
+
 def test_publish_mode_hides_live_postings_that_scope_now_rejects(session):
     record = make_raw("ashby", 1, deadline_raw=None, title="Software Engineering Intern")
     IngestionRunner(OpportunityStore(session, publish=True)).run([StaticAdapter("ashby", [record])])
