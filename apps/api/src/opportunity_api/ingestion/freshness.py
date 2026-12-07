@@ -106,7 +106,7 @@ class FreshnessTracker:
         query = (
             select(Opportunity)
             .where(Opportunity.source == name)
-            .options(defer(Opportunity.description))
+            .options(defer(Opportunity.description), defer(Opportunity.description_en))
         )
         if not dry_run:
             query = query.with_for_update()

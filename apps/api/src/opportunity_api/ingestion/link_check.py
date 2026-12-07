@@ -25,7 +25,9 @@ def candidates(session, now: datetime, limit: int):
     """Active Arbeitnow rows not seen in the feed for a day, least recently checked first."""
     return session.scalars(
         select(Opportunity)
-        .options(defer(Opportunity.description))  # egress: the check needs only the URL
+        .options(
+            defer(Opportunity.description), defer(Opportunity.description_en)
+        )  # egress: the check needs only the URL
         .where(
             Opportunity.source.like("arbeitnow%"),
             Opportunity.is_active,

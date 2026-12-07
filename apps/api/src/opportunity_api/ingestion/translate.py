@@ -1,19 +1,25 @@
-"""Prepare local English display text from the public catalog, without database writes.
+"""Translate active non-English postings to English and store the text on the row.
 
-Run: python -m opportunity_api.ingestion.translate --api-url http://127.0.0.1:8000
+The employer text stays authoritative: the translation is bound to it by
+translated_hash and shows only while the source is unchanged. Without a model
+(the URL unset or down) nothing changes and the original text keeps showing.
+
+Run: python -m opportunity_api.ingestion.translate --apply --allow-hosted \
+         --ollama-url http://127.0.0.1:11434 --model qwen2.5:7b
 """
 
 import argparse
-import json
+import os
 import re
+import sys
 
 import httpx
+from sqlalchemy import select
 
-from opportunity_api.catalog_presentation import (
-    clean_ats_markers,
-    source_hash,
-    translation_directory,
-)
+from opportunity_api.catalog_presentation import clean_ats_markers, source_hash
+from opportunity_api.models import Opportunity
+
+from .database import explicit_database_url, ingestion_session
 
 WORDS = {
     "English": set(
@@ -127,70 +133,83 @@ def translation_source(text: str, language: str) -> str:
     return text
 
 
-def main() -> None:
+DEFAULT_LIMIT = 40
+
+
+def translate_postings(session, client: httpx.Client, model: str, *, limit, dry_run=False):
+    """Translate rows whose stored English text is missing or stale (the source changed).
+
+    An English row gets its hash with no English text, so later runs skip it.
+    """
+    counts = {"translated": 0, "english": 0, "failed": 0}
+    rows = session.scalars(
+        select(Opportunity)
+        .where(Opportunity.is_active)
+        .order_by(Opportunity.posted_at.desc().nullslast())
+    ).all()
+    for row in rows:
+        if counts["translated"] + counts["failed"] >= limit:
+            break
+        digest = source_hash(row.title, row.description)
+        if row.translated_hash == digest:
+            continue
+        text = row.description or ""
+        language = source_language(row.title, text)
+        if language == "English":
+            counts["english"] += 1
+            if not dry_run:
+                row.title_en, row.description_en, row.translated_hash = None, None, digest
+                session.commit()
+            continue
+        print(f"{language}: {row.title}", flush=True)
+        if dry_run:
+            counts["translated"] += 1
+            continue
+        try:
+            title, description = translate(client, model, row.title, text, language)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            counts["failed"] += 1
+            reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+            print(f"  Failed ({reason}); the original keeps showing.", flush=True)
+            continue
+        row.title_en, row.description_en, row.translated_hash = title[:255], description, digest
+        session.commit()  # per row: a later failure keeps the work already done
+        counts["translated"] += 1
+        print(f"  Ready: {title}", flush=True)
+    return counts
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--api-url", default="http://127.0.0.1:8000")
-    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
-    parser.add_argument("--model", default="translategemma:4b")
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
-    directory = translation_directory()
-    directory.mkdir(parents=True, exist_ok=True)
-    # Fetch the full catalog before writing translations.
-    items = []
-    with httpx.Client(base_url=args.api_url, timeout=30, trust_env=False) as api:
-        page = 1
-        while True:
-            response = api.get(
-                "/api/v1/opportunities",
-                params={"page": page, "page_size": 100, "is_active": "true"},
-            )
-            response.raise_for_status()
-            data = response.json()
-            items.extend(data["items"])
-            if page * 100 >= data["total"]:
-                break
-            page += 1
-    completed = skipped = failed = 0
-    with httpx.Client(base_url=args.ollama_url, timeout=900, trust_env=False) as model:
-        for item in items:
-            title, text = item["title"], item.get("description") or ""
-            language = source_language(title, text)
-            if language == "English":
-                skipped += 1
-                continue
-            digest = source_hash(title, text)
-            target = directory / (digest + ".json")
-            if target.exists():
-                skipped += 1
-                continue
-            print(f"{language}: {title}", flush=True)
-            if args.dry_run:
-                continue
-            try:
-                translated_title, translated_text = translate(
-                    model, args.model, title, text, language
-                )
-                result = {
-                    "source_hash": digest,
-                    "source_language": CODES[language],
-                    "model": args.model,
-                    "title": translated_title,
-                    "description": translated_text,
-                }
-                pending = target.with_suffix(".tmp")
-                pending.write_text(json.dumps(result, ensure_ascii=False, indent=2))
-                pending.replace(target)
-                completed += 1
-                print(f"  Ready: {translated_title}", flush=True)
-            except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-                failed += 1
-                reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
-                print(f"  Failed ({reason}); original retained. Rerun to retry.", flush=True)
-    print(f"Translated: {completed}; unchanged/cached: {skipped}; failed: {failed}", flush=True)
-    if failed:
-        raise SystemExit(1)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true", help="list what would be translated")
+    mode.add_argument("--apply", action="store_true", help="translate and store")
+    parser.add_argument("--allow-hosted", action="store_true", help="acknowledge hosted apply")
+    parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_API_URL", ""))
+    parser.add_argument("--model", default=os.environ.get("TRANSLATE_MODEL", "qwen2.5:7b"))
+    parser.add_argument(
+        "--limit", type=int, default=DEFAULT_LIMIT, choices=range(1, 501), metavar="1-500"
+    )
+    args = parser.parse_args(argv)
+    if not args.ollama_url and not args.dry_run:
+        print("No model URL (--ollama-url or OLLAMA_API_URL); nothing translated.")
+        return 0
+    key = os.environ.get("OLLAMA_API_KEY", "")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    with (
+        ingestion_session(
+            explicit_database_url(), dry_run=args.dry_run, allow_hosted=args.allow_hosted
+        ) as session,
+        httpx.Client(
+            base_url=args.ollama_url or "http://127.0.0.1:11434", headers=headers, timeout=300
+        ) as client,
+    ):
+        counts = translate_postings(
+            session, client, args.model, limit=args.limit, dry_run=args.dry_run
+        )
+    print(" ".join(f"{key}={value}" for key, value in counts.items()))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
