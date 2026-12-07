@@ -9,7 +9,13 @@ import re
 from datetime import date
 from functools import lru_cache
 
-_YEAR = r"(20[2-4]\d)"
+# "fall 2027", "Summer 2028", "May 2028": a season or month may precede the year.
+_WHEN = (
+    r"(?:(?:spring|summer|fall|autumn|winter|january|february|march|april|may|june|july"
+    r"|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept"
+    r"|oct|nov|dec)\.?\s+)?"
+)
+_YEAR = rf"{_WHEN}(20[2-4]\d)"
 _RANGE = rf"{_YEAR}(?:\s*(?:and|or|to|-|–|et|ou|bis|und|oder)\s*{_YEAR})?"
 _EXPLICIT = [
     re.compile(rf"\bgraduat\w*\s+(?:\w+\s+){{0,4}}?(?:in|by|between|from|of)\s+{_RANGE}", re.I),
