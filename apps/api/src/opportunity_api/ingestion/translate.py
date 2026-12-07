@@ -142,6 +142,7 @@ def translate_postings(session, client: httpx.Client, model: str, *, limit, dry_
     An English row gets its hash with no English text, so later runs skip it.
     """
     counts = {"translated": 0, "english": 0, "failed": 0}
+    session.expire_on_commit = False  # rows keep their values; no reload per row
     rows = session.scalars(
         select(Opportunity)
         .where(Opportunity.is_active)
@@ -165,6 +166,8 @@ def translate_postings(session, client: httpx.Client, model: str, *, limit, dry_
         if dry_run:
             counts["translated"] += 1
             continue
+        # A model call takes ~45 s: hold no transaction meanwhile, or the pooler drops it.
+        session.commit()
         try:
             title, description = translate(client, model, row.title, text, language)
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
