@@ -423,6 +423,11 @@ def _root() -> Path:
     return Path(tempfile.gettempdir()) / "interncalling-tectonic"
 
 
+# Filled by the deploy build (documents/warm.py): the binary and every LaTeX file the
+# templates use. A cold start copies it to /tmp instead of downloading for minutes.
+BUNDLED = Path(__file__).resolve().parents[3] / ".tectonic" / "interncalling-tectonic"
+
+
 def tectonic() -> Path:
     """A Tectonic binary: configured, on PATH, or the pinned release fetched once."""
     configured = get_settings().tectonic_path or shutil.which("tectonic")
@@ -435,6 +440,9 @@ def tectonic() -> Path:
     target, digest = RELEASES[key]
     exe = _root() / VERSION / "tectonic"
     with _lock:
+        if not exe.exists() and (BUNDLED / VERSION / "tectonic").exists():
+            shutil.copytree(BUNDLED, _root(), dirs_exist_ok=True)
+            exe.chmod(0o755)
         if exe.exists():
             return exe
         try:

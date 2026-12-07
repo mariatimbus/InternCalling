@@ -9,10 +9,11 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 180,
-      "includeFiles": "src/**"
+      "includeFiles": "{src/**,.tectonic/**}"
     }
   },
   "regions": [
     "fra1"
-  ]
+  ],
+  "buildCommand": "python3 -m pip install -q --target /tmp/warm-deps . && PYTHONPATH=src:/tmp/warm-deps python3 -m opportunity_api.documents.warm"
 }
