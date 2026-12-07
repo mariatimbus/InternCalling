@@ -28,6 +28,7 @@ Opportunity Tracker is a platform for Bachelor's and Master's students to discov
 8. Do not merge a PR without required human reviews and passing checks. **Agents must not self-approve, self-merge, or release without explicit authorization.**
 9. Prefer **Squash and merge** for normal feature PRs, performed by the authorized human/reviewer. Delete the merged feature branch after confirmation.
 10. Only Maria manages release PRs from `develop` to `main`.
+11. Release PRs into `main` must use **Create a merge commit**, never squash or rebase. Preserve the original contributor commits and their authors. Squash remains preferred for ordinary task PRs into `develop`; preserve actual co-authors in their commit trailers. See [contributor credit](docs/contributing.md#contributor-credit-and-releases).
 
 ### Before touching files
 
