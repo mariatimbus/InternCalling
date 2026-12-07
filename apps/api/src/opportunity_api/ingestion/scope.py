@@ -239,7 +239,9 @@ NON_STEM_TITLE = re.compile(
     r"commerci\w*|binnendienst|social\s+project|policy|compliance|export|logisti\w*|"
     r"supply\s+chain|buybulk|trade-in|general\s+secretary|ambassadors?|consult\w*|"
     r"enablement|program\s+management|website\s+manager|seo|go-to-market|"
-    r"grafikdesign|deposit|card)\b",
+    r"grafikdesign|deposit|card|gtm|growth|customer\s+(?:experience|support)|licensing|"
+    r"intellectual\s+property|account\s+manager|einkauf|materialbeschaffung|"
+    r"organi[sz]ation\w*)\b",
     re.IGNORECASE,
 )
 # Technical subjects that only count in a title (too broad for descriptions). They
@@ -250,7 +252,7 @@ TECH_TITLE = re.compile(
     r"propulsion|aerospace|avionics|graphics|vulkan|quants?|quantitative|applied\s+science|"
     r"scientific|autonomy|autonomous|teleoperation|ground\s+systems|electronics?|"
     r"manufacturing|[ée]nerg\w*|researchers?|digital\s+product|produktmanag\w*|(?-i:IT)|\w*informati(?:k|cs|on\s*s?systeme)|informationssysteme|sap|"
-    r"ki|ing[ée]nieur\w*|d[ée]veloppeur\w*|\w*entwickl\w*|software\w*|logiciel\w*|informatique|daten\w*|\w*technik\w*|cybersecurity|sre|mlops|"
+    r"ki|ing[ée]nieur\w*|d[ée]veloppeur\w*|(?!organisations)\w*entwickl\w*|software\w*|logiciel\w*|informatique|daten\w*|\w*technik\w*|cybersecurity|sre|mlops|"
     r"analytics|bi|power\s+bi|technical|technology|technologies|product\s+manag\w*|"
     r"product\s+design\w*|ux|ui|it-\w+|statisti\w*|mathemati\w*|r&d)\b",
     re.IGNORECASE,

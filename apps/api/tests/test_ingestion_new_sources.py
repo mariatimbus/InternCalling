@@ -176,10 +176,20 @@ def test_ashby_does_not_repeat_the_country():
     [
         "Stage Communication – Stratégie de communication innovante (Adopt AI)",
         "Customer Service Intern (m/w/d)",
+        "Praktikant:in Organisationsentwicklung, Evaluation & Beteiligung",
+        "Working Student Customer Experience & Growth (m/f/d)",
+        "IP & Licensing - Intern",
+        "Working Student / Intern GTM AI Growth Development (f/m/d)",
+        "Werkstudent: in im Einkauf / Materialbeschaffung (m/w/d)",
+        "Customer Support Working Student",
     ],
 )
 def test_business_titles_with_a_company_ai_are_not_stem(title):
     assert assess_scope(title, "Python data cloud", "Paris").code == "not_stem"
+
+
+def test_software_entwicklung_stays_stem():
+    assert assess_scope("Werkstudent Softwareentwicklung", "", "Berlin, Germany").accepted
 
 
 @pytest.mark.parametrize(

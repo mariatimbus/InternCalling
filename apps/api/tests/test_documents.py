@@ -500,3 +500,18 @@ def test_cv_without_a_model_is_still_aimed_at_the_posting(monkeypatch):
     candidate.bio = "I like building backends."
     doc, _ = content.resume_document(candidate, POSTING, "Acme", [], profile)
     assert doc["summary"].startswith("I like building backends. Applying for the Backend")
+
+
+def test_cold_start_uses_the_bundled_tectonic(monkeypatch, tmp_path):
+    bundled = tmp_path / "bundle"
+    (bundled / latex.VERSION).mkdir(parents=True)
+    (bundled / latex.VERSION / "tectonic").write_text("binary")
+    (bundled / "cache").mkdir()
+    (bundled / "cache" / "file.sty").write_text("latex")
+    monkeypatch.setattr(latex, "BUNDLED", bundled)
+    monkeypatch.setattr(latex, "_root", lambda: tmp_path / "tmp")
+    monkeypatch.setattr(latex.shutil, "which", lambda _: None)
+    monkeypatch.setattr(latex.httpx, "get", lambda *a, **k: pytest.fail("downloaded"))
+    exe = latex.tectonic()
+    assert exe == tmp_path / "tmp" / latex.VERSION / "tectonic" and os.access(exe, os.X_OK)
+    assert (tmp_path / "tmp" / "cache" / "file.sty").exists()

@@ -9,10 +9,11 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 180,
-      "includeFiles": "src/**"
+      "includeFiles": "{src/**,.tectonic/**}"
     }
   },
   "regions": [
     "fra1"
-  ]
+  ],
+  "buildCommand": "UV_PROJECT_ENVIRONMENT=/tmp/warm-venv uv run --frozen --no-dev --python 3.13 python -m opportunity_api.documents.warm && mkdir -p public && touch public/.keep"
 }
