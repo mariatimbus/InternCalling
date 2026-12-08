@@ -36,6 +36,13 @@ Validate = Callable[[object], NormalizedOpportunity]
 
 
 class IngestionRunner:
+    """Runs every source through the pipeline and collects one report.
+
+    For each posting: fetch → normalize → scope → validate → dedupe → save (or, in a
+    dry run, only predict what would be saved). One failing source is reported and
+    the next source still runs.
+    """
+
     def __init__(
         self,
         store: OpportunityStore,
@@ -60,6 +67,11 @@ class IngestionRunner:
         self.freshness = FreshnessTracker(store.session) if track_freshness else None
 
     def run(self, adapters: Iterable[SourceAdapter]) -> IngestionReport:
+        """Process all sources in order and return the run report.
+
+        Deduplication state is fresh for every run, so nothing from a previous run can
+        mark a posting as already seen.
+        """
         report = IngestionReport(dry_run=self.dry_run)
         extraction = ExtractionRun(self.ai_extraction) if self.ai_extraction else None
         seen = Deduplicator()  # never retain a batch's seen state for the next run
