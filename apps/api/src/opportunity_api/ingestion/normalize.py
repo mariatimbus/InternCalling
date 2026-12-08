@@ -53,6 +53,7 @@ MONTHS.update({name[:3]: n for name, n in tuple(MONTHS.items())})
 
 
 def clean_text(value: str | None) -> str | None:
+    """Collapse all whitespace to single spaces; an empty result becomes ``None``."""
     return " ".join(value.split()) or None if value is not None else None
 
 
@@ -63,6 +64,12 @@ ESCAPED_TAG = re.compile(r"&lt;/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^&]*)?&gt;")
 
 
 class _Text(HTMLParser):
+    """Collects the visible text of an HTML description.
+
+    Block tags become line breaks and list items keep a bullet, so the plain text
+    still reads like the original posting. Script and style content is dropped.
+    """
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
@@ -89,6 +96,11 @@ class _Text(HTMLParser):
 
 
 def clean_html(value: str | None) -> str | None:
+    """Turn an HTML job description into readable plain text, one paragraph per line.
+
+    Descriptions are stored and shown as text, so markup from the source never
+    reaches the page.
+    """
     if value is None:
         return None
     if ESCAPED_TAG.search(value):
@@ -128,6 +140,12 @@ def canonical_url(value: str) -> str:
 
 
 def parse_deadline(value: str | None) -> datetime | None:
+    """Read an explicit deadline as a UTC datetime, or ``None``.
+
+    Only unambiguous formats are accepted: ``2026-12-31``, an ISO timestamp with a
+    timezone, or ``31 December 2026``. Anything else (``12/01/2026`` could be either
+    day or month first) stays unknown rather than guessed.
+    """
     if not value:
         return None
     value = value.strip()
@@ -147,6 +165,12 @@ def parse_deadline(value: str | None) -> datetime | None:
 
 
 def parse_degree(value: str | None) -> str | None:
+    """Map a degree requirement to ``bachelor``, ``master`` or ``both``, or ``None``.
+
+    Only exact degree words and joiners are recognised. Phrases like "Master's
+    preferred" or "no Bachelor's" stay unknown, because guessing eligibility would
+    hide postings from students who can apply.
+    """
     if not value:
         return None
     text = value.lower().strip()
@@ -161,6 +185,11 @@ def parse_degree(value: str | None) -> str | None:
 
 
 def parse_years(value: str | None) -> list[int] | None:
+    """Read the allowed study years (1 to 6) from "2nd year", "1-3" or "2, 3", or ``None``.
+
+    A reversed range or any other wording returns ``None``: an unknown year means
+    "not stated", never "open to everyone".
+    """
     if not value:
         return None
     text = value.lower().strip()
@@ -176,6 +205,12 @@ def parse_years(value: str | None) -> list[int] | None:
 
 
 def normalize(raw: RawOpportunity) -> dict[str, object]:
+    """Clean one raw posting into the field mapping that validation expects.
+
+    Facts the source states but that cannot be mapped safely are left empty and
+    recorded as notices for the report. An invalid URL is passed through unchanged so
+    the validator can reject it with a stable reason.
+    """
     notices = []
     deadline = parse_deadline(raw.deadline_raw)
     degree = parse_degree(raw.degree_level_raw)

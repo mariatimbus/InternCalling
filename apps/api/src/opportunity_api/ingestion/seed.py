@@ -29,6 +29,11 @@ NAMESPACE = UUID("59a510a0-66f9-5a6a-bfcf-34d9ef2668d8")
 
 
 def fingerprint(row: dict) -> str:
+    """SHA-256 of a seed row, used to prove an audit was made for exactly this row.
+
+    If anyone edits the row afterwards, the hash no longer matches its audit and the
+    import refuses the row until it is reviewed again.
+    """
     return hashlib.sha256(
         json.dumps(row, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
     ).hexdigest()
@@ -56,11 +61,13 @@ def canonical_identity(url: str) -> str:
 
 
 def identifiers(url: str) -> tuple[str, str]:
+    """The ``(source_id, uuid)`` the first seed version used; kept so old rows can be adopted."""
     source_id = "sha256:" + hashlib.sha256(canonical_identity(url).encode()).hexdigest()
     return source_id, str(uuid5(NAMESPACE, f"{SOURCE}:{source_id}"))
 
 
 def review_canonical(url: str) -> str:
+    """The URL with lower-case scheme and host and no trailing slash or fragment."""
     parts = urlsplit(url)
     return urlunsplit(
         (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", parts.query, "")
@@ -68,11 +75,22 @@ def review_canonical(url: str) -> str:
 
 
 def review_identifiers(url: str, source: str) -> tuple[str, str]:
+    """The ``(source_id, uuid)`` a reviewed row is stored under, derived from its URL.
+
+    A UUID5 always gives the same id for the same URL, so re-running the seed
+    updates rows instead of duplicating them.
+    """
     source_id = hashlib.sha256(review_canonical(url).encode()).hexdigest()[:24]
     return source_id, str(uuid5(NAMESPACE, f"{source}:{source_id}"))
 
 
 class SeedRecord(BaseModel):
+    """One row of ``opportunities_seed.json``, with strict types and field checks.
+
+    ``strict=True`` means ``"2"`` is not accepted where the number ``2`` is expected,
+    so typing mistakes in the hand-written seed are caught.
+    """
+
     model_config = ConfigDict(extra="allow", strict=True)
     title: str = Field(min_length=1, max_length=255)
     organization: str = Field(min_length=1, max_length=255)
@@ -157,6 +175,12 @@ class SeedRecord(BaseModel):
 
 
 def normalize(row: dict, evidence: dict) -> dict:
+    """Check one seed row against its eligibility audit and build the database row.
+
+    Degree and study years are only stored when the audit confirmed them from the
+    official page. Rows are imported inactive: an old research note never proves the
+    posting is still open.
+    """
     if "study_year_group" in row:
         raise ValueError("legacy recommendation group must stay in audit, not eligibility input")
     record = SeedRecord.model_validate(row)
@@ -234,6 +258,7 @@ def is_current_candidate(row: dict, review: dict, *, on_date: date | None = None
 
 
 def load_verification(path: Path = VERIFICATION) -> dict:
+    """Load ``source_verification.json`` keyed by URL, rejecting unknown or contradictory states."""
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if data.get("version") != 1 or not isinstance(data.get("rows"), list):
         raise ValueError("unsupported current-source verification format")
@@ -269,6 +294,11 @@ def load_verification(path: Path = VERIFICATION) -> dict:
 def prepare(
     seed_path: Path = SEED, audit_path: Path = AUDIT, verification_path: Path = VERIFICATION
 ) -> tuple[list[dict], list[dict]]:
+    """Validate every seed row; return ``(rows to import, rejected rows with reasons)``.
+
+    A row is rejected, never silently fixed, when it has no audit, changed after its
+    audit, or duplicates another posting.
+    """
     verification = load_verification(verification_path)
     records = json.loads(seed_path.read_text(encoding="utf-8-sig"))
     if not isinstance(records, list):
@@ -322,6 +352,7 @@ def prepare(
 
 
 def literal(value, *, jsonb=False) -> str:
+    """Quote one value for the exported SQL script (quotes doubled, NUL refused)."""
     if value is None:
         return "NULL"
     if isinstance(value, bool):
@@ -336,6 +367,12 @@ def literal(value, *, jsonb=False) -> str:
 
 
 def statements(payload: dict, dialect: str = "postgresql") -> list[str]:
+    """The SQL that inserts or updates one row and its skills.
+
+    ``ON CONFLICT (source, source_id)`` makes the import idempotent, and the
+    ``WHERE ... IS DISTINCT FROM`` clause skips rows that did not change. The UUID is
+    never replaced, so students' saved applications keep pointing at the right row.
+    """
     fields = [name for name in payload if name != "skills"]
     prefix = "public." if dialect == "postgresql" else ""
     values = [
@@ -391,6 +428,7 @@ def statements(payload: dict, dialect: str = "postgresql") -> list[str]:
 
 
 def render_sql(payloads: list[dict]) -> str:
+    """One SQL script for all rows, inside a single transaction."""
     lines = [
         "-- Generated from the audited C2 seed; inactive candidates, no user/auth writes.",
         "BEGIN;",
@@ -460,6 +498,7 @@ def apply_seed(payloads: list[dict], database_url: str) -> dict:
 
 
 def main(argv=None) -> int:
+    """Command line: validate by default; write to the database only with ``--apply``."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=Path, default=SEED)
     parser.add_argument("--audit", type=Path, default=AUDIT)
