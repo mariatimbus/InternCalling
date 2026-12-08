@@ -108,7 +108,7 @@ class NormalizedOpportunity(BaseModel):
 
     @model_validator(mode="after")
     def _derive_place(self):
-        self.country, self.city, self.is_remote = parse_location(self.location)
+        self.country, self.city, self.is_remote = parse_location(self.location, self.url)
         return self
 
     @field_validator("deadline", "posted_at")

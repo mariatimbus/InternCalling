@@ -9,6 +9,7 @@ never mistakes them for Europe.
 """
 
 import re
+from urllib.parse import urlsplit
 
 ISO_COUNTRY_NAMES = {
     "AD": "Andorra", "AE": "United Arab Emirates", "AF": "Afghanistan",
@@ -108,6 +109,10 @@ COUNTRY_ALIASES = {
     "bavaria": "DE", "bayern": "DE", "saxony-anhalt": "DE", "sachsen-anhalt": "DE",
     "nordrhein-westfalen": "DE", "north rhine-westphalia": "DE", "baden-württemberg": "DE",
     "thüringen": "DE", "hessen": "DE", "niedersachsen": "DE", "île-de-france": "FR",
+    "hesse": "DE", "lower saxony": "DE", "saxony": "DE", "sachsen": "DE",
+    "thuringia": "DE", "brandenburg": "DE", "schleswig-holstein": "DE", "saarland": "DE",
+    "rhineland-palatinate": "DE", "rheinland-pfalz": "DE", "mecklenburg-vorpommern": "DE",
+    "baden-wurttemberg": "DE",
     "noord-holland": "NL", "zuid-holland": "NL",
 }  # fmt: skip
 # Two-letter codes after a comma ("Dublin, IE") count only for European codes: "CA" or
@@ -121,7 +126,7 @@ CITY_COUNTRIES = {
     "berlin": "DE", "munich": "DE", "hamburg": "DE", "cologne": "DE", "frankfurt": "DE",
     "stuttgart": "DE", "dortmund": "DE", "düsseldorf": "DE", "bielefeld": "DE",
     "magdeburg": "DE", "potsdam": "DE", "hanover": "DE", "würzburg": "DE", "leipzig": "DE",
-    "dresden": "DE", "karlsruhe": "DE", "paris": "FR", "nantes": "FR", "lyon": "FR",
+    "dresden": "DE", "karlsruhe": "DE", "bremen": "DE", "paris": "FR", "nantes": "FR", "lyon": "FR",
     "bordeaux": "FR", "toulouse": "FR", "montreuil": "FR", "saint-denis": "FR",
     "london": "GB", "manchester": "GB", "cambridge": "GB", "edinburgh": "GB",
     "amsterdam": "NL", "rotterdam": "NL", "the hague": "NL", "eindhoven": "NL",
@@ -137,6 +142,15 @@ CITY_SPELLINGS = {
     "genève": "Geneva", "hannover": "Hanover", "lisboa": "Lisbon", "milano": "Milan",
 }  # fmt: skip
 _REMOTE = re.compile(r"\bremote\b", re.I)
+# "UK Based with Global Travel", "Based in Germany": a country, not a city.
+_BASED = re.compile(r"based in\s+(?P<after>.+)|(?P<before>.+?)\s+based\b.*", re.I)
+# Area words that are not a city ("Europe, Paris").
+_AREAS = frozenset({"europe", "eu", "emea", "global", "worldwide"})
+# Arbeitnow runs one site per country; a posting from arbeitnow.ch is listed in
+# Switzerland. arbeitnow.com is the international site and says nothing.
+BOARD_COUNTRIES = {
+    "arbeitnow.ch": "CH", "arbeitnow.co.uk": "GB", "arbeitnow.fr": "FR", "arbeitnow.nl": "NL",
+}  # fmt: skip
 # Labels around a city name: "Paris offices", "Hamburg (hybrid)", "The Hague - hybrid".
 # A trailing German street and house number ("Stuttgart Schockenriedstr. 17") is not the city.
 _CITY_NOISE = re.compile(
@@ -152,11 +166,39 @@ def _country(part: str, *, first: bool) -> str | None:
     return COUNTRY_ALIASES.get(part.casefold())
 
 
-def parse_location(location: str | None) -> tuple[str | None, str | None, bool]:
+def board_country(url: str | None) -> str | None:
+    """The country of the Arbeitnow site a posting was listed on, if it has one."""
+    if not url:
+        return None
+    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    return BOARD_COUNTRIES.get(host)
+
+
+def _city_part(part: str) -> str | None:
+    """The city a comma-separated part names, or None for a postal code, a country,
+    a region, an area such as "Europe", or "Remote"."""
+    name = _CITY_NOISE.sub(" ", part).strip()
+    if (
+        not name
+        or name.isdigit()
+        or name.casefold() in _AREAS
+        or _REMOTE.search(name)
+        or _country(name, first=True)
+    ):
+        return None
+    return CITY_SPELLINGS.get(name.casefold(), name)
+
+
+def parse_location(
+    location: str | None, url: str | None = None
+) -> tuple[str | None, str | None, bool]:
     """(ISO country, city, remote) from free location text; unknown stays None.
 
     Several places in different countries give no single country (None), so a country
-    filter never shows a posting under a country it may not be in.
+    filter never shows a posting under a country it may not be in. The city is the
+    first part that is not a postal code, country or region ("France, Paris",
+    "80331, München"). When the text names one place but no country, the country of
+    the Arbeitnow site in ``url`` fills it ("Birr" on arbeitnow.ch is in Switzerland).
     """
     if not location:
         return None, None, False
@@ -164,21 +206,22 @@ def parse_location(location: str | None) -> tuple[str | None, str | None, bool]:
     places = [place for place in re.split(r"\s*[;/|]\s*", location) if place.strip()]
     countries, cities = set(), []
     for place in places:
+        based = _BASED.fullmatch(place.strip())
+        if based and (code := _country(based["after"] or based["before"], first=True)):
+            countries.add(code)  # "UK Based with Global Travel" names no city
+            cities.append(None)
+            continue
         parts = [part.strip() for part in place.split(",") if part.strip()]
         found = [code for i, part in enumerate(parts) if (code := _country(part, first=i == 0))]
-        head = _CITY_NOISE.sub(" ", parts[0]).strip() if parts else ""
-        city = None
-        if (
-            head
-            and not head.isdigit()
-            and not _REMOTE.search(head)
-            and not _country(head, first=True)
-        ):
-            city = CITY_SPELLINGS.get(head.casefold(), head)
+        city = next((city for part in parts if (city := _city_part(part))), None)
+        if len(set(found)) > 1:
+            city = None  # "Canada, San Francisco, London, United Kingdom" lists places
         if not found and city:
             found = [code] if (code := CITY_COUNTRIES.get(city.casefold())) else []
         countries.update(found)
         cities.append(city)
     country = countries.pop() if len(countries) == 1 else None
+    if country is None and not countries and not remote and len(places) == 1:
+        country = board_country(url)
     city = cities[0] if len(places) == 1 else None
     return country, city[:100] if city else None, remote
