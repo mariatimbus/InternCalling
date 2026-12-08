@@ -29,12 +29,20 @@ from sqlalchemy.orm import Session
 from opportunity_api.models import Opportunity
 
 from .dedupe import is_aggregator_source, is_official_source
+from .normalize import LEGAL_FORMS
 from .seed import SOURCES as CURATED_SOURCES
 
 
 def company_key(name: str | None) -> str:
-    """Compare company names loosely: "HelloFresh", "hellofresh" and "Hello Fresh" match."""
-    return re.sub(r"[^a-z0-9]+", "", (name or "").casefold())
+    """Compare company names loosely: "HelloFresh", "hellofresh" and "Hello Fresh" match.
+
+    A legal form at the end is ignored too, so Arbeitnow's "Pennylane SAS" matches the
+    "Pennylane" board in the registry. A name that is only a legal form stays as it is.
+    """
+    words = (name or "").split()
+    while len(words) > 1 and words[-1].casefold() in LEGAL_FORMS:
+        words.pop()
+    return re.sub(r"[^a-z0-9]+", "", " ".join(words).casefold())
 
 
 @cache
