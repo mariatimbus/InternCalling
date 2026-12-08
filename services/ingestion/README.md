@@ -788,6 +788,7 @@ report.export_json("ingestion-report-run-001.json")
 | `not_student_role`, `not_stem`, `outside_europe` | rejected |
 | `scope_ambiguous` | review; inactive if persisted |
 | `deadline_unresolved`, `degree_level_unresolved`, `study_year_unresolved` | review; unknown field stays None |
+| `deadline_from_description` | warning only; the feed had no deadline field, so the date the description states explicitly ("Applications close on 20.12.2026") was used |
 | `review_required` | review flag supplied by a hook without more specific notices |
 | `missing_official_url`, `identity_conflict`, `persistence_conflict` | review; no unsafe merge/insert |
 | `invalid_<field>`, `invalid_raw_<field>`, `source_mismatch`, `invalid_record` | failed validation |
@@ -971,9 +972,12 @@ the other half of the egress budget.
 ### In one paragraph
 
 Most job postings come with tidy fields: a deadline, a degree, a city. Our normal
-parser reads those. Some postings only mention these things in the middle of a
-long description, for example *"Please submit your application before 15 January
-2027."* C7 asks a local AI model (Ollama, through the A11 service) to find those
+parser reads those. It also reads a deadline the description states plainly
+("Application deadline: January 15, 2027"), but only with a year, right after an
+application-deadline phrase, and only if no second date makes it unclear
+(`normalize.deadline_in_text`). Some postings only mention these things in the
+middle of a long description, for example *"Please send us your CV before 15
+January 2027."* C7 asks a local AI model (Ollama, through the A11 service) to find those
 sentences. The program then checks every answer and only keeps the ones it can
 prove from the posting. Kept answers go into the ingestion report as suggestions
 for a human reviewer (C9). They are **never** written into the database.
