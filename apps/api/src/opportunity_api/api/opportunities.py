@@ -337,13 +337,15 @@ def recommended_opportunities(
     field: Field | None = None,
     posted_within: Annotated[int | None, Query(ge=1, le=365)] = None,
     no_experience: bool = False,
+    include_ineligible: bool = False,
     sort: Literal["match", "recent", "deadline", "company"] = "match",
 ) -> RecommendationPage:
     """Filter all active, unexpired candidates, score, sort, then paginate.
 
     Missing requirements stay visible: a degree or study-year filter only hides postings
-    that state a different one. Confirmed mismatches are excluded. Work model, schedule,
-    field and experience are read from the posting's own text (``matching/filters.py``).
+    that state a different one. Confirmed mismatches are excluded unless
+    ``include_ineligible`` asks for every posting (they score 0, so rank last). Work model,
+    schedule, field and experience are read from the posting's own text (``matching/filters.py``).
     UUID breaks score ties so pagination is deterministic for an unchanged catalog.
     No external model calls are required for this deterministic ranking.
     """
@@ -391,7 +393,7 @@ def recommended_opportunities(
         if no_experience and job_filters.asks_experience(title, text):
             continue
         match = score_match(profile, opportunity.matching)
-        if match.eligibility == "not_eligible":
+        if match.eligibility == "not_eligible" and not include_ineligible:
             continue
         ranked.append((opportunity, match))
 

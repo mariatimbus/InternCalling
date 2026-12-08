@@ -22,6 +22,7 @@ export function readJobsQuery(query: JobsQuery) {
   const postedWithin = pick(query.posted_within, postedWindows);
   const noExperience = query.no_experience === "true" ? "true" : "";
   const sort = pick(query.sort, sorts);
+  const all = query.include_ineligible === "true" ? "true" : "";
   const filters = new URLSearchParams();
   if (location) filters.set("location", location);
   if (degree) filters.set("degree_level", degree);
@@ -32,7 +33,8 @@ export function readJobsQuery(query: JobsQuery) {
   if (postedWithin) filters.set("posted_within", postedWithin);
   if (noExperience) filters.set("no_experience", noExperience);
   if (sort) filters.set("sort", sort);
-  return { view, search, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, page, filters };
+  if (all) filters.set("include_ineligible", all);
+  return { view, search, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, all, page, filters };
 }
 
 export function jobsParams({ view, search, page, filters }: ReturnType<typeof readJobsQuery>) {
