@@ -55,7 +55,7 @@ def listing(*slugs):
     return "".join(f'<a href="{POSTING_PREFIX}{slug}">Job</a>' for slug in slugs)
 
 
-def pilot(listing_html, pages, *, robots="", identifier="acme", max_postings=20):
+def pilot(listing_html, pages, *, robots="", identifier="acme", max_postings=20, employer=EMPLOYER):
     policy = CareerURLPolicy(
         hostname=HOST, listing_path=LISTING_PATH, posting_prefix=POSTING_PREFIX
     )
@@ -68,7 +68,7 @@ def pilot(listing_html, pages, *, robots="", identifier="acme", max_postings=20)
         responses[posting_url(slug)] = response
     transport = FixtureTransport(destinations={HOST: "93.184.216.34"}, responses=responses)
     return CareerPageAdapter(
-        identifier, EMPLOYER, CareerPageFetcher(policy, transport), max_postings=max_postings
+        identifier, employer, CareerPageFetcher(policy, transport), max_postings=max_postings
     )
 
 
@@ -271,6 +271,22 @@ def test_c3_hook_cannot_override_verified_posting_identity(db_factory, field, re
         assert {issue.code for issue in report.issues if issue.stage != "freshness"} == {
             "career_identity_changed"
         }
+
+
+def test_employer_with_a_lower_case_legal_form_still_passes_identity_check(db_factory):
+    # Reviewer finding on #185: normalization now writes "acme robotics gmbh" as
+    # "acme robotics GmbH". That is the normalizer's own cleanup, not a forged identity,
+    # so the verified posting must still be accepted.
+    employer = "acme robotics gmbh"
+    payload = posting(
+        jobLocation={"address": {"addressCountry": "Germany"}},
+        hiringOrganization={"name": employer},
+    )
+    adapter = pilot(listing("robotics"), {"robotics": json_ld(payload)}, employer=employer)
+    with db_factory() as session:
+        report = IngestionRunner(OpportunityStore(session), dry_run=True).run([adapter])
+        assert report.source(SOURCE).would_create == 1
+        assert "career_identity_changed" not in {issue.code for issue in report.issues}
 
 
 def test_pilot_is_absent_from_default_registry_and_apply_is_rejected(db_factory, monkeypatch):
