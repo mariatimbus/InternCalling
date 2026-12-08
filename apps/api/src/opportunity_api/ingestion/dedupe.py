@@ -21,19 +21,30 @@ _OFFICIAL_FAMILIES = {"ashby", "careers", "greenhouse", "lever", "smartrecruiter
 
 
 def is_aggregator_source(source: str) -> bool:
+    """True for job boards that republish other employers' postings (Arbeitnow)."""
     return source.startswith("arbeitnow.")
 
 
 def is_official_source(source: str) -> bool:
+    """True for an employer's own job board, named like ``greenhouse.stripe``."""
     family, _, employer = source.partition(".")
     return bool(employer) and family in _OFFICIAL_FAMILIES
 
 
 def storage_id(record: Any) -> str:
+    """The id a row is stored under: the source's own job id, or a hash of its URL.
+
+    Some sources publish no id; hashing the (already cleaned) URL gives the same
+    posting the same id on every run, which keeps re-runs free of duplicates.
+    """
     return record.source_id or "urlhash:" + hashlib.sha256(record.url.encode()).hexdigest()
 
 
 def explicit_id(record: Any) -> str | None:
+    """The source's own job id, or ``None`` when the stored id was generated from the URL.
+
+    Generated ids are not evidence of identity, so matching never relies on them.
+    """
     value = record.source_id
     generated = (
         isinstance(record, Opportunity)
@@ -43,11 +54,18 @@ def explicit_id(record: Any) -> str | None:
 
 
 def utc(value: datetime) -> datetime:
+    """Return ``value`` in UTC, treating a timestamp without timezone as UTC."""
     # SQLite drops timezone metadata for stored timestamps; source input does not use this rule.
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def conservative_fingerprint(record: Any) -> str | None:
+    """A last-resort identity for postings without a job id, or ``None``.
+
+    It needs organization, title, location and deadline, and a URL without its own job
+    id, query or fragment. Two postings merge only when all of these match, so
+    similar but different jobs are never collapsed into one.
+    """
     if not all((record.organization, record.title, record.location, record.deadline)):
         return None
     parts = urlsplit(record.url)
@@ -79,6 +97,11 @@ def conservative_fingerprint(record: Any) -> str | None:
 
 @dataclass(frozen=True)
 class IdentityMatch:
+    """How an incoming record matched a known one, and which.
+
+    ``kind`` is ``provider_id``, ``url`` or ``fingerprint``, from strongest to weakest.
+    """
+
     kind: str
     record: Any
 
@@ -110,6 +133,7 @@ class Deduplicator:
         self.fingerprints: dict[str, list[Any]] = {}
 
     def remember_alias(self, source: str, source_id: str, record: Any) -> None:
+        """Record that another feed's ``(source, id)`` refers to this same row."""
         self.aliases[(source, source_id)] = record
 
     def replace(self, old: Any, new: Any) -> None:
@@ -121,6 +145,7 @@ class Deduplicator:
                 self.aliases[key] = new
 
     def remember(self, record: Any) -> None:
+        """Index a row by its job id, canonical URL and, without a job id, its fingerprint."""
         if key := explicit_id(record):
             self.providers[(record.source, key)] = record
         try:
@@ -132,6 +157,7 @@ class Deduplicator:
             self.fingerprints.setdefault(key, []).append(record)
 
     def forget(self, record: Any) -> None:
+        """Remove a row from every index (its aliases are kept, see ``replace``)."""
         for key, value in list(self.providers.items()):
             if value is record:
                 del self.providers[key]
@@ -142,6 +168,14 @@ class Deduplicator:
                     del index[key]
 
     def find(self, record: Any, *, allow_update: bool = False) -> IdentityMatch | None:
+        """Find the known row this record is the same posting as, or ``None``.
+
+        Evidence is tried from strongest to weakest: the source's job id, then the
+        canonical URL, then the conservative fingerprint. When two kinds of evidence
+        point at different rows the record is not merged: an ``identity_conflict`` sends
+        it to manual review instead. ``allow_update`` lets a stored row change its URL
+        or text when the same source updates it.
+        """
         key = explicit_id(record)
         primary = None
         if key:
@@ -202,6 +236,7 @@ class Deduplicator:
         return None
 
     def __call__(self, record: Any) -> bool:
+        """Within one run: ``True`` if the record was already seen, otherwise remember it."""
         if self.find(record) is not None:
             return True
         self.remember(record)

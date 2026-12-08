@@ -199,6 +199,11 @@ class _PreviewState:
                 self.index.remember_alias(alias.source, alias.source_id, copy)
 
     def predict(self, record: NormalizedOpportunity) -> Prediction:
+        """What saving this record would do: ``create``, ``update``, ``promoted`` or ``duplicate``.
+
+        Used by dry runs; the decision is applied only to this in-memory copy of the
+        catalogue, never to the database.
+        """
         match = self.index.find(record, allow_update=True)
         if is_official_promotion(record, match):
             existing = match.record
@@ -232,6 +237,7 @@ class OpportunityStore:
         self._preview: _PreviewState | None = None
 
     def reset_index(self) -> None:
+        """Forget the identity index so the next lookup rebuilds it from the database."""
         self._index = None
 
     def _identity_rows(self) -> Iterable[Opportunity]:
@@ -284,6 +290,7 @@ class OpportunityStore:
         self._preview = _PreviewState(list(self._identity_rows()), self._alias_rows())
 
     def end_preview(self) -> None:
+        """Drop the dry-run copy of the catalogue."""
         self._preview = None
 
     def _find(self, record: NormalizedOpportunity) -> Opportunity | None:
@@ -320,6 +327,7 @@ class OpportunityStore:
         )
 
     def opportunity_id(self, record: NormalizedOpportunity) -> str | None:
+        """The id of the stored row this record matches, or ``None`` if it is new."""
         if self._preview is not None:
             match = self._preview.index.find(record, allow_update=True)
             row = match.record if match is not None else None

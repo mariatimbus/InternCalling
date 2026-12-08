@@ -7,6 +7,11 @@ from .report import IngestionError, record_notices
 
 
 def validation_error(exc: ValidationError, *, raw: bool = False) -> IngestionError:
+    """Turn a Pydantic error into a short, stable reason code such as ``invalid_url``.
+
+    The rejected value is never copied into the report, so a malformed URL that
+    carries a token or password cannot leak into logs.
+    """
     error = exc.errors(include_input=False, include_context=False, include_url=False)[0]
     location = error["loc"]
     field = (
@@ -39,6 +44,11 @@ def validation_error(exc: ValidationError, *, raw: bool = False) -> IngestionErr
 
 
 def validate(value: object) -> NormalizedOpportunity:
+    """Check a normalized posting against the database contract before it is saved.
+
+    A posting without an official URL is kept for review instead of being saved,
+    because students must always be sent to the employer's own page.
+    """
     notices = record_notices(value)
     if isinstance(value, NormalizedOpportunity):
         value = value.model_dump()

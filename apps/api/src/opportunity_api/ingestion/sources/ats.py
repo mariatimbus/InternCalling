@@ -61,12 +61,17 @@ COUNTRIES = dict(
 
 
 def text(value: object) -> str:
+    """Return a required source field, or raise ``ValueError`` when it is missing or blank."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError("expected nonblank source text")
     return value
 
 
 def identity(value: object) -> str:
+    """Return the source's job id as text; boards send it as a string or a number.
+
+    ``True``/``False`` are rejected even though Python treats them as numbers.
+    """
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         raise ValueError("invalid posting identifier")
     return text(str(value))
@@ -89,6 +94,11 @@ def published(value: object) -> datetime | None:
 
 
 def application_url(value: object) -> str:
+    """Return the posting's HTTPS link, or raise ``ValueError``.
+
+    Students are sent to this link, so plain HTTP and links with embedded
+    credentials are refused.
+    """
     value = text(value)
     parts = urlsplit(value)
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
@@ -97,6 +107,13 @@ def application_url(value: object) -> str:
 
 
 class ATSAdapter(SourceAdapter):
+    """Shared code for one employer's public job board on one ATS platform.
+
+    Each platform subclass knows its ``endpoint``, how to page through ``records``
+    and how to ``parse_record`` its JSON. This class turns every posting into a
+    ``RawOpportunity``; deciding whether it is a student role happens later, in scope.
+    """
+
     provider: str
     official_postings = True
 
@@ -108,6 +125,7 @@ class ATSAdapter(SourceAdapter):
         self.source_name = employer.source_name
 
     def raw(self, row, *, title, url, location=None, description=None, posted=None):
+        """Build the ``RawOpportunity`` every platform produces, with shared field checks."""
         if isinstance(location, str) and len(location) > 255:
             # Some boards list dozens of cities; keep the posting with a shortened list.
             location = location[:252].rsplit(",", 1)[0].rsplit(";", 1)[0] + "..."
@@ -124,9 +142,15 @@ class ATSAdapter(SourceAdapter):
         )
 
     def records(self) -> Iterator[dict]:
+        """Yield the board's postings as raw JSON objects (one request per page)."""
         raise NotImplementedError
 
     def fetch(self):
+        """Yield each posting the board publishes, parsed.
+
+        One malformed posting does not stop the others: the valid ones are still
+        yielded, then the board is reported as failed so the problem is visible.
+        """
         malformed = False
         for row in self.records():
             try:
@@ -139,6 +163,8 @@ class ATSAdapter(SourceAdapter):
 
 
 class GreenhouseAdapter(ATSAdapter):
+    """Greenhouse: one request returns every job with its description."""
+
     provider = "greenhouse"
 
     @property
@@ -164,6 +190,11 @@ class GreenhouseAdapter(ATSAdapter):
 
 
 class LeverAdapter(ATSAdapter):
+    """Lever: paged in steps of ``PAGE_SIZE``; EU employers use the EU API host.
+
+    A page identical to an earlier one stops the run instead of looping forever.
+    """
+
     provider = "lever"
 
     @property
@@ -203,6 +234,12 @@ class LeverAdapter(ATSAdapter):
 
 
 class SmartRecruitersAdapter(ATSAdapter):
+    """SmartRecruiters: paged list, plus one detail request per posting for its text.
+
+    Detail requests are skipped for titles that cannot be student roles, which keeps
+    large boards fast.
+    """
+
     provider = "smartrecruiters"
 
     @property
@@ -264,6 +301,8 @@ class SmartRecruitersAdapter(ATSAdapter):
 
 
 class AshbyAdapter(ATSAdapter):
+    """Ashby: one request; unlisted jobs are skipped and secondary locations are joined."""
+
     provider = "ashby"
 
     @property
