@@ -15,7 +15,7 @@ uv run uvicorn opportunity_api.main:create_app --factory --reload
 
 ## Configuration
 
-Environment variables (see `.env.example` at the repo root):
+Environment variables (copy `apps/api/.env.example` to `apps/api/.env`):
 
 - `APP_NAME` — application name (default `opportunity-api`)
 - `DEBUG` — debug mode (default `false`)
