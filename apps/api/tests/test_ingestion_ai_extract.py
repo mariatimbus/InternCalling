@@ -34,8 +34,9 @@ from opportunity_api.models import Opportunity, OpportunityType
 from tests.ingestion_helpers import FixtureClient, configuration, local_database, snapshot
 
 # Sentences a real, messy posting might contain. None of them uses the tidy
-# "Field: value" layout, so the deterministic parser leaves these fields empty.
-DEADLINE = "Please submit your application before 15 January 2027."
+# "Field: value" layout, so the deterministic parser leaves these fields empty
+# (normalize.deadline_in_text only reads plain application-deadline phrases).
+DEADLINE = "Please send us your CV before 15 January 2027."
 DEGREE = "We welcome Bachelor's or Master's students in Computer Science."
 YEARS = "You should be in your 2nd or 3rd year of study."
 PLACE = "This role is based in our Cluj-Napoca office."
@@ -493,7 +494,7 @@ def test_common_study_year_wordings(sentence, years):
 @pytest.mark.parametrize(
     ("sentence", "value"),
     [
-        ("Applications close on 2027-03-01.", "2027-03-01"),
+        ("Applications are accepted until 2027-03-01.", "2027-03-01"),
         ("Deadline: March 1st, 2027", "2027-03-01"),
         ("Send your CV by the 1st of March 2027.", "2027-03-01"),
     ],

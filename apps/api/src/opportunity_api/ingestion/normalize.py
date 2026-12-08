@@ -204,6 +204,108 @@ def parse_deadline(value: str | None) -> datetime | None:
     return None
 
 
+# Month names as they appear in descriptions: English (full and short, from MONTHS)
+# and German, since many Arbeitnow postings are written in German.
+DESCRIPTION_MONTHS = {
+    **MONTHS,
+    "sept": 9,
+    "januar": 1,
+    "februar": 2,
+    "märz": 3,
+    "maerz": 3,
+    "mai": 5,
+    "juni": 6,
+    "juli": 7,
+    "oktober": 10,
+    "dezember": 12,
+}
+# Phrases that announce the deadline for applying. A bare "deadline" is not enough:
+# descriptions also mention offer deadlines and task deadlines.
+DEADLINE_CUE = re.compile(
+    r"\b(?:application deadline|deadline for applications|applications? close[sd]?"
+    r"|apply (?:by|before)|closing date|submit your application (?:by|before)"
+    r"|bewerbungsschluss|bewerbungsfrist|bewerbungen bis)\b",
+    re.IGNORECASE,
+)
+# What may sit between the phrase and the date: punctuation, a few linking words and
+# a weekday ("Applications close on Friday, 20.12.2026").
+_DEADLINE_GAP = (
+    r"[\s:,–-]*(?:(?:is|on|by|until|am|bis|zum)\s+)*"
+    r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+"
+    r"|(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag),?\s+)?"
+)
+# Only dates that carry a year and cannot be read two ways. "10/12/2026" is left out
+# on purpose (10 December or October 12?); dotted dates are always day first.
+_DEADLINE_DATES = (
+    re.compile(r"(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})\b"),
+    re.compile(r"(?P<day>\d{1,2})\.(?P<month>\d{1,2})\.(?P<year>\d{4})\b"),
+    re.compile(
+        r"(?P<day>\d{1,2})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(?P<name>[^\W\d_]+)\.?,?\s+(?P<year>\d{4})\b"
+    ),
+    re.compile(r"(?P<name>[^\W\d_]+)\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?,?\s+(?P<year>\d{4})\b"),
+)
+
+
+# Any date with a year, in any of the forms above or with slashes. Used to notice a
+# second date in the deadline's sentence ("... 15 January 2027 (or 20 January 2027
+# for late entries)"), where the deadline is no longer clear.
+_ANY_DATE = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[./]\d{1,2}[./]\d{4}\b"
+    r"|\b\d{1,2}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?[^\W\d_]+\.?,?\s+\d{4}\b"
+    r"|\b[^\W\d_]+\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b"
+)
+# The end of a sentence: a line break, a semicolon, or a full stop before a space.
+_SENTENCE_END = re.compile(r"[\n;]|\.(?:\s|$)")
+
+
+def _date_after_cue(text: str) -> tuple[datetime | None, int]:
+    """Read the date that starts ``text``: the date (None if there is no complete,
+    real date) and where it ends in ``text``."""
+    gap = re.match(_DEADLINE_GAP, text, re.IGNORECASE)
+    start = gap.end() if gap else 0
+    for pattern in _DEADLINE_DATES:
+        match = pattern.match(text, start)
+        if match is None:
+            continue
+        parts = match.groupdict()
+        if "name" in parts:
+            month = DESCRIPTION_MONTHS.get(parts["name"].casefold())
+            if month is None:
+                continue
+        else:
+            month = int(parts["month"])
+        try:
+            return datetime(int(parts["year"]), month, int(parts["day"]), tzinfo=UTC), match.end()
+        except ValueError:
+            return None, 0  # e.g. 31.02.2027: written like a date, but not a real day
+    return None, 0
+
+
+def deadline_in_text(text: str | None) -> datetime | None:
+    """The application deadline a description states explicitly, else None.
+
+    Most feeds (Greenhouse, Lever, Ashby, Arbeitnow) have no deadline field, but some
+    descriptions say it plainly: "Applications close on 20.12.2026". A date is taken
+    only right after an application-deadline phrase and only with its year. If the
+    text names two different deadlines (one per region, say), none is taken: picking
+    one would be a guess, and a wrong deadline hides a posting that is still open.
+    The same holds when the deadline's sentence goes on to name a second date.
+    """
+    if not text:
+        return None
+    found = set()
+    for cue in DEADLINE_CUE.finditer(text):
+        rest = text[cue.end() :]
+        deadline, end = _date_after_cue(rest)
+        if deadline is None:
+            continue
+        rest_of_sentence = _SENTENCE_END.split(rest[end:], maxsplit=1)[0]
+        if _ANY_DATE.search(rest_of_sentence):
+            return None  # "15 January 2027 (or 20 January 2027 for late entries)"
+        found.add(deadline)
+    return found.pop() if len(found) == 1 else None
+
+
 def parse_degree(value: str | None) -> str | None:
     """Map a degree requirement to ``bachelor``, ``master`` or ``both``, or ``None``.
 
@@ -252,7 +354,19 @@ def normalize(raw: RawOpportunity) -> dict[str, object]:
     the validator can reject it with a stable reason.
     """
     notices = []
+    description = clean_html(raw.description)
     deadline = parse_deadline(raw.deadline_raw)
+    if deadline is None and not raw.deadline_raw:
+        # The feed has no deadline field; use one the description states explicitly.
+        deadline = deadline_in_text(description)
+        if deadline is not None:
+            notices.append(
+                Notice(
+                    "deadline_from_description",
+                    "Deadline taken from an explicit statement in the description.",
+                    review=False,
+                )
+            )
     degree = parse_degree(raw.degree_level_raw)
     years = parse_years(raw.study_year_raw)
     for name, original, parsed in (
@@ -280,7 +394,7 @@ def normalize(raw: RawOpportunity) -> dict[str, object]:
         "url": url,
         "title": clean_text(raw.title),
         "organization": clean_company(raw.organization),
-        "description": clean_html(raw.description),
+        "description": description,
         "location": clean_text(raw.location),
         "deadline": deadline,
         "posted_at": raw.posted_at,
