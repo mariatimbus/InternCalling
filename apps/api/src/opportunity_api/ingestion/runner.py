@@ -15,7 +15,7 @@ from .ai_extract import AIExtraction, ExtractionRun
 from .dedupe import Deduplicator, is_official_promotion
 from .freshness import FreshnessTracker
 from .models import RawOpportunity
-from .normalize import clean_text
+from .normalize import clean_company, clean_text
 from .normalize import normalize as default_normalize
 from .official_coverage import covered_by_official_source
 from .persistence import NormalizedOpportunity, OpportunityStore
@@ -322,7 +322,9 @@ class IngestionRunner:
                     not has_verified_career_page(raw)
                     or normalized.source_id != raw.source_id
                     or normalized.url != raw.source_url
-                    or normalized.organization != raw.organization
+                    # The normalizer itself rewrites legal forms ("gmbh" -> "GmbH"); only a
+                    # different company counts as a changed identity.
+                    or normalized.organization != clean_company(raw.organization)
                 ):
                     raise IngestionError(
                         "career_identity_changed", "Career record changed its verified identity."

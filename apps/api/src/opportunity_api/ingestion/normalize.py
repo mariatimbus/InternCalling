@@ -57,6 +57,46 @@ def clean_text(value: str | None) -> str | None:
     return " ".join(value.split()) or None if value is not None else None
 
 
+# The official spelling of company legal forms, keyed by their lower-case form.
+# "&" and "Co." only count inside a longer legal form ("GmbH & Co. KG").
+LEGAL_FORMS = {
+    form.casefold(): form
+    for form in (
+        "GmbH", "mbH", "AG", "SE", "KG", "KGaA", "UG", "OHG", "e.V.",
+        "BV", "B.V.", "NV", "N.V.", "SA", "S.A.", "SAS", "SARL", "SRL", "S.R.L.",
+        "Ltd", "Ltd.", "Inc", "Inc.", "LLC", "Oy", "AB", "Co", "Co.", "&",
+    )
+}  # fmt: skip
+_JOINERS = {"&", "co", "co."}
+
+
+def clean_company(value: str | None) -> str | None:
+    """Fix how a company's legal form is written, and nothing else.
+
+    Arbeitnow sends names as employers typed them: "ofinto ag", "sportglobe gmbh",
+    "Promos Consult Gmbh", sometimes with a counter ("Imap Gmbh 1"). Only the legal
+    form at the end is corrected ("ofinto AG", "Imap GmbH"). The brand itself is
+    kept exactly: lower-case brands such as "cureVision" or "getolo" are real
+    spellings, and capitals ("ICEYE") may be too, so guessing would make them worse.
+    """
+    name = clean_text(value)
+    if name is None:
+        return None
+    words = name.split(" ")
+    # A short number right after a legal form is a counter, never part of the name.
+    counter = words[-1].isdigit() and len(words[-1]) <= 2
+    if len(words) > 2 and counter and words[-2].casefold() in LEGAL_FORMS:
+        words.pop()
+    start = len(words)
+    while start > 1 and words[start - 1].casefold() in LEGAL_FORMS:
+        start -= 1
+    tail = words[start:]
+    if all(word.casefold() in _JOINERS for word in tail):
+        return " ".join(words)  # "Smith & Co" has no legal form to fix
+    words[start:] = [LEGAL_FORMS[word.casefold()] for word in tail]
+    return " ".join(words)
+
+
 BLOCK_TAGS = frozenset({"p", "div", "li", "tr", "ul", "ol", "section", "h1", "h2", "h3", "h4"})
 # Greenhouse and Arbeitnow send HTML escaped once ("&lt;p&gt;"); parsing that as-is
 # would turn the markup into visible text instead of removing it.
@@ -239,7 +279,7 @@ def normalize(raw: RawOpportunity) -> dict[str, object]:
         "source_id": raw.source_id,
         "url": url,
         "title": clean_text(raw.title),
-        "organization": clean_text(raw.organization),
+        "organization": clean_company(raw.organization),
         "description": clean_html(raw.description),
         "location": clean_text(raw.location),
         "deadline": deadline,
