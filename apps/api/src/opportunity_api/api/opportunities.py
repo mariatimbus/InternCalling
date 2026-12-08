@@ -38,6 +38,7 @@ from ..schemas.matching import (
 from ..schemas.opportunity import OpportunityCounts
 from ..schemas.recommendation import Recommendation, RecommendationPage
 from ..schemas.workspace import WORK_TYPES, experience_type
+from .candidates import CANDIDATES, Candidate, matching_input, page_rows
 from .deps import get_current_user
 
 router = APIRouter(prefix="/opportunities", tags=["opportunities"])
@@ -315,15 +316,7 @@ def _to_matching_profile(user: User, db: Session) -> MatchingProfile:
 
 
 def _to_matching_opportunity(opportunity: Opportunity) -> MatchingOpportunity:
-    return MatchingOpportunity(
-        title=opportunity.title,
-        description=opportunity.description,
-        location=opportunity.location,
-        degree_level=opportunity.degree_level,
-        study_year=opportunity.study_year,
-        skills=[skill.name for skill in opportunity.skills],
-        posted_at=opportunity.posted_at,
-    )
+    return matching_input(opportunity)
 
 
 @router.get("/recommended", response_model=RecommendationPage)
@@ -356,8 +349,10 @@ def recommended_opportunities(
     UUID breaks score ties so pagination is deterministic for an unchanged catalog.
     No external model calls are required for this deterministic ranking.
     """
+    # Egress: the database returns only ids and update stamps here; the text used for
+    # scoring comes from CANDIDATES and is read again only when a posting changed.
     stmt = _apply_filters(
-        select(Opportunity),
+        select(Opportunity.id, Opportunity.updated_at),
         opportunity_type=opportunity_type,
         degree_level=None,  # applied below, keeping postings that do not state one
         location=location,
@@ -369,7 +364,6 @@ def recommended_opportunities(
     if posted_within is not None:
         since = datetime.now(UTC) - timedelta(days=posted_within)
         stmt = stmt.where(Opportunity.posted_at >= since)
-    stmt = stmt.options(selectinload(Opportunity.skills))
     allowed_degrees = (
         {degree_level}
         if degree_level is OpportunityDegreeLevel.both
@@ -379,8 +373,8 @@ def recommended_opportunities(
     )
     profile = _to_matching_profile(user, db)
     student = _to_student_input(user.profile)
-    ranked = []
-    for opportunity in db.scalars(stmt):
+    ranked: list[tuple[Candidate, MatchResult]] = []
+    for opportunity in CANDIDATES.candidates(db, db.execute(stmt)):
         title, text = opportunity.title, opportunity.description
         if allowed_degrees and opportunity.degree_level not in (None, *allowed_degrees):
             continue
@@ -398,51 +392,45 @@ def recommended_opportunities(
             continue
         if no_experience and job_filters.asks_experience(title, text):
             continue
-        inputs = _to_matching_opportunity(opportunity)
-        match = score_match(profile, inputs)
+        match = score_match(profile, opportunity.matching)
         if match.eligibility == "not_eligible" and not include_ineligible:
             continue
-        ranked.append(
-            Recommendation(
-                opportunity=OpportunityResponse.model_validate(opportunity),
-                match=match,
-                eligibility=evaluate_eligibility(student, to_opportunity_input(inputs)),
-            )
-        )
+        ranked.append((opportunity, match))
 
     # Ties always fall back to the stronger match, then the newer posting, then a stable id.
     def stamp(value: datetime | None) -> float:
         return value.timestamp() if value else 0.0
 
     def base(item):
-        return (-item.match.score, -stamp(item.opportunity.posted_at), str(item.opportunity.id))
+        opportunity, match = item
+        return (-match.score, -stamp(opportunity.posted_at), str(opportunity.id))
 
     if sort == "recent":  # newest first; postings without a date last
         ranked.sort(
-            key=lambda item: (
-                item.opportunity.posted_at is None,
-                -stamp(item.opportunity.posted_at),
-                *base(item),
-            )
+            key=lambda item: (item[0].posted_at is None, -stamp(item[0].posted_at), *base(item))
         )
     elif sort == "deadline":  # closing soonest first; open-ended postings last
         ranked.sort(
-            key=lambda item: (
-                item.opportunity.deadline is None,
-                stamp(item.opportunity.deadline),
-                *base(item),
-            )
+            key=lambda item: (item[0].deadline is None, stamp(item[0].deadline), *base(item))
         )
     elif sort == "company":
-        ranked.sort(
-            key=lambda item: ((item.opportunity.organization or "~").casefold(), *base(item))
-        )
+        ranked.sort(key=lambda item: ((item[0].organization or "~").casefold(), *base(item)))
     else:
         ranked.sort(key=base)
     start = (page - 1) * page_size
-    return RecommendationPage(
-        items=ranked[start : start + page_size], total=len(ranked), page=page, page_size=page_size
-    )
+    shown = ranked[start : start + page_size]
+    # Full rows (English text, skills) only for the postings on this page.
+    rows = {row.id: row for row in page_rows(db, [opportunity.id for opportunity, _ in shown])}
+    items = [
+        Recommendation(
+            opportunity=OpportunityResponse.model_validate(rows[opportunity.id]),
+            match=match,
+            eligibility=evaluate_eligibility(student, to_opportunity_input(opportunity.matching)),
+        )
+        for opportunity, match in shown
+        if opportunity.id in rows
+    ]
+    return RecommendationPage(items=items, total=len(ranked), page=page, page_size=page_size)
 
 
 @router.get("/{opportunity_id}", response_model=OpportunityResponse)

@@ -17,6 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from opportunity_api.api.candidates import CANDIDATES
 from opportunity_api.core.database import Base, get_db
 from opportunity_api.main import create_app
 
@@ -79,6 +80,8 @@ def db_factory():
 
 @pytest.fixture()
 def client(db_factory) -> TestClient:
+    # Recommendations keep postings in a per-process cache; every test starts empty.
+    CANDIDATES.clear()
     app = create_app()
 
     def override_get_db():
