@@ -1460,6 +1460,95 @@
     "enabled": true
   },
   {
+    "name": "Prosus",
+    "provider": "ashby",
+    "identifier": "prosus",
+    "careers_url": "https://jobs.ashbyhq.com/prosus",
+    "domain": "prosus.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Sereact",
+    "provider": "ashby",
+    "identifier": "sereact",
+    "careers_url": "https://jobs.ashbyhq.com/sereact",
+    "domain": "sereact.ai",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Bitstack",
+    "provider": "ashby",
+    "identifier": "bitstack",
+    "careers_url": "https://jobs.ashbyhq.com/bitstack",
+    "domain": "bitstack-app.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "The Exploration Company",
+    "provider": "ashby",
+    "identifier": "the-exploration-company",
+    "careers_url": "https://jobs.ashbyhq.com/the-exploration-company",
+    "domain": "exploration.space",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Vesoma",
+    "provider": "ashby",
+    "identifier": "vesoma",
+    "careers_url": "https://jobs.ashbyhq.com/vesoma",
+    "domain": "vesoma.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Keyrock",
+    "provider": "ashby",
+    "identifier": "keyrock",
+    "careers_url": "https://jobs.ashbyhq.com/keyrock",
+    "domain": "keyrock.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Taktile",
+    "provider": "ashby",
+    "identifier": "taktile",
+    "careers_url": "https://jobs.ashbyhq.com/taktile",
+    "domain": "taktile.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Bliro",
+    "provider": "ashby",
+    "identifier": "bliro",
+    "careers_url": "https://jobs.ashbyhq.com/bliro",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "CynLr",
+    "provider": "ashby",
+    "identifier": "cynlr",
+    "careers_url": "https://jobs.ashbyhq.com/cynlr",
+    "domain": "cynlr.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Hawk-Eye Innovations",
+    "provider": "ashby",
+    "identifier": "hawkeyeinnovations",
+    "careers_url": "https://jobs.ashbyhq.com/hawkeyeinnovations",
+    "domain": "hawkeyeinnovations.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
     "name": "YugabyteDB",
     "provider": "greenhouse",
     "identifier": "yugabyte",
@@ -1502,6 +1591,24 @@
     "enabled": true
   },
   {
+    "name": "Ekimetrics",
+    "provider": "lever",
+    "identifier": "ekimetrics",
+    "careers_url": "https://jobs.lever.co/ekimetrics",
+    "domain": "ekimetrics.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Woven by Toyota",
+    "provider": "lever",
+    "identifier": "woven-by-toyota",
+    "careers_url": "https://jobs.lever.co/woven-by-toyota",
+    "domain": "woven.toyota",
+    "region": "global",
+    "enabled": true
+  },
+  {
     "name": "Zscaler",
     "provider": "greenhouse",
     "identifier": "zscaler",
@@ -1515,6 +1622,42 @@
     "identifier": "teampicnic",
     "careers_url": "https://job-boards.greenhouse.io/teampicnic",
     "domain": "picnic.app",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "IMC",
+    "provider": "greenhouse",
+    "identifier": "imc",
+    "careers_url": "https://job-boards.greenhouse.io/imc",
+    "domain": "imc.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Optiver",
+    "provider": "greenhouse",
+    "identifier": "optiverus",
+    "careers_url": "https://job-boards.greenhouse.io/optiverus",
+    "domain": "optiver.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Epic Games",
+    "provider": "greenhouse",
+    "identifier": "epicgames",
+    "careers_url": "https://job-boards.greenhouse.io/epicgames",
+    "domain": "epicgames.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Axon",
+    "provider": "greenhouse",
+    "identifier": "axon",
+    "careers_url": "https://job-boards.greenhouse.io/axon",
+    "domain": "axon.com",
     "region": "global",
     "enabled": true
   },
