@@ -11,14 +11,14 @@ def test_current_configuration_distinguishes_employers_and_the_aggregate_feed():
     inventory = summarize_coverage(load_employers(), load_providers())
 
     assert inventory["totals"] == {
-        "configured_sources": 181,
-        "employer_switch_enabled_sources": 176,  # Cursor disabled: its board is gone
-        "scheduled_sources": 168,
+        "configured_sources": 187,
+        "employer_switch_enabled_sources": 182,  # Cursor disabled: its board is gone
+        "scheduled_sources": 174,
         "aggregator_sources": 1,
-        "configured_employers": 180,
-        "employer_switch_enabled_employers": 175,
-        "ats_configured_employers": 180,
-        "ats_scheduled_employers": 167,
+        "configured_employers": 186,
+        "employer_switch_enabled_employers": 181,
+        "ats_configured_employers": 186,
+        "ats_scheduled_employers": 173,
         "review_attested_official_sources": 0,
         "employers_with_observed_valid_opportunities": None,
     }
@@ -107,5 +107,5 @@ def test_default_cli_writes_json_without_network(capsys, monkeypatch):
     monkeypatch.setattr("socket.create_connection", blocked)
     assert main([]) == 0
     inventory = json.loads(capsys.readouterr().out)
-    assert len(inventory["sources"]) == 181
-    assert inventory["totals"]["scheduled_sources"] == 168
+    assert len(inventory["sources"]) == 187
+    assert inventory["totals"]["scheduled_sources"] == 174

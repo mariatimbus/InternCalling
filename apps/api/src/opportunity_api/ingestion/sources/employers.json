@@ -1433,6 +1433,33 @@
     "enabled": true
   },
   {
+    "name": "Harmattan AI",
+    "provider": "ashby",
+    "identifier": "harmattan-ai",
+    "careers_url": "https://jobs.ashbyhq.com/harmattan-ai",
+    "domain": "harmattan.ai",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "SkyNRG",
+    "provider": "ashby",
+    "identifier": "skynrg",
+    "careers_url": "https://jobs.ashbyhq.com/skynrg",
+    "domain": "skynrg.com",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Voodoo",
+    "provider": "ashby",
+    "identifier": "voodoo",
+    "careers_url": "https://jobs.ashbyhq.com/voodoo",
+    "domain": "voodoo.io",
+    "region": "global",
+    "enabled": true
+  },
+  {
     "name": "YugabyteDB",
     "provider": "greenhouse",
     "identifier": "yugabyte",
@@ -1457,11 +1484,38 @@
     "enabled": true
   },
   {
+    "name": "Doctrine",
+    "provider": "lever",
+    "identifier": "doctrine",
+    "careers_url": "https://jobs.lever.co/doctrine",
+    "domain": "doctrine.fr",
+    "region": "global",
+    "enabled": true
+  },
+  {
+    "name": "Kickmaker",
+    "provider": "lever",
+    "identifier": "kickmaker",
+    "careers_url": "https://jobs.lever.co/kickmaker",
+    "domain": "kickmaker.io",
+    "region": "global",
+    "enabled": true
+  },
+  {
     "name": "Zscaler",
     "provider": "greenhouse",
     "identifier": "zscaler",
     "careers_url": "https://job-boards.greenhouse.io/zscaler",
     "domain": "zscaler.com",
+    "enabled": true
+  },
+  {
+    "name": "Picnic",
+    "provider": "greenhouse",
+    "identifier": "teampicnic",
+    "careers_url": "https://job-boards.greenhouse.io/teampicnic",
+    "domain": "picnic.app",
+    "region": "global",
     "enabled": true
   },
   {
