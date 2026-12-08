@@ -130,6 +130,27 @@ def test_a_closed_official_posting_does_not_hide_the_curated_one(db_factory):
     assert states(db_factory, curated) == [(True, None)]
 
 
+def test_curated_copy_stays_hidden_after_the_official_posting_closes(db_factory):
+    # Reviewer question on #186: should the curated copy come back? No. Both rows
+    # are the same job; the employer's feed closing it means the job is closed.
+    curated = make_opportunity(source=CURATED, source_id="stripe:8130807")
+    official = make_opportunity(source="greenhouse.stripe", source_id="8130807")
+    store(db_factory, curated, official)
+    with db_factory() as session:
+        hide_curated_copies(session, NOW)
+        row = session.get(Opportunity, official.id)
+        row.is_active, row.inactive_reason = False, "source_missing"  # Stripe closed it
+        session.commit()
+
+    with db_factory() as session:
+        assert hide_curated_copies(session, NOW) == 0
+
+    assert states(db_factory, curated, official) == [
+        (False, "official_copy"),
+        (False, "source_missing"),
+    ]
+
+
 def test_an_aggregator_copy_never_hides_a_curated_posting(db_factory):
     curated = make_opportunity(source=CURATED, source_id="stripe:8130807")
     store(db_factory, curated, make_opportunity(source="arbeitnow.de", source_id="8130807"))

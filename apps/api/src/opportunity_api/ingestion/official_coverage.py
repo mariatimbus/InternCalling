@@ -90,6 +90,10 @@ def hide_curated_copies(session: Session, now: datetime | None = None) -> int:
     to keep database egress low). Never deletes: the row, its saved applications
     and its history stay, with ``inactive_reason = "official_copy"``. Running it
     again changes nothing. The caller commits.
+
+    A hidden curated row is not shown again when the official posting later closes:
+    both rows are the same job, and the employer's own feed has just said that job
+    is closed. Showing the curated copy would advertise a closed internship.
     """
     now = now or datetime.now(UTC)
     curated = session.execute(
