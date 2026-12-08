@@ -172,4 +172,24 @@ def test_the_real_registry_lists_the_companies_seen_twice_in_the_launch_review()
     assert {"databricks", "hellofresh", "doctolib"} <= companies
     # 3. Cursor's job board is gone (HTTP 404 since 30 Nov 2026), so it is disabled.
     assert "cursor" not in companies
-    assert company_key("Hello Fresh SE") == "hellofreshse"
+    # A legal form at the end does not stop the match (8 Dec 2026: Arbeitnow's
+    # "Pennylane SAS" stayed live next to the official Pennylane board).
+    assert company_key("Hello Fresh SE") == "hellofresh"
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("Pennylane SAS", "pennylane"),
+        ("Sereact GmbH", "sereact"),
+        ("Acme GmbH & Co. KG", "acme"),
+        ("AG", "ag"),  # a name that is only a legal form is kept
+        ("Johnson & Johnson", "johnsonjohnson"),  # "&" inside a name is not a legal form
+    ],
+)
+def test_a_trailing_legal_form_is_ignored(name, key):
+    assert company_key(name) == key
+
+
+def test_the_live_pennylane_copy_is_now_recognised():
+    assert covered_by_official_source("arbeitnow.board", "Pennylane SAS")
