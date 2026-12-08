@@ -14,6 +14,7 @@ from opportunity_api.models import Opportunity
 from .ai_extract import AIExtraction
 from .database import checked_url, explicit_database_url, ingestion_session
 from .freshness import expire_past_deadlines
+from .official_coverage import hide_curated_copies
 from .persistence import OpportunityStore
 from .prefetch import prefetch
 from .registry import build_registry
@@ -107,8 +108,10 @@ def main(argv: list[str] | None = None) -> int:
                 ).run(prefetch(adapters))
                 if args.apply and args.freshness:
                     expired = expire_past_deadlines(session)
+                    copies = hide_curated_copies(session)
                     session.commit()
                     print(f"Hid {expired} expired postings.", file=sys.stderr)
+                    print(f"Hid {copies} curated copies of official postings.", file=sys.stderr)
                 print(
                     f"Ingested {len(adapters)} sources in {time.monotonic() - started:.0f}s.",
                     file=sys.stderr,
