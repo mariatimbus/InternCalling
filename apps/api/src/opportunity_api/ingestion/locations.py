@@ -20,7 +20,6 @@ def backfill(session, *, dry_run=False) -> int:
     columns = (
         Opportunity.id,
         Opportunity.location,
-        Opportunity.url,  # an Arbeitnow country site fills a missing country
         Opportunity.country,
         Opportunity.city,
         Opportunity.is_remote,
@@ -28,8 +27,7 @@ def backfill(session, *, dry_run=False) -> int:
     stale = [
         (row.id, derived)
         for row in session.execute(select(*columns))
-        if (derived := parse_location(row.location, row.url))
-        != (row.country, row.city, row.is_remote)
+        if (derived := parse_location(row.location)) != (row.country, row.city, row.is_remote)
     ]
     if not dry_run:
         for row_id, (country, city, remote) in stale:
