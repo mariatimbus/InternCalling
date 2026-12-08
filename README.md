@@ -37,6 +37,9 @@ GitHub Actions, daily 05:00 UTC ──> ingestion (apps/api/.../ingestion) ─�
 | Frontend and UX (`apps/web`) | Bianca |
 | Data: opportunity seed, Supabase schema, ingestion pipeline, data quality | Dalia |
 
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for Bianca's and Dalia's original work,
+with links to the author commits.
+
 ## Repository layout
 
 | Path | Contents |
