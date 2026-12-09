@@ -89,6 +89,19 @@ async function fixture(request) {
 const queryOf = (href) => Object.fromEntries(new URL(href, "https://fixture.invalid").searchParams);
 const tab = (tree, label) => tree.find((node) => node.type === "Link" && node.props.children === label);
 const list = (tree) => tree.find((node) => node.type === "JobsList")?.props;
+// Minimal stateful useState: call reset() before each render so hooks keep their slots.
+function selectionState() {
+  const slots = [];
+  let cursor = 0;
+  return {
+    useState(initial) {
+      const slot = cursor++;
+      if (!(slot in slots)) slots[slot] = initial;
+      return [slots[slot], (next) => { slots[slot] = typeof next === "function" ? next(slots[slot]) : next; }];
+    },
+    reset() { cursor = 0; },
+  };
+}
 
 async function searchFixture(initial) {
   const history = [];
@@ -427,14 +440,12 @@ test("unconfirmed saves remain retryable, including failed conflict reconciliati
 
 test("the card shows pending, blocks repeated clicks, and only displays the confirmed status", async () => {
   let transition;
-  let states = {};
+  const hooks = selectionState();
   const lock = { current: new Set() };
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
     react: {
       useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
-      useState: (initial) => initial && typeof initial === "object"
-        ? [states, (update) => { states = update(states); }]
-        : [initial, () => {}],
+      useState: hooks.useState,
       useRef: () => lock,
       useEffect: () => {},
     },
@@ -455,8 +466,13 @@ test("the card shows pending, blocks repeated clicks, and only displays the conf
     attempts += 1;
     return new Promise((resolve) => { complete = resolve; });
   };
+  const renderJobs = () => {
+    hooks.reset();
+    return nodes(RecommendedJobs({ items: [{ opportunity, match: null, status: applications[0]?.status }], applications, saveAction }));
+  };
+  renderJobs().find((node) => node.type === "JobCard").props.onSelect();
   const render = (detail = false) => {
-    const tree = nodes(RecommendedJobs({ items: [{ opportunity, match: null, status: applications[0]?.status }], applications, saveAction }));
+    const tree = renderJobs();
     const control = detail
       ? tree.find((node) => node.type === detailView.OpportunityDetailView).props.saveControl
       : tree.find((node) => node.type === "JobCard").props.action;
@@ -504,8 +520,9 @@ test("Recommended preserves API ranking even when a later card has a higher scor
 });
 
 test("cards omit unknown metadata and keep official links, selection and Save independent", async () => {
+  const hooks = selectionState();
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
-    react: { useSyncExternalStore: (_subscribe, snapshot) => snapshot(), useState: (value) => [value, () => {}], useEffect: () => {}, useRef: (current) => ({ current }) },
+    react: { useSyncExternalStore: (_subscribe, snapshot) => snapshot(), useState: hooks.useState, useEffect: () => {}, useRef: (current) => ({ current }) },
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": {
       opportunitySummary: (job) => ({ title: job.title, company: "Fixture" }), opportunityTypeLabel: (type) => type,
       postedAgo: (value) => value === "2026-11-10T00:00:00" ? "26 days ago" : undefined,
@@ -527,8 +544,12 @@ test("cards omit unknown metadata and keep official links, selection and Save in
   ];
   const context = "view=applied&q=robotics&location=Berlin&degree_level=master&study_year=1&page=2";
   const logoFixture = "/company-logos/example.png";
-  const trackedTree = nodes(RecommendedJobs({ items: [{ ...listings[2], companyLogoUrl: logoFixture }], detailContext: context,
-    children: jsx("h1", { children: "Search this catalog" }) }));
+  const trackedProps = { items: [{ ...listings[2], companyLogoUrl: logoFixture }], detailContext: context,
+    children: jsx("h1", { children: "Search this catalog" }) };
+  hooks.reset();
+  nodes(RecommendedJobs(trackedProps)).find((node) => node.type === "JobCard").props.onSelect();
+  hooks.reset();
+  const trackedTree = nodes(RecommendedJobs(trackedProps));
   assert.ok(trackedTree.findIndex(node => node.type === "h1") >= 0);
   assert.ok(trackedTree.findIndex(node => node.type === "h1") < trackedTree.findIndex(node => node.type === "JobCard"));
   assert.equal(trackedTree.find((node) => node.type === "JobCard").props.job.companyLogoUrl, logoFixture);
@@ -540,6 +561,7 @@ test("cards omit unknown metadata and keep official links, selection and Save in
     assert.equal(link.props.href, "/opportunities/tracked?" + context);
     assert.deepEqual(brief.find((node) => node.type === "CompanyAvatar").props, { companyName: undefined, initials: "–", logoUrl: logoFixture });
   }
+  hooks.reset();
   const [known, unknown, tracked] = nodes(RecommendedJobs({ items: listings, saveAction }))
     .filter((node) => node.type === "JobCard").map((node) => node.props);
   assert.deepEqual(known.metadata, [
@@ -817,6 +839,9 @@ test("a late catalog response never replaces the selected Saved or Applied listi
     assert.equal(views.length, 2);
     return views.map(({ type, props }) => nodes(type(props)));
   }
+  const initial = render();
+  assert.deepEqual([...requests.keys()], [], "nothing is loaded before a card is chosen");
+  select(initial, id);
   const first = render();
   assert.deepEqual([...requests.keys()], [id]);
   select(first, second.id);
@@ -844,6 +869,81 @@ test("a late catalog response never replaces the selected Saved or Applied listi
     assert.ok(tab(tree, "View full details"));
     assert.ok(tree.some((node) => node.props.children === "The official listing could not be loaded. Open full details to try again."));
   }
+});
+
+test("nothing is selected on load; details open only after a card is clicked", async () => {
+  const hooks = selectionState();
+  const effects = [];
+  let effectIndex;
+  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
+    react: {
+      useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+      useRef: (current) => ({ current }),
+      useState: hooks.useState,
+      useEffect(run, deps) {
+        const index = effectIndex++;
+        const old = effects[index];
+        if (!old || deps.some((value, i) => value !== old.deps[i])) {
+          old?.cleanup?.();
+          effects[index] = { deps, cleanup: run() };
+        }
+      },
+    },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedAgo: () => undefined },
+    "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
+  });
+  const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002" };
+  const tracked = row("saved", { ...opportunity, id: "00000000-0000-4000-8000-000000000003" }).opportunity;
+  let items = [{ opportunity, match: null }, { opportunity: second, match: null }, { opportunity: tracked, status: "saved", match: null }];
+  const assessed = [], catalogued = [];
+  const loadAssessment = async (jobId) => { assessed.push(jobId); return { match: null, eligibility: null }; };
+  const loadCatalog = async (jobId) => { catalogued.push(jobId); return null; };
+  const render = () => {
+    hooks.reset();
+    effectIndex = 0;
+    return nodes(RecommendedJobs({ items, loadAssessment, loadCatalog }));
+  };
+  const views = (tree) => tree.filter((node) => node.type === detailView.OpportunityDetailView);
+  const panel = (tree) => tree.find((node) => node.props["aria-label"] === "Selected opportunity");
+  const drawer = (tree) => tree.find((node) => node.type === "Drawer");
+  const emptyText = "Select an opportunity to see its details";
+
+  const initial = render();
+  assert.equal(initial.filter((node) => node.type === "JobCard").length, 3, "the list still renders with no selection");
+  assert.ok(initial.filter((node) => node.type === "JobCard").every((node) => !node.props.selected));
+  assert.equal(views(initial).length, 0);
+  assert.ok(nodes(panel(initial)).some((node) => node.props.children === emptyText), "desktop shows the empty state");
+  assert.equal(drawer(initial).props.open, false, "the mobile drawer stays closed");
+  assert.deepEqual(assessed, []);
+  assert.deepEqual(catalogued, []);
+
+  initial.find((node) => node.type === "JobCard" && node.props.job.id === second.id).props.onSelect();
+  const chosen = render();
+  assert.equal(views(chosen).length, 2, "desktop panel and mobile drawer show the clicked card");
+  assert.ok(views(chosen).every(({ props }) => props.opportunity.id === second.id));
+  assert.ok(!nodes(panel(chosen)).some((node) => node.props.children === emptyText));
+  assert.equal(drawer(chosen).props.open, true);
+  assert.deepEqual(chosen.filter((node) => node.type === "JobCard" && node.props.selected).map((node) => node.props.job.id), [second.id]);
+  assert.deepEqual(assessed, [second.id]);
+  assert.deepEqual(catalogued, [], "listings with a URL do not need the catalog");
+
+  chosen.find((node) => node.type === "JobCard" && node.props.job.id === tracked.id).props.onSelect();
+  render();
+  assert.deepEqual(catalogued, [tracked.id], "tracked summaries load the catalog only once picked");
+
+  items = [{ opportunity, match: null }];
+  const replaced = render();
+  assert.equal(views(replaced).length, 0, "a selection that left the list does not fall back to the first card");
+  assert.ok(nodes(panel(replaced)).some((node) => node.props.children === emptyText));
+  assert.equal(drawer(replaced).props.open, false);
+
+  items = [];
+  hooks.reset();
+  effectIndex = 0;
+  assert.equal(RecommendedJobs({ items, loadAssessment, loadCatalog }), null);
 });
 
 test("the flag gates profile skills reads across Recommended, Saved and Applied", async (t) => {
@@ -1108,6 +1208,7 @@ test("switching cards scopes both Copilot surfaces and ignores the earlier in-fl
     }
     return tree;
   }
+  render().find((node) => node.type === "JobCard" && node.props.job.id === id).props.onSelect();
   const first = render();
   first.find((node) => node.type === "JobCard" && node.props.job.id === second.id).props.onSelect();
   const pending = render().filter((node) => node.type === detailView.OpportunityDetailView);
