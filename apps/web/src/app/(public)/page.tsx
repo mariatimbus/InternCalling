@@ -2,17 +2,20 @@ import Link from "next/link";
 import { PublicOpportunityCard } from "@/components/jobs/public-opportunity-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { getPublicCatalog } from "@/lib/api/catalog";
+import { LandingHero } from "@/components/landing/landing-hero";
+import { getPublicCatalog, getPublicCounts } from "@/lib/api/catalog";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const catalog = await getPublicCatalog({ pageSize: 6 }).then((data) => ({ data, failed: false })).catch(() => ({ data: null, failed: true }));
+  // The hero adds two reads: counts for the map, and one newest-first page for each country's latest posting.
+  const [catalog, counts, latest] = await Promise.all([
+    getPublicCatalog({ pageSize: 6 }).then((data) => ({ data, failed: false })).catch(() => ({ data: null, failed: true })),
+    getPublicCounts().catch(() => null),
+    getPublicCatalog({ pageSize: 30 }).catch(() => null),
+  ]);
   return (
     <div>
-      <section className="grid items-end gap-8 pt-14 pb-10 sm:pt-20 sm:pb-14 lg:grid-cols-[1fr_auto]">
-        <div><h1 className="display-title max-w-3xl">Find your first role in <span className="display-accent">European tech.</span></h1><p className="reading-text mt-6 max-w-2xl sm:text-lg">Explore internships, understand the requirements and find the opportunities you want to keep coming back to.</p></div>
-        <div className="pb-1"><Link href="/explore" className="inline-flex min-h-12 items-center rounded-full bg-primary px-7 py-3 text-sm font-medium text-on-primary hover:bg-primary-hover">Explore opportunities</Link><p className="mt-3 max-w-xs text-xs leading-relaxed text-muted"><Link href="/sign-up" className="underline underline-offset-4">Create an account</Link> for matches based on your profile.</p></div>
-      </section>
+      <LandingHero counts={counts} latest={latest} openTotal={latest?.total ?? catalog.data?.total ?? null} />
       <section aria-labelledby="opportunities-heading" className="pb-16 sm:pb-20">
         <div className="mb-7 flex flex-wrap items-end justify-between gap-3"><h2 id="opportunities-heading" className="section-title">Opportunities to explore</h2>{catalog.data && <Link href="/explore" className="text-sm text-accent">View all {catalog.data.total} opportunities</Link>}</div>
         <div className="grid items-stretch gap-3">

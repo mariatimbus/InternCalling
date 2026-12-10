@@ -16,6 +16,8 @@ export type Opportunity = {
   location: string | null; url: string; deadline: string | null; posted_at: string | null;
   opportunity_type: string; is_active: boolean; skills: Skill[]; source: string; company_domain?: string | null;
   degree_level?: "bachelor" | "master" | "both" | null; study_year?: number[] | null;
+  /** ISO 3166-1 alpha-2 code, city and remote flag as the API sends them; unknown values are null. */
+  country?: string | null; city?: string | null; is_remote?: boolean;
 };
 export type OpportunityPage = { items: Opportunity[]; page: number; page_size: number; total: number };
 /** Active postings per type and ISO country code; types and countries with none are left out. */

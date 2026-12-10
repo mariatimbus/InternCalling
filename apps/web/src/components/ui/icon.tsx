@@ -1,7 +1,9 @@
 import type { ComponentPropsWithoutRef } from "react";
 
-export type IconName = "jobs" | "profile" | "applications" | "settings" | "arrow" | "external-link" | "bookmark" | "location" | "menu" | "search" | "filter" | "sliders" | "check" | "clock" | "globe" | "chevron" | "grid" | "columns" | "wallet" | "calendar" | "resume" | "plus" | "more" | "code" | "x" | "award" | "pencil";
+export type IconName = "jobs" | "profile" | "applications" | "settings" | "arrow" | "external-link" | "bookmark" | "location" | "menu" | "search" | "filter" | "sliders" | "check" | "clock" | "globe" | "chevron" | "grid" | "columns" | "wallet" | "calendar" | "resume" | "plus" | "more" | "code" | "x" | "award" | "pencil" | "pause" | "play";
 const paths: Record<IconName, string> = {
+  pause: "M9 5v14 M15 5v14",
+  play: "M7 4.5v15l12-7.5z",
   resume: "M6 3h9l4 4v14H6z M14 3v5h5 M9 8h2 M9 12h7 M9 16h7",
   plus: "M12 5v14 M5 12h14",
   code: "M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16",
