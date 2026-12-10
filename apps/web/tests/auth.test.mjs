@@ -97,6 +97,43 @@ test("public catalog reads never request or forward an account token", async () 
   await assert.rejects(api.request("/api/v1/opportunities", { authentication: "none", method: "POST" }), ApiError);
 });
 
+test("only public reads use the Next.js cache; account requests stay no-store", async () => {
+  const { PUBLIC_REVALIDATE_SECONDS } = await load("../src/lib/api/client.ts");
+  assert.equal(PUBLIC_REVALIDATE_SECONDS, 3600);
+  const seen = [];
+  const api = createApiClient({ baseUrl: "http://127.0.0.1:8300", getAccessToken: async () => "synthetic-test-token", transport: async (url, options) => {
+    seen.push({ path: url.pathname, options });
+    return Response.json({});
+  } });
+  for (const path of ["/api/v1/opportunities?is_active=true", "/api/v1/opportunities/counts", "/api/v1/opportunities/00000000-0000-4000-8000-000000000001"]) {
+    await api.request(path, { authentication: "none" });
+  }
+  await api.request("/api/v1/profile");
+  await api.request("/api/v1/opportunities/counts");
+  await api.request("/api/v1/applications", { method: "POST", body: { opportunity_id: "x" } });
+  const [catalog, counts, detail, profile, authedCounts, write] = seen;
+  for (const { path, options } of [catalog, counts, detail]) {
+    assert.deepEqual(options.next, { revalidate: 3600 }, path + " is cached for an hour");
+    assert.equal(options.cache, undefined, path + " must not also send no-store");
+    assert.equal(options.headers.Authorization, undefined, path + " is shared, so it never carries a token");
+  }
+  for (const { path, options } of [profile, authedCounts, write]) {
+    assert.equal(options.cache, "no-store", path + " is per user and never cached");
+    assert.equal(options.next, undefined, path + " has no revalidate");
+    assert.equal(options.headers.Authorization, "Bearer synthetic-test-token");
+  }
+  let calls = 0;
+  const guarded = createApiClient({ baseUrl: "http://127.0.0.1:8300", getAccessToken: async () => "synthetic-test-token", transport: async () => { calls++; return Response.json({}); } });
+  for (const [path, init] of [
+    ["/api/v1/profile", { authentication: "none" }],
+    ["/api/v1/applications", { authentication: "none" }],
+    ["/api/v1/opportunities/x/match", { authentication: "none" }],
+    ["/api/v1/opportunities", { authentication: "none", method: "POST" }],
+    ["/api/v1/opportunities/x", { authentication: "none", method: "DELETE" }],
+  ]) await assert.rejects(guarded.request(path, init), (error) => error.status === 400, path);
+  assert.equal(calls, 0, "rejected public paths never reach the transport or the cache");
+});
+
 test("social provider input accepts only the three supported Supabase providers", async () => {
   const { isSocialProvider, socialProviderName, visibleSocialProviders } = await load("../src/lib/auth/social-providers.ts");
   assert.deepEqual(visibleSocialProviders.map((provider) => provider.id), ["google", "linkedin_oidc"]);
