@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Drawer } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { opportunitySummary, postedAgo } from "@/lib/opportunities";
+import { opportunitySummary, postedLabel } from "@/lib/opportunities";
 import { degreeLabels, safeJobSource, studyYears } from "@/components/jobs/opportunity-details";
 import { OpportunityDetailView, opportunityDisplayDate } from "@/components/jobs/opportunity-detail-view";
 import type { OpportunityAssessment } from "@/lib/api/opportunity-assessment";
@@ -30,16 +30,17 @@ function summary({ opportunity: job, match, companyLogoUrl }: RankedOpportunity)
     matchScore: match?.score ?? null, eligibility: match?.eligibility ?? "unknown", matchReason: topReason(match?.reasons), matchRequirements: match?.requirements };
 }
 function cardMetadata(job: RankedOpportunity["opportunity"]) {
-  const deadline = { label: "Deadline", value: opportunityDisplayDate(job.deadline) };
-  const fields = [deadline];
+  type Field = { label: string; value?: string; hideLabel?: boolean };
+  const fields: Field[] = [{ label: "Deadline", value: opportunityDisplayDate(job.deadline) }];
   if ("url" in job) {
     fields.push(
-      { label: "Posted", value: postedAgo(job.posted_at) },
+      // The value is already a complete label ("Posted 5 days ago" / "Hiring all year round").
+      { label: "Published", value: postedLabel(job.posted_at), hideLabel: true },
       { label: "Degree level", value: job.degree_level ? degreeLabels[job.degree_level] : undefined },
       { label: "Study year", value: studyYears(job.study_year) },
     );
   }
-  return fields.filter((field): field is { label: string; value: string } => Boolean(field.value));
+  return fields.filter((field): field is Field & { value: string } => Boolean(field.value));
 }
 
 type SaveAction = (id: string) => Promise<SaveResult>;

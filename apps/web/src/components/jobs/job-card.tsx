@@ -27,7 +27,8 @@ export type JobCardProps = {
   density?: CardDensity; onSelect: () => void; onToggleSave?: () => void;
   action?: ReactNode;
   showMatch?: boolean;
-  metadata?: { label: string; value: string }[];
+  /** hideLabel keeps the term for screen readers when the value already reads as a full label. */
+  metadata?: { label: string; value: string; hideLabel?: boolean }[];
   officialUrl?: string | null;
   disabled?: boolean;
 };
@@ -43,8 +44,8 @@ export function JobCard({ job, selected = false, saved = false, applied = false,
       />
       {((metadata && metadata.length > 0) || officialUrl) && <div className={compact ? "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" : "contents"}>
         {metadata && metadata.length > 0 && <dl className={`metadata-text flex min-w-0 flex-wrap ${compact ? "gap-x-3 gap-y-1" : "mt-4 gap-x-4 gap-y-2"}`}>
-          {metadata.map(({ label, value }) => <div key={label} className="flex flex-wrap gap-x-1">
-            <dt>{label}</dt><dd className="text-foreground">{value}</dd>
+          {metadata.map(({ label, value, hideLabel }) => <div key={label} className="flex flex-wrap gap-x-1">
+            <dt className={hideLabel ? "sr-only" : undefined}>{label}</dt><dd className="text-foreground">{value}</dd>
           </div>)}
         </dl>}
         {officialUrl && <a href={officialUrl} target="_blank" rel="noopener noreferrer"
