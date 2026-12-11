@@ -55,9 +55,22 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
     "@/lib/job-description": await load("../src/lib/job-description.ts"),
   };
   const detail = await load("../src/components/jobs/opportunity-detail-view.tsx", dependencies);
-  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
-    ...dependencies, "@/components/jobs/opportunity-detail-view": detail,
+  // Nothing is selected on load, so each render picks the first card before reading its brief.
+  let slots = [], cursor = 0;
+  const jobsReact = { ...dependencies.react, useState(initial) {
+    const slot = cursor++;
+    if (!(slot in slots)) slots[slot] = initial;
+    return [slots[slot], (next) => { slots[slot] = typeof next === "function" ? next(slots[slot]) : next; }];
+  } };
+  const jobs = await load("../src/components/workspace/recommended-jobs.tsx", {
+    ...dependencies, react: jobsReact, "@/components/jobs/opportunity-detail-view": detail,
   });
+  function RecommendedJobs(props) {
+    slots = []; cursor = 0;
+    nodes(jobs.RecommendedJobs(props)).find((node) => node.type === "JobCard").props.onSelect();
+    cursor = 0;
+    return jobs.RecommendedJobs(props);
+  }
   const description = "Original description\nhttps://example.com/unrelated";
   for (const url of ["https://example.com/apply", "http://example.com/apply", "javascript:alert(1)", "https://user:pass@example.com/apply"]) {
     const job = { id: "job", title: "Role", opportunity_type: "internship", organization: "Stripe", url, description,

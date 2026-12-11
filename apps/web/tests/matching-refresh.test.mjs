@@ -124,6 +124,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
         opportunityDisplayDate: () => undefined,
       },
     });
+    nodes(RecommendedJobs({ items: before })).find(n => n.type === "JobCard").props.onSelect(); cursor = 0;
     RecommendedJobs({ items: before }); cursor = 0;
     const rendered = RecommendedJobs({ items: after });
     assert.equal(nodes(rendered).find(n => n.type === "JobCard").props.job.matchScore, after[0].match.score);
