@@ -273,15 +273,17 @@ test("the landing page asks for counts and one 30-item page, and survives their 
   const calls = [];
   const page = async (fail) => {
     const { default: Home } = await load("../src/app/(public)/page.tsx", {
-      "react/jsx-runtime": runtime, "next/link": { default: "Link" },
+      "react/jsx-runtime": runtime,
       "@/components/jobs/public-opportunity-card": { PublicOpportunityCard: "Card" },
+      "@/components/landing/how-it-works": { HowItWorks: "HowItWorks" },
+      "@/components/landing/view-all-link": { ViewAllLink: "ViewAllLink" },
       "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },
       "@/components/landing/landing-hero": { LandingHero: "LandingHero" },
       "@/components/landing/company-marquee": { CompanyMarquee: "CompanyMarquee" },
       "@/components/landing/matching-section": { MatchingSection: "MatchingSection" },
       "@/lib/landing-companies": { uniqueCompanies: (items) => items.map(({ organization }) => organization) },
       "@/lib/api/catalog": {
-        getPublicCatalog: async (options) => { calls.push(options); if (fail) throw new Error("down"); return { ...catalog, total: options.pageSize === 30 ? 255 : 254 }; },
+        getPublicCatalog: async (options) => { calls.push(options); if (fail) throw new Error("down"); return catalog; },
         getPublicCounts: async () => { if (fail) throw new Error("down"); return counts; },
       },
     });
@@ -289,12 +291,12 @@ test("the landing page asks for counts and one 30-item page, and survives their 
   };
   const rendered = await page(false);
   const ok = rendered.find((node) => node.type === "LandingHero").props;
-  assert.deepEqual(calls.map(({ pageSize }) => pageSize).sort((a, b) => a - b), [6, 30], "the company band adds no request");
+  assert.deepEqual(calls.map(({ pageSize }) => pageSize).sort((a, b) => a - b), [30], "the band and the opportunity grid add no request");
   assert.deepEqual(rendered.find((node) => node.type === "CompanyMarquee").props.companies, catalog.items.map(({ organization }) => organization),
     "the band reuses the hero's 30-item page");
   const order = rendered.map((node) => node.type === "section" ? node.props["aria-labelledby"] : node.type)
-    .filter((type) => ["LandingHero", "CompanyMarquee", "MatchingSection", "opportunities-heading", "how-heading"].includes(type));
-  assert.deepEqual(order, ["LandingHero", "CompanyMarquee", "MatchingSection", "opportunities-heading", "how-heading"], "mockup order");
+    .filter((type) => ["LandingHero", "CompanyMarquee", "MatchingSection", "opportunities-heading", "HowItWorks"].includes(type));
+  assert.deepEqual(order, ["LandingHero", "CompanyMarquee", "MatchingSection", "opportunities-heading", "HowItWorks"], "mockup order");
   assert.deepEqual({ counts: ok.counts, total: ok.latest.total, openTotal: ok.openTotal }, { counts, total: 255, openTotal: 255 });
   const failed = await page(true);
   assert.deepEqual(failed.find((node) => node.type === "LandingHero").props, { counts: null, latest: null, openTotal: null });
