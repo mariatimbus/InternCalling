@@ -135,7 +135,7 @@ components:
 
 InternCalling presents opportunities and personal experience as readable documents. Warm-white surfaces sit on a pale-blue tinted ground; navy text and violet supporting copy keep the hierarchy quiet, with blue reserved for actions and selection. The existing name and logo remain the identity anchors.
 
-The interface favors comparison and editing: clear titles, recognizable organization marks, small factual labels, structured detail sections and a CV-style profile. It is a light Operate interface with restrained borders, generous spacing and no decorative gradients or background animation.
+The interface favors comparison and editing: clear titles, recognizable organization marks, small factual labels, structured detail sections and a CV-style profile. It is a light Operate interface with restrained borders, generous spacing and no decorative gradients or background animation; the one exception is the landing hero map described under Motion and Icons.
 
 **Key Characteristics:**
 - Light document surfaces and flat borders.
@@ -241,6 +241,14 @@ Use a warm-white table with filename and file icon leading, subdued metadata col
 
 Use the existing outline SVG icon family for facts and navigation. Shared segmented links use color-only transitions (`150ms`) when motion is allowed; opportunity cards also restrict their transition to colors under the motion-safe condition. No new background animation is part of this system.
 
+**The Landing Hero Map Exception.** The landing page hero (`apps/web/src/components/landing/`) is the only place that may animate behind content, and only because the motion carries data rather than decoration:
+- a dotted Europe map in lavender blue with one bubble per country sized by its open postings (`22 + √n × 6` px);
+- a pulse ring on the active bubble, and a floating card that follows it, using the panel shadow from the approved mockup;
+- an automatic tour of the five largest countries every 3 seconds that stops while a bubble or the card has hover or focus, with a ghost "Pause tour" / "Play tour" button below the map, whose label states the action (no `aria-pressed`), that keeps it paused until resumed (WCAG 2.2.2);
+- a one-off entrance rise and count-up of the hero figures.
+
+Every animation and transition is applied through `motion-safe:`. With `prefers-reduced-motion: reduce` nothing animates, the tour never starts, the pause button is not shown and figures show their final value. Bubbles stay in the brand palette (cobalt blue, electric blue when active) with warm-white numbers. Below `1024px` the map is replaced by a static list of pills for every country with postings, matching the Countries figure. The keyframes live in `globals.css` under the landing-hero theme block. Do not reuse them elsewhere without extending this exception.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -252,6 +260,6 @@ Use the existing outline SVG icon family for facts and navigation. Shared segmen
 
 ### Don't:
 - Don't introduce a dark theme or a different brand palette without explicit approval.
-- Don't add decorative gradients, heavy shadows or unnecessary animation.
+- Don't add decorative gradients, heavy shadows or unnecessary animation (the landing hero map is the documented exception).
 - Don't use pale or lavender blue as body text on light backgrounds.
 - Don't fabricate opportunity facts, match scores or profile content to fill a design.
