@@ -108,6 +108,34 @@ export function StandaloneOpportunitySave({ id, title, status, saveAction }: {
 }
 
 const subscribeHydration = () => () => {};
+/** Matches the Drawer's closeAt: from here on the details open in the side panel. */
+const DESKTOP_PANEL = "(min-width: 1280px)";
+
+/** Keep a card at the same place on screen while the list width changes (panel opening or closing, including its transition). */
+function holdScrollPosition(card: HTMLElement | undefined) {
+  const scroller = card?.closest("main");
+  if (!card || !scroller || typeof requestAnimationFrame !== "function") return;
+  const top = card.getBoundingClientRect().top;
+  const until = performance.now() + 400;
+  const step = () => {
+    if (!card.isConnected) return;
+    const drift = card.getBoundingClientRect().top - top;
+    if (drift) {
+      if (scroller.scrollHeight > scroller.clientHeight) scroller.scrollTop += drift;
+      else window.scrollBy(0, drift);
+    }
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+const cardButton = (list: HTMLElement | null, id: string) =>
+  Array.from(list?.querySelectorAll<HTMLElement>("[data-opportunity-id]") ?? []).find((button) => button.dataset.opportunityId === id);
+/** Clear the selection while the card keeps its place on screen, then move focus back to the card that opened the details. */
+function returnToCard(button: HTMLElement | undefined, clear: () => void) {
+  holdScrollPosition(button);
+  clear();
+  button?.focus({ preventScroll: true });
+}
 
 export function RecommendedJobs({ items, applications = emptyApplications, label = "Recommended opportunities", saveAction, detailContext = "", loadAssessment, loadCatalog, copilotEnabled = false, profileSkills = null, listFooter, children }: {
   items: RankedOpportunity[];
@@ -126,13 +154,13 @@ export function RecommendedJobs({ items, applications = emptyApplications, label
   // Nothing is selected until the user picks a card.
   const [selected, setSelected] = useState<string>();
   const [open, setOpen] = useState(false);
-  const [panelClosed, setPanelClosed] = useState(false);
   const { stateFor, submit } = useOpportunitySave(saveAction, applications);
   const current = selected === undefined ? undefined : items.find((item) => item.opportunity.id === selected);
   const currentId = current?.opportunity.id;
   const summaryId = current && !("url" in current.opportunity) ? currentId : undefined;
   const [catalog, setCatalog] = useState<{ id: string; opportunity: Opportunity | null }>();
   const desktopPanel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [resolved, setResolved] = useState<{ id: string; value: OpportunityAssessment }>();
   useEffect(() => {
     const panel = desktopPanel.current;
@@ -152,6 +180,17 @@ export function RecommendedJobs({ items, applications = emptyApplications, label
       workspace.removeEventListener("scroll", fitPanel);
     };
   }, []);
+  useEffect(() => {
+    if (!currentId) return;
+    // The mobile drawer handles Escape itself; this closes the desktop panel.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]") || !window.matchMedia(DESKTOP_PANEL).matches) return;
+      event.preventDefault();
+      returnToCard(cardButton(list.current, currentId), () => { setSelected(undefined); setOpen(false); });
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [currentId]);
   useEffect(() => {
     if (!summaryId || !loadCatalog) return;
     let active = true;
@@ -174,16 +213,26 @@ export function RecommendedJobs({ items, applications = emptyApplications, label
   }, [currentId, loadAssessment]);
 
   if (items.length === 0) return null;
+  function select(id: string) {
+    if (id === currentId) return closeDetails();
+    holdScrollPosition(cardButton(list.current, id));
+    setSelected(id);
+    setOpen(true);
+  }
+  /** Close, Escape or a second click on the selected card: the list takes the full width again and focus returns to the card. */
+  function closeDetails() {
+    if (currentId) returnToCard(cardButton(list.current, currentId), () => { setSelected(undefined); setOpen(false); });
+  }
   function saveControl(item: RankedOpportunity, prominent = false) {
     const { id, title } = item.opportunity;
     const onSave = saveAction ? () => submit(id) : undefined;
     return item.status || onSave ? <SaveControl title={title} status={item.status} state={stateFor(id)} onSave={onSave} prominent={prominent} /> : undefined;
   }
-  function detail(item: RankedOpportunity, onClose?: () => void) {
+  function detail(item: RankedOpportunity, closable = false) {
     const assessment = resolved?.id === item.opportunity.id ? resolved.value : null;
     const application = applications.find((row) => row.opportunity_id === item.opportunity.id);
     const selectedCatalog = summaryId && catalog?.id === summaryId ? catalog : undefined;
-    return <OpportunityDetailView onClose={onClose} opportunity={selectedCatalog?.opportunity ?? item.opportunity}
+    return <OpportunityDetailView onClose={closable ? closeDetails : undefined} opportunity={selectedCatalog?.opportunity ?? item.opportunity}
       catalogStatus={summaryId ? selectedCatalog ? selectedCatalog.opportunity ? "loaded" : "failed" : "loading" : undefined}
       status={item.status} copilotEnabled={copilotEnabled}
       profileSkills={profileSkills}
@@ -191,8 +240,9 @@ export function RecommendedJobs({ items, applications = emptyApplications, label
       tracking={{ application: application ?? null, showSave: !saveAction }} />;
   }
   return <>
-    <div className={`grid items-start gap-6 ${panelClosed ? "" : "xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"}`}>
-      <div className="min-w-0 space-y-3" aria-label={label}>
+    {/* Same column count open or closed, so the widths can transition; the empty panel column has no width. */}
+    <div className={`grid items-start gap-y-6 motion-safe:transition-[grid-template-columns,column-gap] motion-safe:duration-200 motion-safe:ease-out ${current ? "xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] xl:gap-x-6" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,0fr)] xl:gap-x-0"}`}>
+      <div ref={list} className="min-w-0 space-y-3" aria-label={label}>
         {children}
         <h2 className="sr-only">{label}</h2>
         {items.map((item) => <JobCard
@@ -200,22 +250,22 @@ export function RecommendedJobs({ items, applications = emptyApplications, label
           job={summary(item)}
           density="compact"
           disabled={!hydrated}
-          selected={!panelClosed && currentId === item.opportunity.id}
+          selected={currentId === item.opportunity.id}
           showMatch={"url" in item.opportunity}
           metadata={cardMetadata(item.opportunity)}
           officialUrl={"url" in item.opportunity ? safeJobSource(item.opportunity.url) : null}
-          onSelect={() => { setSelected(item.opportunity.id); setOpen(true); setPanelClosed(false); }}
+          onSelect={() => select(item.opportunity.id)}
           action={saveControl(item)}
         />)}
         {listFooter}
       </div>
-      <div ref={desktopPanel} className={`sticky top-6 hidden h-[calc(100dvh-10rem)] flex-col overflow-hidden rounded-panel border border-line bg-surface ${panelClosed ? "" : "xl:flex"}`} aria-label="Selected opportunity">
-        {!panelClosed && (current
-          ? detail(current, () => setPanelClosed(true))
-          : <p className="m-auto max-w-xs px-6 text-center text-sm text-muted">Select an opportunity to see its details</p>)}
+      {/* Stays mounted (its height is measured) but only shows on desktop while a card is selected. */}
+      <div ref={desktopPanel} hidden={!current} className={`sticky top-6 hidden h-[calc(100dvh-10rem)] flex-col overflow-hidden rounded-panel border border-line bg-surface ${current ? "xl:flex" : ""}`} aria-label="Selected opportunity">
+        {current && detail(current, true)}
       </div>
     </div>
-    <Drawer open={open && Boolean(current)} onClose={() => setOpen(false)} title="Opportunity details" size="detail" closeAt="(min-width: 1280px)">
+    {/* At desktop width the Drawer closes itself (closeAt) and the side panel takes over, so only a mobile close clears the selection. */}
+    <Drawer open={open && Boolean(current)} onClose={() => { if (window.matchMedia(DESKTOP_PANEL).matches) setOpen(false); else { setSelected(undefined); setOpen(false); } }} title="Opportunity details" size="detail" closeAt={DESKTOP_PANEL}>
       {current && detail(current)}
     </Drawer>
   </>;

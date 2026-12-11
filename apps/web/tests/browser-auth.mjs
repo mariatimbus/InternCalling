@@ -73,7 +73,11 @@ try {
   await control({ failProfile: false }); await press("Show my internships"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 3");
   await viewport(1440); await screenshot("jobs-desktop");
   await check("real feed reuses rounded cards with actual match scores", "document.body.textContent.includes('84') && !document.body.textContent.includes('Illustrative demo') && !document.body.textContent.includes('Demo student') && parseFloat(getComputedStyle(document.querySelector('article')).borderTopLeftRadius) >= 20");
-  await check("desktop split panel remains visible", "document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width > 0");
+  await check("desktop list takes the full width until a card is chosen", "document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width === 0");
+  await click("document.querySelector('article h3 button')"); await until("document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width > 0");
+  await check("desktop split panel opens on demand", "document.querySelector('[aria-label=\"Close details\"]') !== null");
+  await click("document.querySelector('[aria-label=\"Close details\"]')"); await until("document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width === 0");
+  await check("closing the panel returns focus to the card", "document.activeElement === document.querySelector('article h3 button')");
   await send("Page.reload"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 3"); console.log("PASS: session and completed profile survive refresh");
   await navigate("/onboarding"); await until("location.pathname === '/jobs'"); console.log("PASS: completed user skips onboarding");
   await input("input[name=q]", "Data"); await press("Search"); await until("document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 1"); console.log("PASS: search uses the backend search parameter");

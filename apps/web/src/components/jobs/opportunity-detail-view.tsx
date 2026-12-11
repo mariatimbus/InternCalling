@@ -290,7 +290,7 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
             tailoring={listing ? <TailoringEntryPoint jobId={job.id} title={job.title} organization={job.organization ?? ""} embedded /> : undefined} />
           </div>}
           {(saveControl || onClose) && <div className="ml-auto flex shrink-0 items-start gap-2 max-sm:order-first">{saveControl}
-            {onClose && <Button variant="ghost" size="sm" className="px-2" aria-label="Close opportunity" onClick={onClose}><Icon name="x" className="size-5" /></Button>}</div>}
+            {onClose && <Button variant="ghost" size="sm" className="px-2" aria-label="Close details" onClick={onClose}><Icon name="x" className="size-5" /></Button>}</div>}
         </div>}
         <div className="grid items-start gap-5 @lg:grid-cols-[minmax(0,1fr)_11rem]">
         <div className="min-w-0">

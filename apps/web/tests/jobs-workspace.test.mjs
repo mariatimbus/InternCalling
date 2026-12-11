@@ -103,6 +103,35 @@ function selectionState() {
   };
 }
 
+/** Minimal document/window for the Jobs panel: keydown listeners, an open-dialog query and the desktop media query. */
+function installDom(t, { desktop = true } = {}) {
+  const listeners = new Set();
+  const state = { desktop, dialogOpen: false };
+  const previous = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = {
+    addEventListener: (type, listener) => { if (type === "keydown") listeners.add(listener); },
+    removeEventListener: (type, listener) => { if (type === "keydown") listeners.delete(listener); },
+    querySelector: (selector) => selector === "dialog[open]" && state.dialogOpen ? {} : null,
+  };
+  globalThis.window = { matchMedia: (query) => { assert.equal(query, "(min-width: 1280px)"); return { matches: state.desktop }; } };
+  t.after(() => { globalThis.document = previous.document; globalThis.window = previous.window; });
+  return {
+    state,
+    get listeners() { return listeners.size; },
+    keydown(key) {
+      const event = { key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      for (const listener of [...listeners]) listener(event);
+      return event;
+    },
+  };
+}
+
+/** A fake list element whose card buttons record focus. */
+function fakeList(ids, focused) {
+  const buttons = ids.map((opportunityId) => ({ dataset: { opportunityId }, closest: () => null, focus(options) { focused.push({ id: opportunityId, options }); } }));
+  return { querySelectorAll: (selector) => { assert.equal(selector, "[data-opportunity-id]"); return buttons; } };
+}
+
 async function searchFixture(initial) {
   const history = [];
   const states = [];
@@ -446,7 +475,7 @@ test("the card shows pending, blocks repeated clicks, and only displays the conf
     react: {
       useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
       useState: hooks.useState,
-      useRef: () => lock,
+      useRef: (initial) => initial instanceof Set ? lock : { current: initial },
       useEffect: () => {},
     },
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: () => ({}), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
@@ -810,7 +839,8 @@ test("a failed request leaves the other Copilot evaluation available", async () 
   }
 });
 
-test("a late catalog response never replaces the selected Saved or Applied listing", async () => {
+test("a late catalog response never replaces the selected Saved or Applied listing", async (t) => {
+  installDom(t);
   const states = [], effects = [];
   let stateIndex, effectIndex;
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
@@ -887,7 +917,8 @@ test("a late catalog response never replaces the selected Saved or Applied listi
   }
 });
 
-test("nothing is selected on load; details open only after a card is clicked", async () => {
+test("nothing is selected on load; details open only after a card is clicked", async (t) => {
+  installDom(t);
   const hooks = selectionState();
   const effects = [];
   let effectIndex;
@@ -925,13 +956,18 @@ test("nothing is selected on load; details open only after a card is clicked", a
   const views = (tree) => tree.filter((node) => node.type === detailView.OpportunityDetailView);
   const panel = (tree) => tree.find((node) => node.props["aria-label"] === "Selected opportunity");
   const drawer = (tree) => tree.find((node) => node.type === "Drawer");
-  const emptyText = "Select an opportunity to see its details";
+  const layout = (tree) => tree.find((node) => node.type === "div" && node.props.children?.[0]?.props?.["aria-label"] === "Recommended opportunities");
+  const placeholder = (tree) => tree.some((node) => node.props.children === "Select an opportunity to see its details");
 
   const initial = render();
   assert.equal(initial.filter((node) => node.type === "JobCard").length, 3, "the list still renders with no selection");
   assert.ok(initial.filter((node) => node.type === "JobCard").every((node) => !node.props.selected));
   assert.equal(views(initial).length, 0);
-  assert.ok(nodes(panel(initial)).some((node) => node.props.children === emptyText), "desktop shows the empty state");
+  assert.equal(panel(initial).props.hidden, true, "no detail panel before a card is chosen");
+  assert.ok(!/xl:flex/.test(panel(initial).props.className));
+  assert.equal(nodes(panel(initial)).length, 1, "the hidden panel is empty");
+  assert.ok(!placeholder(initial), "no placeholder message");
+  assert.match(layout(initial).props.className, /xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,0fr\)\] xl:gap-x-0/, "the list takes the full width");
   assert.equal(drawer(initial).props.open, false, "the mobile drawer stays closed");
   assert.deepEqual(assessed, []);
   assert.deepEqual(catalogued, []);
@@ -940,7 +976,10 @@ test("nothing is selected on load; details open only after a card is clicked", a
   const chosen = render();
   assert.equal(views(chosen).length, 2, "desktop panel and mobile drawer show the clicked card");
   assert.ok(views(chosen).every(({ props }) => props.opportunity.id === second.id));
-  assert.ok(!nodes(panel(chosen)).some((node) => node.props.children === emptyText));
+  assert.equal(panel(chosen).props.hidden, false);
+  assert.match(panel(chosen).props.className, /xl:flex/, "the panel appears on desktop");
+  assert.match(layout(chosen).props.className, /xl:grid-cols-\[minmax\(0,0\.95fr\)_minmax\(0,1\.05fr\)\] xl:gap-x-6/, "the list narrows");
+  assert.equal(views(chosen).find((view) => nodes(panel(chosen)).includes(view)).props.onClose instanceof Function, true, "the desktop panel has a Close button");
   assert.equal(drawer(chosen).props.open, true);
   assert.deepEqual(chosen.filter((node) => node.type === "JobCard" && node.props.selected).map((node) => node.props.job.id), [second.id]);
   assert.deepEqual(assessed, [second.id]);
@@ -953,13 +992,167 @@ test("nothing is selected on load; details open only after a card is clicked", a
   items = [{ opportunity, match: null }];
   const replaced = render();
   assert.equal(views(replaced).length, 0, "a selection that left the list does not fall back to the first card");
-  assert.ok(nodes(panel(replaced)).some((node) => node.props.children === emptyText));
+  assert.equal(panel(replaced).props.hidden, true);
+  assert.ok(!placeholder(replaced));
   assert.equal(drawer(replaced).props.open, false);
 
   items = [];
   hooks.reset();
   effectIndex = 0;
   assert.equal(RecommendedJobs({ items, loadAssessment, loadCatalog }), null);
+});
+
+async function detailPanelHarness() {
+  const hooks = selectionState();
+  const effects = [];
+  let effectIndex;
+  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
+    react: {
+      useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+      useRef: (current) => ({ current }),
+      useState: hooks.useState,
+      useEffect(run, deps) {
+        const index = effectIndex++;
+        const old = effects[index];
+        if (!old || deps.some((value, i) => value !== old.deps[i])) {
+          old?.cleanup?.();
+          effects[index] = { deps, cleanup: run() };
+        }
+      },
+    },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
+  });
+  const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002" };
+  const items = [{ opportunity, match: null }, { opportunity: second, match: null }];
+  const focused = [];
+  const loadAssessment = async () => ({ match: null, eligibility: null });
+  const render = () => {
+    hooks.reset();
+    effectIndex = 0;
+    const tree = nodes(RecommendedJobs({ items, loadAssessment, loadCatalog: async () => null }));
+    const list = tree.find((node) => node.props["aria-label"] === "Recommended opportunities");
+    list.props.ref.current = fakeList(items.map((item) => item.opportunity.id), focused);
+    return tree;
+  };
+  const panel = (tree) => tree.find((node) => node.props["aria-label"] === "Selected opportunity");
+  const layout = (tree) => tree.find((node) => node.type === "div" && node.props.children?.[0]?.props?.["aria-label"] === "Recommended opportunities");
+  const card = (tree, jobId) => tree.find((node) => node.type === "JobCard" && node.props.job.id === jobId);
+  const isOpen = (tree) => {
+    const open = panel(tree).props.hidden === false;
+    assert.equal(/xl:flex/.test(panel(tree).props.className), open);
+    assert.equal(/xl:grid-cols-\[minmax\(0,0\.95fr\)_minmax\(0,1\.05fr\)\]/.test(layout(tree).props.className), open, "list width follows the panel");
+    assert.equal(/xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,0fr\)\]/.test(layout(tree).props.className), !open);
+    return open;
+  };
+  return { render, panel, layout, card, isOpen, focused, second };
+}
+
+test("Close, Escape and a second click close the desktop panel, restore the full width and return focus to the card", async (t) => {
+  const dom = installDom(t);
+  const { render, panel, layout, card, isOpen, focused, second } = await detailPanelHarness();
+  assert.match(layout(render()).props.className, /motion-safe:transition-\[grid-template-columns,column-gap\] motion-safe:duration-200/, "a short width transition, only when motion is allowed");
+  assert.ok(!/(?<!motion-safe:)transition|duration/.test(layout(render()).props.className.replace(/motion-safe:\S+/g, "")));
+  assert.equal(dom.listeners, 0, "Escape is not handled while nothing is open");
+
+  // Close button
+  card(render(), second.id).props.onSelect();
+  let tree = render();
+  assert.equal(isOpen(tree), true);
+  assert.equal(card(tree, second.id).props.selected, true, "the chosen card stays marked while the panel is open");
+  assert.equal(dom.listeners, 1);
+  const view = nodes(panel(tree)).find((node) => node.type === "OpportunityDetailView");
+  view.props.onClose();
+  tree = render();
+  assert.equal(isOpen(tree), false, "Close restores the full-width list");
+  assert.ok(tree.filter((node) => node.type === "JobCard").every((node) => !node.props.selected));
+  assert.equal(tree.find((node) => node.type === "Drawer").props.open, false);
+  assert.deepEqual(focused, [{ id: second.id, options: { preventScroll: true } }], "focus returns to the card that opened the panel");
+  assert.equal(dom.listeners, 0, "the Escape listener is removed");
+
+  // Escape
+  card(tree, id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), true);
+  assert.equal(dom.keydown("Enter").defaultPrevented, false, "other keys are ignored");
+  dom.state.dialogOpen = true;
+  assert.equal(dom.keydown("Escape").defaultPrevented, false, "an open dialog handles its own Escape");
+  dom.state.dialogOpen = false;
+  assert.equal(dom.keydown("Escape").defaultPrevented, true);
+  tree = render();
+  assert.equal(isOpen(tree), false, "Escape restores the full-width list");
+  assert.deepEqual(focused.at(-1), { id, options: { preventScroll: true } });
+
+  // Second click on the selected card
+  card(tree, second.id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), true);
+  card(tree, second.id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), false, "clicking the selected card again closes the panel");
+  assert.deepEqual(focused.at(-1), { id: second.id, options: { preventScroll: true } });
+
+  // Switching cards keeps the panel open
+  card(tree, id).props.onSelect();
+  card(render(), second.id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), true);
+  assert.deepEqual(tree.filter((node) => node.type === "JobCard" && node.props.selected).map((node) => node.props.job.id), [second.id]);
+});
+
+test("the mobile drawer keeps its Close and clears the selection; at desktop width it hands over to the panel", async (t) => {
+  const dom = installDom(t, { desktop: false });
+  const { render, card, isOpen, focused, second } = await detailPanelHarness();
+  card(render(), second.id).props.onSelect();
+  let tree = render();
+  const drawer = tree.find((node) => node.type === "Drawer");
+  assert.equal(drawer.props.open, true);
+  assert.equal(drawer.props.closeAt, "(min-width: 1280px)");
+  assert.equal(drawer.props.title, "Opportunity details", "the Drawer renders its own Close button and handles Escape");
+  assert.equal(dom.keydown("Escape").defaultPrevented, false, "the page listener leaves mobile Escape to the drawer");
+  drawer.props.onClose();
+  tree = render();
+  assert.equal(tree.find((node) => node.type === "Drawer").props.open, false);
+  assert.ok(tree.filter((node) => node.type === "JobCard").every((node) => !node.props.selected), "closing on mobile clears the selection");
+  assert.equal(isOpen(tree), false);
+  assert.deepEqual(focused, [], "the Drawer restores focus itself");
+
+  dom.state.desktop = true;
+  card(tree, id).props.onSelect();
+  tree = render();
+  tree.find((node) => node.type === "Drawer").props.onClose();
+  tree = render();
+  assert.equal(tree.find((node) => node.type === "Drawer").props.open, false, "the drawer closes at desktop width");
+  assert.equal(isOpen(tree), true, "and the desktop panel keeps the selection");
+});
+
+test("opening and closing the panel keeps the clicked card in place on screen", async (t) => {
+  installDom(t);
+  const frames = [];
+  const previous = { raf: globalThis.requestAnimationFrame };
+  globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+  t.after(() => { globalThis.requestAnimationFrame = previous.raf; });
+  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
+    react: { useSyncExternalStore: (_s, snapshot) => snapshot(), useRef: (current) => ({ current }), useState: selectionState().useState, useEffect() {} },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
+  });
+  const scroller = { scrollTop: 500, scrollHeight: 4000, clientHeight: 800 };
+  let top = 300;
+  const button = { dataset: { opportunityId: id }, isConnected: true, closest: (selector) => selector === "main" ? scroller : null, getBoundingClientRect: () => ({ top }), focus() {} };
+  const tree = nodes(RecommendedJobs({ items: [{ opportunity, match: null }], loadAssessment: async () => ({ match: null, eligibility: null }) }));
+  tree.find((node) => node.props["aria-label"] === "Recommended opportunities").props.ref.current = { querySelectorAll: () => [button] };
+  tree.find((node) => node.type === "JobCard").props.onSelect();
+  top = 340; // the list narrowed and the card moved down
+  frames.shift()();
+  assert.equal(scroller.scrollTop, 540, "the scroll follows the card so it stays where it was");
+  assert.equal(frames.length, 1, "keeps following during the width transition");
 });
 
 test("the flag gates profile skills reads across Recommended, Saved and Applied", async (t) => {
