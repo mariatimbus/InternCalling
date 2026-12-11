@@ -2,7 +2,8 @@ import type { MatchRequirement } from "@/lib/api/types";
 import { requirementChips, requirementIcons, requirementSummary, type Tone } from "@/lib/match-requirements";
 import { Icon } from "@/components/ui/icon";
 
-const chipTone: Record<Tone, string> = {
+/** Met / partial / missing colours shared by every match explanation, including the landing demo. */
+export const chipTone: Record<Tone, string> = {
   met: "border-success-border/25 bg-success-surface text-success-foreground",
   partial: "border-accent/25 bg-primary/10 text-accent",
   missing: "border-danger-border/25 bg-danger-surface text-danger-foreground",

@@ -2,7 +2,10 @@ import Link from "next/link";
 import { PublicOpportunityCard } from "@/components/jobs/public-opportunity-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { CompanyMarquee } from "@/components/landing/company-marquee";
 import { LandingHero } from "@/components/landing/landing-hero";
+import { MatchingSection } from "@/components/landing/matching-section";
+import { uniqueCompanies } from "@/lib/landing-companies";
 import { getPublicCatalog, getPublicCounts } from "@/lib/api/catalog";
 export const dynamic = "force-dynamic";
 
@@ -14,8 +17,11 @@ export default async function Home() {
     getPublicCatalog({ pageSize: 30 }).catch(() => null),
   ]);
   return (
-    <div>
+    <>
       <LandingHero counts={counts} latest={latest} openTotal={latest?.total ?? catalog.data?.total ?? null} />
+      {/* The band reuses the hero's newest-first page: no extra request. */}
+      <CompanyMarquee companies={uniqueCompanies(latest?.items ?? [])} />
+      <MatchingSection />
       <section aria-labelledby="opportunities-heading" className="pb-16 sm:pb-20">
         <div className="mb-7 flex flex-wrap items-end justify-between gap-3"><h2 id="opportunities-heading" className="section-title">Opportunities to explore</h2>{catalog.data && <Link href="/explore" className="text-sm text-accent">View all {catalog.data.total} opportunities</Link>}</div>
         <div className="grid items-stretch gap-3">
@@ -31,6 +37,6 @@ export default async function Home() {
         </div>
       </section>
       <p className="my-8 max-w-3xl text-xs leading-relaxed text-muted">Applications take place on the official source website. Availability and requirements can change; check the original posting before applying.</p>
-    </div>
+    </>
   );
 }

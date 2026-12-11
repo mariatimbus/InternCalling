@@ -135,7 +135,7 @@ components:
 
 InternCalling presents opportunities and personal experience as readable documents. Warm-white surfaces sit on a pale-blue tinted ground; navy text and violet supporting copy keep the hierarchy quiet, with blue reserved for actions and selection. The existing name and logo remain the identity anchors.
 
-The interface favors comparison and editing: clear titles, recognizable organization marks, small factual labels, structured detail sections and a CV-style profile. It is a light Operate interface with restrained borders, generous spacing and no decorative gradients or background animation; the one exception is the landing hero map described under Motion and Icons.
+The interface favors comparison and editing: clear titles, recognizable organization marks, small factual labels, structured detail sections and a CV-style profile. It is a light Operate interface with restrained borders, generous spacing and no decorative gradients or background animation; the one exception is the landing page motion described under Motion and Icons.
 
 **Key Characteristics:**
 - Light document surfaces and flat borders.
@@ -181,7 +181,7 @@ The body enables font features `cv11` and `ss01`. Preserve natural sentence case
 
 ## Layout
 
-The public frame centers a maximum `80rem` container with horizontal padding of `1.5rem`, `2.5rem` from `640px`, and `3.5rem` from `1024px`. Opportunity listings use full-width rows. The workspace occupies the dynamic viewport height, with a fixed frame and independently scrolling main region. Its persistent navigation appears at `1024px`, measuring `14rem`, then `15rem` from `1280px`. The header has a minimum height of `4rem`.
+The public frame centers a maximum `80rem` container with horizontal padding of `1.5rem`, `2.5rem` from `640px`, and `3.5rem` from `1024px`. The header and footer use that container; `<main>` uses the `public-grid` utility, which places each page section in the same column and lets a `full-bleed` child (the landing company band) span the full width without `100vw` or sideways scrolling. Opportunity listings use full-width rows. The workspace occupies the dynamic viewport height, with a fixed frame and independently scrolling main region. Its persistent navigation appears at `1024px`, measuring `14rem`, then `15rem` from `1280px`. The header has a minimum height of `4rem`.
 
 Use the quarter-rem spacing rhythm in frontmatter. Cards use `1rem` padding, increasing to `1.25rem` in comfortable layouts at `640px`. Profile content centers within `80rem`; the CV document has `1.5rem` padding, increasing to `2rem` at `640px`. Its sections use separators and `1.75rem` vertical padding rather than nested cards. At `1024px`, profile tools occupy a `19rem` sidebar beside the document; the column gap grows from `2rem` to `3rem` at `1280px`.
 
@@ -241,13 +241,15 @@ Use a warm-white table with filename and file icon leading, subdued metadata col
 
 Use the existing outline SVG icon family for facts and navigation. Shared segmented links use color-only transitions (`150ms`) when motion is allowed; opportunity cards also restrict their transition to colors under the motion-safe condition. No new background animation is part of this system.
 
-**The Landing Hero Map Exception.** The landing page hero (`apps/web/src/components/landing/`) is the only place that may animate behind content, and only because the motion carries data rather than decoration:
+**The Landing Page Motion Exception.** The landing page (`apps/web/src/components/landing/`) is the only place that may animate behind content, and only because the motion carries real data or a labelled example rather than decoration:
 - a dotted Europe map in lavender blue with one bubble per country sized by its open postings (`22 + √n × 6` px);
 - a pulse ring on the active bubble, and a floating card that follows it, using the panel shadow from the approved mockup;
 - an automatic tour of the five largest countries every 3 seconds that stops while a bubble or the card has hover or focus, with a ghost "Pause tour" / "Play tour" button below the map, whose label states the action (no `aria-pressed`), that keeps it paused until resumed (WCAG 2.2.2);
-- a one-off entrance rise and count-up of the hero figures.
+- a one-off entrance rise and count-up of the hero figures;
+- a band of companies from the newest catalog page that scrolls sideways (38 s loop) behind a fade mask at its edges, the only permitted gradient; it spans the full width (`full-bleed`), pauses on hover, has a ghost "Pause band" / "Play band" button at the right of its heading row that keeps it still until resumed, and its duplicate copy is hidden from assistive technology;
+- a flat, clearly labelled "Example" match preview that checks requirements one at a time, fills its score ring and shows a verdict before moving to the next example, with a ghost "Pause demo" / "Play demo" button and no live region, so steps are not announced. Requirement rows reuse the met and missing match tones.
 
-Every animation and transition is applied through `motion-safe:`. With `prefers-reduced-motion: reduce` nothing animates, the tour never starts, the pause button is not shown and figures show their final value. Bubbles stay in the brand palette (cobalt blue, electric blue when active) with warm-white numbers. Below `1024px` the map is replaced by a static list of pills for every country with postings, matching the Countries figure. The keyframes live in `globals.css` under the landing-hero theme block. Do not reuse them elsewhere without extending this exception.
+Every animation and transition is applied through `motion-safe:`. With `prefers-reduced-motion: reduce` nothing animates: the tour and the company band stay still, the match preview shows its first example complete, pause buttons are not shown and figures show their final value. Bubbles stay in the brand palette (cobalt blue, electric blue when active) with warm-white numbers. Below `1024px` the map is replaced by a static list of pills for every country with postings, matching the Countries figure. The keyframes live in `globals.css` under the landing page theme block. Do not reuse them elsewhere without extending this exception.
 
 ## Do's and Don'ts
 
@@ -260,6 +262,6 @@ Every animation and transition is applied through `motion-safe:`. With `prefers-
 
 ### Don't:
 - Don't introduce a dark theme or a different brand palette without explicit approval.
-- Don't add decorative gradients, heavy shadows or unnecessary animation (the landing hero map is the documented exception).
+- Don't add decorative gradients, heavy shadows or unnecessary animation (the landing page motion is the documented exception).
 - Don't use pale or lavender blue as body text on light backgrounds.
 - Don't fabricate opportunity facts, match scores or profile content to fill a design.

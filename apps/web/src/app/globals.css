@@ -19,13 +19,19 @@
 }
 
 /*
- * Landing hero only (DESIGN.md exception): entrance and data-driven map motion.
+ * Landing page only (DESIGN.md exception): hero entrance, data-driven map motion and the company band.
  * Apply through motion-safe: so prefers-reduced-motion removes every animation.
  */
 @theme {
   --animate-hero-rise: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-bubble-pop: bubble-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
   --animate-bubble-pulse: bubble-pulse 1.8s ease-out infinite;
+  --animate-marquee: marquee 38s linear infinite;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
 
   @keyframes hero-rise {
     from { opacity: 0; transform: translateY(14px); }
@@ -168,6 +174,29 @@
 
 @utility metadata-text {
   @apply text-[0.8125rem] leading-[1.45] text-muted;
+}
+
+/*
+ * Public pages: children of <main> sit in the same 80rem column as the header (gutters 1.5rem,
+ * 2.5rem from 640px, 3.5rem from 1024px). A child with full-bleed spans the whole width instead.
+ * The side columns share main's own width, so nothing relies on 100vw or scrolls sideways.
+ */
+@utility public-grid {
+  --public-gutter: 1.5rem;
+  display: grid;
+  align-content: start;
+  grid-template-columns:
+    [full-start] minmax(var(--public-gutter), 1fr)
+    [content-start] minmax(0, calc(80rem - 2 * var(--public-gutter)))
+    [content-end] minmax(var(--public-gutter), 1fr) [full-end];
+  @media (width >= 40rem) { --public-gutter: 2.5rem; }
+  @media (width >= 64rem) { --public-gutter: 3.5rem; }
+  & > :where(:not(.full-bleed)) { grid-column: content; min-width: 0; }
+}
+
+@utility full-bleed {
+  grid-column: full;
+  min-width: 0;
 }
 
 @utility segmented-track {
