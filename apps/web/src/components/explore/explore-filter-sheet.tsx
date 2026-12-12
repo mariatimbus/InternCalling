@@ -5,19 +5,15 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
-import { Select } from "@/components/ui/select";
 import type { ExploreFilters } from "@/lib/explore-filters";
 
-export type CountryOption = { code: string; name: string; total: number };
-
 /**
- * Mobile filters: a "Filters" button with the number of active filters, opening a bottom sheet
- * (native dialog: focus trapped, Escape and Close shut it, focus returns to the button). The sheet
- * is a GET form, so "Show results" simply loads /explore with the chosen country and remote filter.
+ * Mobile filters: a "Filters" button with the number of active filters (type and remote), opening a bottom
+ * sheet (native dialog: focus trapped, Escape and Close shut it, focus returns to the button). The sheet is a
+ * GET form, so "Show results" simply loads /explore with the remote filter. The country lives in the search
+ * bar, so the sheet only carries it along, with the keyword and the type.
  */
-export function ExploreFilterSheet({ filters, countries, activeCount }: {
-  filters: ExploreFilters; countries: CountryOption[]; activeCount: number;
-}) {
+export function ExploreFilterSheet({ filters, activeCount }: { filters: ExploreFilters; activeCount: number }) {
   const [open, setOpen] = useState(false);
   const sheetId = useId();
   return <>
@@ -32,10 +28,7 @@ export function ExploreFilterSheet({ filters, countries, activeCount }: {
       <form action="/explore" className="flex flex-col gap-5">
         {filters.search && <input type="hidden" name="q" value={filters.search} />}
         {filters.type && <input type="hidden" name="type" value={filters.type} />}
-        <Select label="Country" name="country" defaultValue={filters.country}>
-          <option value="">All countries</option>
-          {countries.map(({ code, name, total }) => <option key={code} value={code}>{name} ({total})</option>)}
-        </Select>
+        {filters.country && <input type="hidden" name="country" value={filters.country} />}
         <label className="inline-flex min-h-11 items-center gap-3 text-sm text-foreground">
           <input type="checkbox" name="remote" value="1" defaultChecked={filters.remote} className="size-4 accent-primary" />Remote only
         </label>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Pill, SearchInput } from "@/components/explore/filter-controls";
+import { Pill } from "@/components/explore/filter-controls";
+import { SEARCH_BAR_HEIGHT, SearchBar, searchBarFormId } from "@/components/ui/search-bar";
 import { Reveal } from "@/components/landing/reveal";
 import { fieldControl } from "@/components/ui/field";
 import { companyCountryPills, companySorts, filterCompanies, type Company, type CompanyMatch, type CompanyQuery } from "@/lib/companies";
@@ -28,18 +29,18 @@ export function CompanyDirectory({ companies, query, matches, gutter, notice }: 
     </div>
 
     <section aria-label="Find a company" className="flex flex-col gap-3 pb-5">
-      {/* One GET form: search on its own row below 1024px, sort beside it from 1024px. */}
-      <form action={base} className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <SearchInput id="company-search" defaultValue={query.q} label="Search companies" placeholder="Company name" maxLength={100} />
-        <div className="flex items-center gap-2">
+      {/* One GET form: the search bar, and "Sort by" beside it from 1024px (below it before), tied to the form with form=. */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <SearchBar action={base} id="company-search" label="Search companies" placeholder="Company name" maxLength={100} defaultValue={query.q}
+          className="lg:flex-1" hidden={query.country && <input type="hidden" name="country" value={query.country} />} />
+        <div className="flex items-center gap-2 lg:w-72 lg:shrink-0">
           <label htmlFor="company-sort" className="shrink-0 text-sm text-muted">Sort by</label>
-          <select id="company-sort" name="sort" defaultValue={query.sort} className={`${fieldControl} min-w-0 flex-1 lg:w-56 lg:flex-none`}>
+          <select id="company-sort" name="sort" form={searchBarFormId("company-search")} defaultValue={query.sort}
+            className={`${fieldControl} min-w-0 flex-1 rounded-full px-4 ${SEARCH_BAR_HEIGHT}`}>
             {companySorts(query.personal).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
-          {query.country && <input type="hidden" name="country" value={query.country} />}
-          <button type="submit" className="inline-flex min-h-11 shrink-0 items-center rounded-control bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover">Search</button>
         </div>
-      </form>
+      </div>
       {/* Below 1024px the pills scroll sideways inside the gutter; the page itself never does. */}
       <nav aria-label="Countries" className={`${gutter} flex gap-2 overflow-x-auto pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0`}>
         {countries.map((pill) => <Pill key={pill.key} pill={pill} />)}

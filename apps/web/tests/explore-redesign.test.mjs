@@ -42,7 +42,8 @@ async function explorePage(query = {}, { catalog = { items: [{ id: "a" }], page:
     "@/lib/explore-filters": filtersModule,
     "@/components/jobs/explore-results": { ExploreResults: "ExploreResults" },
     "@/components/explore/explore-filter-sheet": { ExploreFilterSheet: "ExploreFilterSheet" },
-    "@/components/explore/filter-controls": await load("../src/components/explore/filter-controls.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/ui/field": { fieldControl: "control" }, "@/components/ui/icon": { Icon: "Icon" } }),
+    "@/components/explore/filter-controls": await load("../src/components/explore/filter-controls.tsx", { "react/jsx-runtime": runtime, "next/link": link }),
+    "@/components/ui/search-bar": await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } }),
     "@/components/ui/error-state": { ErrorState: "ErrorState" },
     "@/components/ui/field": { fieldControl: "control" },
     "@/components/ui/icon": { Icon: "Icon" },
@@ -143,14 +144,18 @@ test("the empty state offers Clear all filters only when filters are set", async
   assert.ok(!nodes(bare).some((node) => text(node) === "Clear all filters"));
 });
 
-test("mobile has a search form, the Filters sheet with the active count and a no-JavaScript fallback", async () => {
+test("mobile has the search bar, the Filters sheet counting type and remote only, and a no-JavaScript fallback", async () => {
   const tree = await explorePage({ type: "job", country: "DE", remote: "1" });
   const sheet = nodes(tree).find((node) => node.type === "ExploreFilterSheet");
-  assert.equal(sheet.props.activeCount, 3);
+  assert.equal(sheet.props.activeCount, 2, "the country is in the search bar, so the Filters badge does not count it");
   assert.deepEqual(sheet.props.filters, { search: "", type: "job", country: "DE", remote: true });
-  assert.equal(sheet.props.countries[0].name, "Austria", "countries sorted by name");
+  assert.equal(sheet.props.countries, undefined, "no country list in the sheet");
+  const bar = nodes(tree).find((node) => node.type === "form" && node.props.role === "search");
+  assert.equal(nodes(bar).find((node) => node.type === "select").props.name, "country", "the only country select is in the bar");
+  assert.equal(nodes(tree).filter((node) => node.type === "select" && node.props.name === "country").length, 1);
   const fallback = nodes(tree).find((node) => node.type === "noscript");
-  assert.ok(nodes(fallback).some((node) => node.type === "select" && node.props.name === "country"));
+  assert.ok(!nodes(fallback).some((node) => node.type === "select"), "the fallback has no second country select");
+  assert.ok(nodes(fallback).some((node) => node.type === "input" && node.props.type === "hidden" && node.props.name === "country" && node.props.value === "DE"), "it keeps the country");
   assert.ok(nodes(fallback).some((node) => node.type === "input" && node.props.name === "remote"));
   assert.ok(nodes(tree).some((node) => node.type === "form" && node.props.role === "search"));
 });
@@ -163,6 +168,7 @@ test("a failed catalog request shows the error state", async () => {
 test("filter helpers: counts, active filter count and the summary", () => {
   assert.equal(filtersModule.sheetFilterCount({ ...none, search: "x" }), 0, "search is not a sheet filter");
   assert.equal(filtersModule.sheetFilterCount({ ...none, type: "job", remote: true }), 2);
+  assert.equal(filtersModule.sheetFilterCount({ ...none, country: "DE" }), 0, "the country is in the search bar, not the sheet");
   assert.deepEqual(filtersModule.catalogSummary(counts), { total: 169, countries: 6 });
   assert.equal(filtersModule.catalogSummary(null), null);
   assert.equal(filtersModule.exploreHref({ ...none, search: "  " }), "/explore", "blank search is dropped");
@@ -239,19 +245,19 @@ test("Jobs uses the same shared trigger, so it also loads without a button", asy
   assert.match(source, /<InfiniteScrollTrigger \{\.\.\.feed\} \/>/);
 });
 
-test("the mobile Filters button opens a bottom sheet form with country, remote and Show results", async () => {
+test("the mobile Filters button opens a bottom sheet form with Remote only and Show results, carrying the country along", async () => {
   const slots = [];
   let cursor = 0;
   const react = { useId: () => "sheet", useState(initial) { const slot = cursor++; if (!(slot in slots)) slots[slot] = initial; return [slots[slot], (next) => { slots[slot] = next; }]; } };
   const { ExploreFilterSheet } = await load("../src/components/explore/explore-filter-sheet.tsx", {
     react, "react/jsx-runtime": runtime, "next/link": link,
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/drawer": { Drawer: "Drawer" },
-    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/select": { Select: "Select" },
+    "@/components/ui/icon": { Icon: "Icon" },
   });
-  const render = () => { cursor = 0; return ExploreFilterSheet({ filters: { search: "ml", type: "job", country: "FR", remote: true }, countries: [{ code: "FR", name: "France", total: 50 }], activeCount: 3 }); };
+  const render = () => { cursor = 0; return ExploreFilterSheet({ filters: { search: "ml", type: "job", country: "FR", remote: true }, activeCount: 2 }); };
   let tree = render();
   const button = buttons(tree)[0];
-  assert.equal(text(button), "Filters3 active");
+  assert.equal(text(button), "Filters2 active");
   assert.equal(button.props["aria-haspopup"], "dialog");
   assert.equal(button.props["aria-expanded"], false);
   assert.equal(button.props["aria-controls"], "sheet");
@@ -264,8 +270,8 @@ test("the mobile Filters button opens a bottom sheet form with country, remote a
   assert.equal(buttons(tree)[0].props["aria-expanded"], true);
   const form = nodes(drawer).find((node) => node.type === "form");
   assert.equal(form.props.action, "/explore");
-  const fields = nodes(form).filter((node) => ["input", "Select"].includes(node.type)).map((node) => [node.props.name, node.props.value ?? node.props.defaultValue ?? node.props.defaultChecked]);
-  assert.deepEqual(fields, [["q", "ml"], ["type", "job"], ["country", "FR"], ["remote", "1"]]);
+  const fields = nodes(form).filter((node) => ["input", "Select", "select"].includes(node.type)).map((node) => [node.props.name, node.props.type, node.props.value ?? node.props.defaultValue ?? node.props.defaultChecked]);
+  assert.deepEqual(fields, [["q", "hidden", "ml"], ["type", "hidden", "job"], ["country", "hidden", "FR"], ["remote", "checkbox", "1"]], "no country select; the country rides along hidden");
   assert.equal(nodes(form).find((node) => node.props.name === "remote").props.defaultChecked, true, "a visible, labelled checkbox");
   assert.ok(buttons(form).some((node) => node.props.type === "submit" && text(node) === "Show results"));
   const clear = nodes(form).find((node) => node.type === "Link");
@@ -273,7 +279,7 @@ test("the mobile Filters button opens a bottom sheet form with country, remote a
   drawer.props.onClose();
   assert.equal(nodes(render()).find((node) => node.type === "Drawer").props.open, false, "Escape and Close shut the sheet");
   cursor = 0;
-  const quiet = ExploreFilterSheet({ filters: none, countries: [], activeCount: 0 });
+  const quiet = ExploreFilterSheet({ filters: none, activeCount: 0 });
   assert.equal(text(buttons(quiet)[0]), "Filters", "no badge without filters");
 });
 

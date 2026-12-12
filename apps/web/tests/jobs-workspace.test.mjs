@@ -20,6 +20,9 @@ async function load(file, dependencies = {}) {
 const jsx = (type, props) => ({ type, props });
 const runtime = { jsx, jsxs: jsx };
 const nodes = (tree) => tree?.props ? [tree, ...[tree.props.children].flat(Infinity).flatMap(nodes)] : [];
+/** Renders local function components (the shared SearchBar) so their host elements are in the tree. */
+const expand = (tree) => Array.isArray(tree) ? tree.map(expand) : !tree || typeof tree !== "object" ? tree
+  : typeof tree.type === "function" ? expand(tree.type(tree.props)) : { ...tree, props: { ...tree.props, children: expand(tree.props.children) } };
 const jobs = "../src/app/(workspace)/jobs/";
 const id = "00000000-0000-4000-8000-000000000001";
 const opportunity = { id, title: "Engineering intern", opportunity_type: "internship", url: "https://example.invalid/role" };
@@ -173,11 +176,12 @@ async function searchFixture(initial) {
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/drawer": { Drawer: "Drawer" },
     "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/input": { Input: "Input" },
     "@/components/ui/select": { Select: "Select" },
+    "@/components/ui/search-bar": await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } }),
   });
   function render(props = initial) {
     id = 0;
     cursor = 0;
-    return nodes(JobsSearch({ navigationKey: "/jobs", ...props }));
+    return nodes(expand(JobsSearch({ navigationKey: "/jobs", ...props })));
   }
   const input = () => render().find((node) => node.props.role === "combobox").props;
   return { history, render, input };
