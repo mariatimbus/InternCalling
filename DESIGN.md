@@ -248,6 +248,28 @@ The profile document is one warm-white bordered surface. Section headings and th
 
 Use a warm-white table with filename and file icon leading, subdued metadata columns and a native row-action disclosure. Add/Replace opens an inline PDF picker. Keep private access and removal confirmation explicit. On mobile hide secondary columns and show the upload date alongside the filename. Display confirmed metadata and the actual supported count; do not invent slots, target titles or analysis status. Optional profile import lives in its own disclosure below the library.
 
+### Public Explore
+
+`/explore` follows `docs/design/explore-mockup.dc.html` (desktop) and `explore-mobile-mockup.dc.html` (mobile). It keeps its URLs (`?q`, `type`, `country`, `remote`) and the public API, and every control works without JavaScript (GET forms and links). The filter helpers live in `lib/explore-filters.ts`.
+- **Header:** "Explore opportunities", a subtitle built from the real counts (open roles and countries), and a flat "See your match score" card linking to `/jobs`.
+- **Filter panel:** a bordered band that stays at the top from `1024px` (`lg:sticky`). On desktop it holds:
+  - search, country select and the Search button on one row;
+  - type pills with real counts (only types with postings), then a "Remote only" pill;
+  - a "Popular countries" row with the five countries with the most postings.
+
+  Pills are rounded-full links, `2.75rem` high. The selected pill carries `aria-current="true"`, fills with the primary color and clears its filter when clicked. There are no hidden checkboxes.
+- **Results bar:** the total in an `aria-live` heading, then removable filter tags. Each tag is a link that drops only its parameter, labelled "Remove filter …", with an × icon; a "Clear all" link follows. A static "Newest first" label sits on the right, with no sort control, because the public API has no ordering.
+- **Results:** compact tiles (`PublicOpportunityCard compact`, with the shared `liftOnHover`) in a grid of three, two or one columns, with the same one-time `Reveal` as the landing page.
+- **Empty state:** a dashed box. With filters set it says "No opportunities match these filters" and has a "Clear all filters" button. Without filters it says "No opportunities available yet" and has no action.
+- **Closing note:** the official-source note closes the page.
+- **Mobile (below `1024px`):**
+  - search, then a "Filters" button with the number of active sheet filters (type, country, remote);
+  - type pills in a horizontal scroller;
+  - the button opens `Drawer size="sheet"`, a native dialog that rises from the bottom (`85dvh` at most, panel radius on its top edge, a `0.25s` slide applied only through `motion-safe:`). It traps focus, closes on Escape and on Close, and returns focus to the button. The sheet is a GET form with the country select, a visible "Remote only" checkbox, "Clear all" and "Show results";
+  - a `<noscript>` form offers the same filters without JavaScript.
+
+Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the next page by itself as the list end nears. Normally there is no button, only a status line with "Loading more opportunities…" beside a small spinner that turns only through `motion-safe:`. After an error it shows an alert and a "Try again" button. Where IntersectionObserver is missing, a "Load more opportunities" button remains as the fallback.
+
 ### Motion and Icons
 
 Use the existing outline SVG icon family for facts and navigation. Shared segmented links use color-only transitions (`150ms`) when motion is allowed; opportunity cards also restrict their transition to colors under the motion-safe condition. No new background animation is part of this system.

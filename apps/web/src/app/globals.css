@@ -27,7 +27,13 @@
   --animate-bubble-pop: bubble-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
   --animate-bubble-pulse: bubble-pulse 1.8s ease-out infinite;
   --animate-marquee: marquee 38s linear infinite;
+  /* Mobile filter sheet (Drawer size="sheet"): rises from the bottom, motion-safe only. */
+  --animate-sheet-up: sheet-up 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 
+  @keyframes sheet-up {
+    from { translate: 0 100%; }
+    to { translate: 0 0; }
+  }
   @keyframes marquee {
     from { transform: translateX(0); }
     to { transform: translateX(-50%); }
