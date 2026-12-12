@@ -17,6 +17,7 @@ import { HonoursSection } from "./honours-section";
 import { CertificatesSection } from "./certificates-section";
 import { ProjectsSection } from "./projects-section";
 import { ExperienceSection } from "./experience-section";
+import { ProfileSectionTabs, ProfileStickyAside } from "./profile-section-nav";
 
 export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = false, contactEmail, socialLinks }: {
   initialProfile: Profile; initialSkills: Skill[] | null; insightsEnabled?: boolean; contactEmail?: string; socialLinks: SocialLinks;
@@ -52,10 +53,7 @@ export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = fa
   ) : [];
   const addSkills = insightsEnabled && skillsKnown && skills?.length === 0;
   return <>
-    <nav aria-label="Profile sections" className="my-6 flex flex-wrap gap-x-5 gap-y-1 border-b border-line pb-3 text-sm text-muted">
-      {[["profile-overview", "Overview"], ["profile-education", "Education"], ["profile-experience", "Experience"], ["profile-skills", "Skills"]].map(([id, label]) =>
-        <a key={id} href={"#" + id} className="inline-flex min-h-11 items-center rounded-sm hover:text-foreground">{label}</a>)}
-    </nav>
+    <ProfileSectionTabs />
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-12">
     <div data-profile-document className="min-w-0">
       <ProfileEditor ref={editor} initialProfile={initialProfile} persistedProfile={profile} contactEmail={contactEmail} onConfirmed={(saved) => { revision.current++; setProfile(saved); setProfileKnown(true); }} onUnavailable={() => { revision.current++; setProfileKnown(false); }} />
@@ -67,7 +65,7 @@ export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = fa
       <LanguagesSection service={services.languages} />
       <PublicationsSection service={services.publications} />
     </div>
-    <aside aria-label="Profile completion" data-profile-sidebar className="min-w-0 space-y-5">
+    <ProfileStickyAside aria-label="Profile completion" data-profile-sidebar className="min-w-0 space-y-5">
       <ProfileCompletion profile={profileKnown ? profile : null} skills={skillsKnown ? skills : null} pending={pending} onRetry={() => { void retry(); }} />
       <ProfileSocialLinks initialLinks={socialLinks} />
       {insightsEnabled && (fields.length > 0 || addSkills) && <section className="rounded-xl border border-line p-5" aria-labelledby="profile-insights-title">
@@ -80,7 +78,7 @@ export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = fa
             onClick={() => skillsSection.current?.querySelector<HTMLButtonElement>("[data-add-skills]")?.click()}>Add skills</Button></li>}
         </ul>
       </section>}
-    </aside>
+    </ProfileStickyAside>
     </div>
   </>;
 }

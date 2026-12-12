@@ -286,6 +286,15 @@ The desktop reader uses the panel radius, warm-white surface and fine separator 
 
 The profile document is one warm-white bordered surface. Section headings and thin separators establish the CV structure. Experience entries use a fine vertical timeline and outlined circular nodes; completion and profile insights remain separate sidebar panels. PDF management belongs to the dedicated Resumes page. Retain edit, loading, empty and failure states without filling missing personal information with sample facts.
 
+**Profile tabs.** The Overview, Education, Experience and Skills tabs (`ProfileSectionTabs`) stay stuck to the top of the scroll area while the profile scrolls. The workspace scrolls inside `<main>`, not the window, so they stick to `<main>` and the observer watches `<main>`.
+- They sit on the page background with a thin line under them, spanning the page gutters. Below the width they need, they scroll sideways without a visible scrollbar, and the marked tab is kept in view.
+- The tab of the section in the reading band is marked with `aria-current="true"`, semibold foreground text and a `2px` primary underline that covers the line. The band runs from `24px` under the tabs to `45%` of the scroll area (IntersectionObserver); between sections the last tab stays marked.
+- A click scrolls the section to `1rem` under the tabs (`scroll-margin-top: calc(var(--profile-tabs-height) + 1rem)`, with `--profile-tabs-height: 2.75rem`) and moves focus to it, as a native anchor would. The scroll is smooth only when motion is allowed. The clicked tab stays marked until the scroll ends. Without JavaScript the tabs are plain anchors with the same scroll margin.
+
+**Profile column.** From `1024px` the right column (Profile completion, Social links) sticks `1.5rem` under the tabs, but only while all of it fits in the scroll area's height with a `24px` gap below. A taller column (an open form, a short screen) scrolls with the page, so nothing is out of reach. The check is repeated when the column or the scroll area changes size (a collapsed sidebar, a resized window). Below `1024px` the column is never sticky.
+
+**Social links.** Each link reads "LinkedIn · username" or "GitHub · username" on one line, with the username taken from the URL. A trailing slash, `www.`, query strings, fragments and a missing protocol are all accepted; the domain is shown when no username can be read. A long username ends in an ellipsis instead of breaking over two lines. The full URL stays in `href` and in the hover title, the link opens a new tab with `rel="noopener noreferrer"`, and screen readers hear that it opens an external site.
+
 ### Resume Library
 
 Use a warm-white table with filename and file icon leading, subdued metadata columns and a native row-action disclosure. Add/Replace opens an inline PDF picker. Keep private access and removal confirmation explicit. On mobile hide secondary columns and show the upload date alongside the filename. Display confirmed metadata and the actual supported count; do not invent slots, target titles or analysis status. Optional profile import lives in its own disclosure below the library.
