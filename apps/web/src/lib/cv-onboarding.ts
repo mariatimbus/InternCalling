@@ -3,7 +3,7 @@ import { validateOnboarding, isProfileComplete, type OnboardingDraft, type Onboa
 import type { ProfileDraft } from "./profile-edit";
 import type { ParsingResult, ReviewDraft, ReviewChanges, ReviewSnapshot, ResumeReviewService } from "./resume-review";
 import type { ResumePdfService } from "./resume-pdf";
-export const cvRequiredFields = ["degree_level","university","field_of_study","graduation_year","location"] as const;
+export const cvRequiredFields = ["full_name","degree_level","university","field_of_study","graduation_year","location"] as const;
 export type CvOnboardingServices = {
   capabilities: { upload:boolean; parsing:boolean; confirmation:boolean };
   pdf: ResumePdfService;
@@ -13,7 +13,7 @@ export type CvOnboardingServices = {
     confirm(draft:OnboardingDraft,options:{profileRevision:string;requestId:string;signal:AbortSignal}):Promise<ReviewSnapshot>;
   };
 };
-export const onboardingFromSnapshot = (profile:ProfileDraft,skills:string[]):OnboardingDraft => ({ degree_level:profile.degree_level,university:profile.university,field_of_study:profile.field_of_study,graduation_year:profile.graduation_year,location:profile.location,skills:[...skills] });
+export const onboardingFromSnapshot = (profile:ProfileDraft,skills:string[]):OnboardingDraft => ({ full_name:profile.full_name,degree_level:profile.degree_level,university:profile.university,field_of_study:profile.field_of_study,graduation_year:profile.graduation_year,location:profile.location,skills:[...skills] });
 export function onboardingReviewErrors(result:ParsingResult,draft:ReviewDraft):Record<string,string>{
   const effective={...result.snapshot.profile};
   for(const key of cvRequiredFields){const choice=draft.profile[key];if(choice.apply&&typeof choice.value==="string")effective[key]=choice.value;}

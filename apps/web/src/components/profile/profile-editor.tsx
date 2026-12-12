@@ -15,7 +15,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Icon } from "@/components/ui/icon";
 import { RelocationToggle } from "@/components/profile/relocation-toggle";
 
-const labels: Record<ProfileField, string> = { headline: "Headline", bio: "Bio", degree_level: "Degree level", university: "University", field_of_study: "Field of study", graduation_year: "Graduation year", location: "Location", study_year: "Year of study" };
+const labels: Record<ProfileField, string> = { full_name: "Full name", headline: "Headline", bio: "Bio", degree_level: "Degree level", university: "University", field_of_study: "Field of study", graduation_year: "Graduation year", location: "Location", study_year: "Year of study" };
 
 export type ProfileEditorHandle = { edit: (field: ProfileField) => void };
 export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, onUnavailable, ref, contactEmail }: {
@@ -33,7 +33,7 @@ export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, o
   const inFlight = useRef(false);
   const sectionTitle = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const focusField = useRef<ProfileField>("headline");
+  const focusField = useRef<ProfileField>("full_name");
   useEffect(() => { if (editing) form.current?.querySelector<HTMLElement>('[name="' + focusField.current + '"]')?.focus(); }, [editing]);
   const beginEdit = useCallback((field: ProfileField) => {
     focusField.current = field;
@@ -67,14 +67,16 @@ export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, o
   }
   const input = (key: Exclude<ProfileField, "bio" | "degree_level">) => key === "graduation_year"
     ? <GraduationYearSelect label={labels[key]} name={key} value={draft[key]} disabled={saving} error={fields[key]} onChange={(event) => update(key, event.target.value)} />
-    : <Input label={labels[key]} name={key} value={draft[key]} type="text" maxLength={255} disabled={saving} error={fields[key]} onChange={(event) => update(key, event.target.value)} />;
+    : <Input label={labels[key]} name={key} value={draft[key]} type="text" maxLength={255} disabled={saving} error={fields[key]} onChange={(event) => update(key, event.target.value)}
+      {...(key === "full_name" ? { autoComplete: "name", hint: "Shown on your profile and in the file names of your tailored CVs and cover letters." } : {})} />;
 
   return <>
     <section id="profile-overview" className="py-7" aria-labelledby="profile-details-title">
-    <div className="flex flex-wrap items-center justify-between gap-4"><h2 ref={sectionTitle} id="profile-details-title" tabIndex={-1} className="section-title">Profile details</h2>{!editing && <Button variant="ghost" size="sm" onClick={() => beginEdit("headline")}><Icon name="pencil" className="size-4" />Edit profile</Button>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-4"><h2 ref={sectionTitle} id="profile-details-title" tabIndex={-1} className="section-title">Profile details</h2>{!editing && <Button variant="ghost" size="sm" onClick={() => beginEdit("full_name")}><Icon name="pencil" className="size-4" />Edit profile</Button>}</div>
     {success && <p role="status" className="mt-5 text-sm leading-6">{success}</p>}
     {editing ? <form ref={form} onSubmit={submit} noValidate aria-busy={saving} className="mt-6 space-y-6">
       <p className="text-sm leading-6 text-muted">Leave a field blank to clear it. Clearing study or location details may require onboarding again before opening Jobs.</p>
+      {input("full_name")}
       {input("headline")}
       <Field id="profile-bio" label="Bio" hint="Headline and bio describe you; they do not affect current matching." error={fields.bio}>
         <textarea id="profile-bio" name="bio" rows={5} value={draft.bio} disabled={saving} aria-invalid={!!fields.bio} aria-describedby={fields.bio ? "profile-bio-hint profile-bio-error" : "profile-bio-hint"} className={`${fieldControl} resize-y py-3`} onChange={(event) => update("bio", event.target.value)} />
@@ -90,7 +92,11 @@ export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, o
       {saving && <p role="status" className="text-sm text-muted">Saving your profile…</p>}
       <div className="flex flex-wrap gap-3"><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button><Button variant="secondary" disabled={saving} onClick={close}>Cancel</Button></div>
     </form> : <div className="mt-5 space-y-4">
-      <p className="text-xl font-semibold text-foreground [overflow-wrap:anywhere]">{current.headline?.trim() || "Add a headline to introduce yourself."}</p>
+      {/* The name is the card title; the headline introduces the student under it. */}
+      <div>
+        <h3 className={`text-xl font-semibold [overflow-wrap:anywhere] ${current.full_name?.trim() ? "text-foreground" : "text-muted"}`}>{current.full_name?.trim() || "Add your full name"}</h3>
+        <p className="mt-1 text-base text-foreground [overflow-wrap:anywhere]">{current.headline?.trim() || "Add a headline to introduce yourself."}</p>
+      </div>
       {current.bio?.trim() && <p className="reading-text max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere]">{current.bio}</p>}
       <div className="flex flex-wrap gap-2 text-sm text-muted">
         {current.location?.trim() && <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-elevated px-3 py-1.5 [overflow-wrap:anywhere]"><span className="font-medium">Location</span>{current.location}</span>}

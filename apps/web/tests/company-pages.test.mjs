@@ -445,6 +445,7 @@ test("only a signed-in student with a completed profile is a company viewer; oth
   let state;
   const { getCompanyViewer } = await load("../src/lib/company-viewer.ts", {
     "server-only": {}, react: { cache: (fn) => fn }, "@/lib/auth/account": { getAccountState: async () => { if (state instanceof Error) throw state; return state; } }, "@/lib/onboarding": onboarding,
+    "@/lib/account-name": await load("../src/lib/account-name.ts"),
   });
   state = { kind: "ready", api: "api", profile: complete };
   assert.equal((await getCompanyViewer()).api, "api");
@@ -466,6 +467,7 @@ test("the workspace sidebar and mobile drawer link to /companies with an icon an
     "@/components/layout/app-shell": { AppShell: "AppShell" }, "@/components/auth/auth-boundary": { AuthBoundary: "AuthBoundary" },
     "@/components/auth/account-problem": { AccountProblem: "AccountProblem" }, "@/components/auth/sign-out-button": { SignOutButton: "SignOutButton" },
     "@/components/navigation/sidebar": { railItem: "", railLabel: "" }, "@/components/navigation/account-avatar": { AccountAvatar: "AccountAvatar" },
+    "@/lib/account-name": await load("../src/lib/account-name.ts"),
   });
   const shell = nodes(await WorkspaceLayout({ children: "page" })).find((node) => node.type === "AppShell");
   assert.deepEqual(shell.props.navigation.find((entry) => entry.label === "Companies"), { href: "/companies", label: "Companies", icon: "building" });

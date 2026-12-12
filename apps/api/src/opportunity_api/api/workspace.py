@@ -144,12 +144,17 @@ def manual_confirm(payload: ManualConfirmation, db: Db, user: CurrentUser):
         "location",
         "skills",
     }
-    if set(payload.draft) != fields:
+    # full_name is optional so clients opened before it existed keep working during a
+    # deploy: when sent it is saved (trimmed, at most 255). Absent or blank ("", spaces,
+    # null) keeps the saved name; only PATCH /profile clears a name explicitly.
+    if set(payload.draft) - {"full_name"} != fields:
         raise APIError(
             "Review the required onboarding fields", status_code=422, code="invalid_profile"
         )
     raw = dict(payload.draft)
     skills = raw.pop("skills")
+    sent = raw.pop("full_name", None)
+    name = {} if sent is None or isinstance(sent, str) and not sent.strip() else {"full_name": sent}
     if (
         not isinstance(skills, list)
         or len(skills) > 100
@@ -162,13 +167,13 @@ def manual_confirm(payload: ManualConfirmation, db: Db, user: CurrentUser):
     if any(v is None or isinstance(v, str) and not v.strip() for v in raw.values()):
         raise APIError("Complete all required details", status_code=422, code="invalid_profile")
     try:
-        data = ProfilePatch.model_validate(raw).model_dump(exclude_unset=True)
+        data = ProfilePatch.model_validate({**raw, **name}).model_dump(exclude_unset=True)
     except ValidationError as exc:
         raise APIError(
             "Review the profile details", status_code=422, code="invalid_profile"
         ) from exc
-    for name, value in data.items():
-        setattr(user.profile, name, value)
+    for field, value in data.items():
+        setattr(user.profile, field, value)
     user.skills = [_get_or_create_skill(db, s) for s in sorted({s.strip().lower() for s in skills})]
     user.profile.updated_at = datetime.now(UTC)
     db.flush()

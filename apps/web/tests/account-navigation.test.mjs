@@ -102,10 +102,10 @@ test("the profile link is the avatar in a 44px target named Your profile, with a
 
 test("Jobs uses the avatar link at every width, and the collapsed rail the avatar with the picture", async () => {
   const listing = await source("../src/app/(workspace)/jobs/jobs-listing.tsx");
-  assert.match(listing, /<ProfileAvatarLink email=\{user\?\.emailAddress\} imageUrl=\{user\?\.avatarUrl\} \/>/);
+  assert.match(listing, /<ProfileAvatarLink email=\{user\?\.emailAddress\} name=\{profileName\(profile\)\} imageUrl=\{user\?\.avatarUrl\} \/>/, "the saved name gives the initial");
   assert.doesNotMatch(listing, />Your profile<\/Link>|lg:hidden"><Account/, "no text link and no breakpoint split");
   const layout = await source("../src/app/(workspace)/layout.tsx");
-  assert.match(layout, /<AccountAvatar email=\{emailAddress\} imageUrl=\{avatarUrl\} \/>/);
+  assert.match(layout, /<AccountAvatar email=\{emailAddress\} name=\{fullName\} imageUrl=\{avatarUrl\} \/>/);
 });
 
 async function publicNav(pathname = "/") {
@@ -120,10 +120,10 @@ test("the public menu: Sign in and Open workspace for visitors; the avatar and G
   assert.deepEqual(visitor.filter((node) => node.type === "Link").map((node) => [text(node), node.props.href]),
     [["Home", "/"], ["Explore", "/explore"], ["Companies", "/companies"], ["Sign in", "/sign-in"], ["Open workspace", "/jobs"]]);
   assert.ok(!visitor.some((node) => node.type === "ProfileAvatarLink"));
-  const student = nodes(PublicNav({ account: { email: "ana@example.invalid", imageUrl: google, profileComplete: true } }));
+  const student = nodes(PublicNav({ account: { email: "ana@example.invalid", name: "Ana Pop", imageUrl: google, profileComplete: true } }));
   assert.deepEqual(student.filter((node) => node.type === "Link").map((node) => [text(node), node.props.href]),
     [["Home", "/"], ["Explore", "/explore"], ["Companies", "/companies"], ["Go to your jobs", "/jobs"]], "Home stays");
-  assert.deepEqual(student.find((node) => node.type === "ProfileAvatarLink").props, { email: "ana@example.invalid", imageUrl: google });
+  assert.deepEqual(student.find((node) => node.type === "ProfileAvatarLink").props, { email: "ana@example.invalid", name: "Ana Pop", imageUrl: google });
   assert.ok(!student.some((node) => ["Sign in", "Open workspace"].includes(text(node))));
   const jobs = student.find((node) => node.type === "Link" && text(node) === "Go to your jobs");
   assert.match(jobs.props.className, /^inline-flex min-h-11 .*bg-primary/, "a 44px primary button, visible at every width");
@@ -132,7 +132,7 @@ test("the public menu: Sign in and Open workspace for visitors; the avatar and G
   const unfinished = nodes(PublicNav({ account: { email: "ana@example.invalid", imageUrl: null, profileComplete: false } }));
   assert.deepEqual(unfinished.filter((node) => node.type === "Link").map((node) => [text(node), node.props.href]),
     [["Home", "/"], ["Explore", "/explore"], ["Companies", "/companies"], ["Finish your profile", "/onboarding"]], "no Sign in for a signed-in student");
-  assert.deepEqual(unfinished.find((node) => node.type === "ProfileAvatarLink").props, { email: "ana@example.invalid", imageUrl: null }, "the avatar too");
+  assert.deepEqual(unfinished.find((node) => node.type === "ProfileAvatarLink").props, { email: "ana@example.invalid", name: null, imageUrl: null }, "the avatar too; no saved name yet");
   assert.ok(!unfinished.some((node) => ["Sign in", "Open workspace", "Go to your jobs"].includes(text(node))));
   assert.equal(unfinished.find((node) => node.type === "Link" && text(node) === "Finish your profile").props.className, jobs.props.className, "the same primary button");
 });
@@ -154,7 +154,7 @@ test("the public layout and the landing page share the Companies session check; 
   }
 });
 
-test("one session check: Companies takes only completed accounts, the public pages both states, and only three fields leave the server", async () => {
+test("one session check: Companies takes only completed accounts, the public pages both states, and only four fields leave the server", async () => {
   const onboarding = await load("../src/lib/onboarding.ts");
   const complete = { degree_level: "master", university: "TU Munich", field_of_study: "Informatics", graduation_year: 2027 };
   let state;
@@ -163,21 +163,21 @@ test("one session check: Companies takes only completed accounts, the public pag
   const viewers = async () => {
     reads = 0;
     const lib = await load("../src/lib/company-viewer.ts", {
-      "server-only": {}, react: { cache: once }, "@/lib/onboarding": onboarding,
+      "server-only": {}, react: { cache: once }, "@/lib/onboarding": onboarding, "@/lib/account-name": await load("../src/lib/account-name.ts"),
       "@/lib/auth/account": { getAccountState: async () => { reads += 1; if (state instanceof Error) throw state; return state; } },
     });
     return [await lib.getCompanyViewer(), await lib.getPublicViewer()];
   };
   const user = { id: "u1", emailAddress: "ana@example.invalid", avatarUrl: google, reviewer: false };
-  state = { kind: "ready", user, api: "api", config: {}, profile: complete };
+  state = { kind: "ready", user, api: "api", config: {}, profile: { ...complete, full_name: "  Ana  Pop " } };
   let [company, publicViewer] = await viewers();
   assert.equal(company.api, "api");
-  assert.deepEqual(publicViewer, { email: "ana@example.invalid", imageUrl: google, profileComplete: true });
+  assert.deepEqual(publicViewer, { email: "ana@example.invalid", name: "Ana Pop", imageUrl: google, profileComplete: true });
   assert.equal(reads, 1, "the account is read once per request");
   state = { ...state, profile: { ...complete, graduation_year: null } };
   [company, publicViewer] = await viewers();
   assert.equal(company, null, "an unfinished account keeps the public company pages (no scores)");
-  assert.deepEqual(publicViewer, { email: "ana@example.invalid", imageUrl: google, profileComplete: false });
+  assert.deepEqual(publicViewer, { email: "ana@example.invalid", name: null, imageUrl: google, profileComplete: false });
   for (const other of [{ kind: "guest" }, { kind: "unavailable" }, { kind: "profile-error", message: "x" }, new Error("down")]) {
     state = other;
     assert.deepEqual(await viewers(), [null, null], JSON.stringify(other.kind ?? "error"));

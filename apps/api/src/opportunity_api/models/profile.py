@@ -80,3 +80,12 @@ class Profile(TimestampMixin, Base):
     )
 
     user: orm.Mapped["User"] = orm.relationship(back_populates="profile")
+
+    @property
+    def full_name(self) -> str:
+        """The student's name, stored on the user row (no extra column)."""
+        return (self.user.full_name if self.user else "") or ""
+
+    @full_name.setter
+    def full_name(self, value: str | None) -> None:
+        self.user.full_name = (value or "").strip()[:255]

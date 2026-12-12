@@ -60,7 +60,10 @@ for sign-in/sign-up failures.
 ### GET /api/v1/auth/me 🔒
 
 Returns the caller's user record, creating it (plus an empty profile) from the
-token claims on first authenticated call.
+token claims on first authenticated call. The first call takes the name from
+`user_metadata.full_name`, else `user_metadata.name` (LinkedIn OIDC, Google), else
+`""`. Later tokens never change a saved name; the student edits it with
+`PATCH /api/v1/profile`.
 
 ```json
 {"id": "9f1c…", "email": "ada@example.com", "full_name": null, "is_active": true}
@@ -78,7 +81,7 @@ occurs here — the resource always exists for an authenticated user.
 
 ```json
 {
-  "id": "3fa8…", "user_id": "9f1c…",
+  "id": "3fa8…", "user_id": "9f1c…", "full_name": "Ada Lovelace",
   "headline": null, "bio": null, "location": null, "resume_url": null,
   "degree_level": null, "field_of_study": null, "university": null, "graduation_year": null,
   "created_at": "2026-10-07T12:00:00Z", "updated_at": "2026-10-07T12:00:00Z"
@@ -87,7 +90,8 @@ occurs here — the resource always exists for an authenticated user.
 
 ### PUT /api/v1/profile
 
-Full replacement — **omitted fields are cleared to null**.
+Full replacement — **omitted fields are cleared to null**. `full_name` is not part of
+PUT and is never cleared by it.
 
 ```json
 // request
@@ -105,6 +109,10 @@ Full replacement — **omitted fields are cleared to null**.
 ### PATCH /api/v1/profile
 
 Partial update — only sent fields change; send `null` explicitly to clear one field.
+
+`full_name` (string, trimmed, at most 255 characters) is the student's editable
+name. `""` and `null` both clear it to `""`; it is never `null` in responses. It is
+stored on the user row, so no migration is involved.
 
 ```json
 // request
@@ -585,6 +593,9 @@ and `AUTH_APP_ORIGIN` to the frontend origin. Cross-origin writes are rejected.
   parsing without disabling manual profile editing or configured PDF storage.
 - `GET /api/v1/workspace/snapshot`: current core fields, skills and all six
   collections with a content revision used by import/onboarding confirmation.
+  `profile` holds every field the web editor edits, as strings: `full_name`,
+  `headline`, `bio`, `degree_level`, `study_year`, `university`,
+  `field_of_study`, `graduation_year`, `location`.
 - `GET|POST /api/v1/workspace/collections/{section}` and
   `PATCH|DELETE /api/v1/workspace/collections/{section}/{id}`: experience,
   projects, certificates, honours, languages and publications. Mutations require
@@ -593,7 +604,13 @@ and `AUTH_APP_ORIGIN` to the frontend origin. Cross-origin writes are rejected.
   DELETE requires `?revision=N`. The response has flat fields plus `id`,
   `revision`, and `position`. Multiline authors/achievements become arrays.
 - `POST /api/v1/workspace/manual-confirm`: `{requestId, profileRevision, draft}`
-  atomically saves the five required onboarding fields and explicit skill list.
+  atomically saves the required onboarding fields (`degree_level`, `university`,
+  `field_of_study`, `graduation_year`, `location`) and explicit skill list.
+  `full_name` is optional, for clients opened before it existed: when sent it is
+  trimmed and saved (at most 255 characters, else 422). When absent or blank
+  (`""`, only spaces, `null`) the saved name is kept: unlike `PATCH /profile`,
+  onboarding never clears a name. The web onboarding forms always send it and
+  require it.
   Returns the complete confirmed snapshot. A changed baseline returns 409.
 - `GET|POST /api/v1/workspace/resume`: current private PDF metadata or null,
   and raw `application/pdf` upload (5 MiB maximum). Replacement requires
@@ -606,7 +623,10 @@ and `AUTH_APP_ORIGIN` to the frontend origin. Cross-origin writes are rejected.
 - `POST /api/v1/workspace/resume/review/start`: `{source:{id,revision}}`,
   idempotency header. Persists a validated, source-grounded core profile/skills
   proposal. `GET /resume/review/{jobId}` and `/result` retrieve its status and
-  draft. Other profile sections remain manually editable. Parsing alone never
+  draft. `proposed.profile.full_name` is the name on the CV's first line (before
+  contact details), proposed only when that line clearly reads as a personal name
+  (deterministic rules, also without AI); otherwise it is left out, never guessed.
+  Other profile sections remain manually editable. Parsing alone never
   writes extracted values to the profile.
 - `POST /api/v1/workspace/resume/review/confirm`: explicit selected profile,
   skill additions and collection edits, with request/job/source and baseline

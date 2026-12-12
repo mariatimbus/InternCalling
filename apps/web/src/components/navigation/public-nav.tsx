@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { ProfileAvatarLink } from "./account-avatar";
 
 /** Mirrors PublicViewer from lib/company-viewer (server-only, so not imported here). */
-export type PublicNavAccount = { email: string | null; imageUrl: string | null; profileComplete: boolean };
+export type PublicNavAccount = { email: string | null; name?: string | null; imageUrl: string | null; profileComplete: boolean };
 
 const link = "inline-flex min-h-11 items-center rounded-control hover:text-foreground";
 
@@ -25,7 +25,7 @@ export function PublicNav({ account = null }: { account?: PublicNavAccount | nul
     <Link href="/explore" aria-current={current("/explore")} className={`${link} ${tone("/explore")}`}>Explore</Link>
     <Link href="/companies" aria-current={current("/companies")} className={`${link} ${tone("/companies")}`}>Companies</Link>
     {account ? <>
-      <ProfileAvatarLink email={account.email} imageUrl={account.imageUrl} />
+      <ProfileAvatarLink email={account.email} name={account.name ?? null} imageUrl={account.imageUrl} />
       {/* Visible at every width: for a signed-in student it is the way back to the workspace, or to onboarding (the header wraps on small screens). */}
       <Link href={account.profileComplete ? "/jobs" : "/onboarding"} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 py-2 font-medium whitespace-nowrap text-on-primary hover:bg-primary-hover">{account.profileComplete ? "Go to your jobs" : "Finish your profile"}</Link>
     </> : <>

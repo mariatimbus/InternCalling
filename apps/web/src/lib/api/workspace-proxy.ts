@@ -1,5 +1,6 @@
 /** Same-origin, bounded proxy. Browser cookies never become backend identity claims. */
 import { contentDisposition, documentFileName } from "../document-filename";
+import { profileName } from "../account-name";
 
 const UUID = "[0-9a-fA-F-]{36}";
 const sections = "(?:experience|projects|certificates|honours|languages|publications)";
@@ -61,8 +62,6 @@ async function tailoredJob(path: string[], read: (path: string) => Promise<unkno
 export async function workspaceProxy(request: Request, path: string[], dependencies: {
   baseUrl: string; configuredOrigin?: string; token: () => Promise<string | null>;
   transport?: typeof fetch;
-  /** The verified account's full name, for tailored PDF file names. */
-  fullName?: () => Promise<string | null>;
 }) {
   const joined = path.join("/"); const method = request.method;
   if (!path.every(part => /^[A-Za-z0-9_-]+$/.test(part)) || !routes[method]?.some(route => route.test(joined))) return failure(404, "not_found");
@@ -126,7 +125,8 @@ export async function workspaceProxy(request: Request, path: string[], dependenc
           return json ? JSON.parse(new TextDecoder().decode(json)) as unknown : null;
         } catch { return null; }
       };
-      const [job, fullName] = await Promise.all([tailoredJob(path, read), dependencies.fullName?.().catch(() => null) ?? null]);
+      // The name the student saved in Profile (read with their own token), never the sign-in metadata.
+      const [job, fullName] = await Promise.all([tailoredJob(path, read), read("profile").then(value => profileName(value as { full_name?: string } | null))]);
       disposition = contentDisposition(documentFileName({ kind: joined.endsWith("cover-letter") ? "cover-letter" : "resume", fullName, company: job?.company, title: job?.title }));
     }
     return new Response(bytes as BodyInit, { status: response.status, headers: {

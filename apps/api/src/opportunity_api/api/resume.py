@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..ai.documents import PDF
 from ..ai.extract import extract_cv_facts
+from ..ai.name import header_name
 from ..ai.rules import RULES_MODEL
 from ..ai.schemas import CVExtraction
 from ..ai.sections import propose as propose_sections
@@ -237,6 +238,10 @@ def start_review(
         for name in PROFILE_FIELDS
         if name in CVExtraction.model_fields and extraction.values_for(name) is not None
     }
+    # The name in the CV header; proposed like any other field, never saved unreviewed.
+    header = header_name(text)
+    if header:
+        proposed = {"full_name": header["value"], **proposed}
     result = {
         "source": source,
         "snapshot": before,

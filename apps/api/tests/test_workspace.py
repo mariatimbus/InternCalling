@@ -147,6 +147,7 @@ def manual_payload(client, owner):
         "requestId": str(uuid4()),
         "profileRevision": snapshot["profileRevision"],
         "draft": {
+            "full_name": "Ada Lovelace",
             "degree_level": "bachelor",
             "university": "University",
             "field_of_study": "Computer Science",

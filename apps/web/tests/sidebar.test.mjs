@@ -219,6 +219,7 @@ test("the workspace layout gives the rail an Account mark and an icon Sign out, 
     "@/components/layout/app-shell": { AppShell: "AppShell" }, "@/components/auth/auth-boundary": { AuthBoundary: "AuthBoundary" },
     "@/components/auth/account-problem": { AccountProblem: "AccountProblem" }, "@/components/auth/sign-out-button": { SignOutButton: "SignOutButton" },
     "@/components/navigation/sidebar": { railItem: "RAIL-ITEM", railLabel: "RAIL-LABEL" }, "@/components/navigation/account-avatar": { AccountAvatar: "AccountAvatar" },
+    "@/lib/account-name": await load("../src/lib/account-name.ts"),
   });
   const shell = async () => nodes(await WorkspaceLayout({ children: "page" })).find((node) => node.type === "AppShell").props;
   for (const [current, expected] of [

@@ -12,7 +12,7 @@ const { isProfileComplete, readOnboardingForm, validateOnboarding, validateSignu
 const { publicAuthConfig } = await load("../src/lib/auth/config.ts");
 const { isProfile } = await load("../src/lib/api/types.ts");
 const { createApiClient, ApiError } = await load("../src/lib/api/client.ts");
-const draft = { degree_level: "bachelor", university: "Test University", field_of_study: "Computer Science", graduation_year: "2027", location: "Bucharest, Romania", skills: [] };
+const draft = { full_name: "Ada Lovelace", degree_level: "bachelor", university: "Test University", field_of_study: "Computer Science", graduation_year: "2027", location: "Bucharest, Romania", skills: [] };
 const profile = { id: "profile-test", user_id: "user-test", headline: null, bio: null, resume_url: null, created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", ...onboardingPayload(draft) };
 
 test("completion requires studies, while city is optional", () => {
@@ -158,8 +158,12 @@ test("email quota errors are distinct from request throttling and do not promise
 
 test("CV proposals fill the onboarding form without erasing typed answers", async () => {
   const { prefillOnboarding } = await load("../src/lib/onboarding.ts");
-  const typed = { degree_level: "", university: "Typed University", field_of_study: "", graduation_year: "", location: "Cluj", skills: ["sql"] };
+  const typed = { full_name: "Account Name", degree_level: "", university: "Typed University", field_of_study: "", graduation_year: "", location: "Cluj", skills: ["sql"] };
   const filled = prefillOnboarding(typed, { profile: { degree_level: "bachelor", university: "University of Bucharest", field_of_study: "Computer Engineering", graduation_year: "2029", location: null }, skills: ["Python", "sql", " "] });
-  assert.deepEqual(filled, { degree_level: "bachelor", university: "University of Bucharest", field_of_study: "Computer Engineering", graduation_year: "2029", location: "Cluj", skills: ["sql", "python"] });
+  assert.deepEqual(filled, { full_name: "Account Name", degree_level: "bachelor", university: "University of Bucharest", field_of_study: "Computer Engineering", graduation_year: "2029", location: "Cluj", skills: ["sql", "python"] });
   assert.equal(prefillOnboarding(typed, { profile: { degree_level: "phd" }, skills: [] }).degree_level, "", "unknown degree levels are ignored");
+  // The name: the CV's, else the account's (already in the form), else empty.
+  assert.equal(prefillOnboarding(typed, { profile: { full_name: " Ioana Pop " }, skills: [] }).full_name, "Ioana Pop", "the CV name wins");
+  assert.equal(prefillOnboarding(typed, { profile: { full_name: null }, skills: [] }).full_name, "Account Name", "else the account name stays");
+  assert.equal(prefillOnboarding({ ...typed, full_name: "" }, { profile: { full_name: "  " }, skills: [] }).full_name, "", "else empty");
 });

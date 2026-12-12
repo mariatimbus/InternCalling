@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from opportunity_api.models.profile import DegreeLevel, StudyYear
 
 Preference = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+FullName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)]
 
 GRADUATION_YEAR_MIN = 1900
 GRADUATION_YEAR_MAX = 2100
@@ -36,6 +37,7 @@ class ProfileResponse(BaseModel):
 
     id: UUID
     user_id: UUID
+    full_name: str = ""
     study_year: StudyYear | None = None
     interests: list[Preference] | None = Field(default=None, max_length=50)
     preferred_tech_domains: list[Preference] | None = Field(default=None, max_length=50)
@@ -81,6 +83,8 @@ class ProfileUpsert(BaseModel):
 class ProfilePatch(BaseModel):
     """Partial update payload for PATCH /profile. Only sent fields change."""
 
+    # Trimmed; may be empty (clears the name). Null is treated as empty.
+    full_name: FullName | None = None
     study_year: StudyYear | None = None
     interests: list[Preference] | None = Field(default=None, max_length=50)
     preferred_tech_domains: list[Preference] | None = Field(default=None, max_length=50)

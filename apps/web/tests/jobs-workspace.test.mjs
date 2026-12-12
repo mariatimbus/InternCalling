@@ -71,7 +71,7 @@ async function fixture(request, user) {
     "@/lib/auth/account": account, "@/lib/jobs-url": jobsUrl,
   });
   const { JobsListing } = await load(jobs + "jobs-listing.tsx", {
-    "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account,
+    "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account, "@/lib/account-name": await load("../src/lib/account-name.ts"),
     "@/lib/catalog-locations": { getCatalogLocations: async (type) => globalThis.__catalogLocations?.(type) ?? [] },
     "@/components/workspace/recommended-feed": { RecommendedFeed: "JobsList" },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
@@ -102,7 +102,7 @@ test("the Jobs header shows the account avatar as the Your profile link at every
     assert.ok(!tree.some((node) => node.type === "Link" && node.props.href === "/profile"), "no separate text link");
     const avatars = tree.filter((node) => node.type === "ProfileAvatarLink");
     assert.equal(avatars.length, 1, "one avatar link, desktop and mobile");
-    assert.deepEqual(avatars[0].props, { email, imageUrl }, "the profile picture, else the initial, from the verified user");
+    assert.deepEqual(avatars[0].props, { email, name: null, imageUrl }, "the profile picture, else the initial, from the verified user (no saved name here)");
     const row = tree.find((node) => node.type === "div" && [node.props.children].flat().some((child) => child?.type === "RelocationToggle"));
     assert.ok([row.props.children].flat().includes(avatars[0]), "next to Open to internships abroad");
   }

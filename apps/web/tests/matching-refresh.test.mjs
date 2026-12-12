@@ -63,7 +63,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
     const skillActions = await load("../src/app/(workspace)/profile/skills-actions.ts", { ...common, "@/lib/profile-skills": skillsHelper });
     const opportunityHelpers = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
     const { JobsListing } = await load("../src/app/(workspace)/jobs/jobs-listing.tsx", {
-      "react/jsx-runtime": runtime, "next/link": "Link", "@/lib/auth/account": { requireCompletedAccount: account },
+      "react/jsx-runtime": runtime, "next/link": "Link", "@/lib/auth/account": { requireCompletedAccount: account }, "@/lib/account-name": await load("../src/lib/account-name.ts"),
       "@/components/workspace/recommended-feed": { RecommendedFeed: "RecommendedJobs" },
       "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
       "@/components/navigation/account-avatar": { ProfileAvatarLink: "ProfileAvatarLink" },

@@ -49,7 +49,7 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
     setPageError("");
     if (current === "studies" || current === "skills") {
       const errors = validateSignupOnboarding(draft);
-      const keys = current === "studies" ? ["degree_level", "university", "field_of_study", "graduation_year", "location"] : ["skills"];
+      const keys = current === "studies" ? ["full_name", "degree_level", "university", "field_of_study", "graduation_year", "location"] : ["skills"];
       if (keys.some(key => errors[key as keyof OnboardingDraft])) { setPageError("Complete the required fields to continue."); return; }
     }
     if (reviewSections.includes(current as ReviewSection)) {
@@ -144,11 +144,13 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
       <p role="status" className="basis-full text-sm leading-6 text-muted">{note || "No CV handy? Continue and enter your details in the same steps."}</p>
     </div></div>}
     <form action={action} className="mt-6 space-y-4">
-      <input type="hidden" name="degree_level" value={draft.degree_level} /><input type="hidden" name="university" value={draft.university} />
+      <input type="hidden" name="full_name" value={draft.full_name} /><input type="hidden" name="degree_level" value={draft.degree_level} /><input type="hidden" name="university" value={draft.university} />
       <input type="hidden" name="field_of_study" value={draft.field_of_study} /><input type="hidden" name="graduation_year" value={draft.graduation_year} />
       <input type="hidden" name="location" value={draft.location} />
       <input type="hidden" name="skills" value={JSON.stringify(draft.skills)} />
-      {current === "studies" && <><fieldset><legend className="metadata-text mb-2 font-medium">Degree</legend><div className="flex flex-wrap gap-3">{([["bachelor", "Bachelor's"], ["master", "Master's"]] as const).map(([value, label]) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-4 text-sm ${draft.degree_level === value ? "border-accent bg-primary/15" : "border-border"}`}><input type="radio" value={value} checked={draft.degree_level === value} onChange={() => setDraft({ ...draft, degree_level: value })} className="accent-primary" />{label}</label>)}</div>{state.fields?.degree_level && <p role="alert" className="mt-2 text-sm">{state.fields.degree_level}</p>}</fieldset>
+      {/* Prefilled from the CV, else the account name; required, and editable later in Profile. */}
+      {current === "studies" && <><Input label="Full name" value={draft.full_name} required maxLength={255} autoComplete="name" error={state.fields?.full_name} onChange={event => setDraft({ ...draft, full_name: event.target.value })} />
+      <fieldset><legend className="metadata-text mb-2 font-medium">Degree</legend><div className="flex flex-wrap gap-3">{([["bachelor", "Bachelor's"], ["master", "Master's"]] as const).map(([value, label]) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-4 text-sm ${draft.degree_level === value ? "border-accent bg-primary/15" : "border-border"}`}><input type="radio" value={value} checked={draft.degree_level === value} onChange={() => setDraft({ ...draft, degree_level: value })} className="accent-primary" />{label}</label>)}</div>{state.fields?.degree_level && <p role="alert" className="mt-2 text-sm">{state.fields.degree_level}</p>}</fieldset>
       <div className="grid grid-cols-2 gap-3 sm:gap-4">{textFields.map(([key, label]) => key === "graduation_year"
         ? <GraduationYearSelect key={key} label={label} value={draft[key]} required error={state.fields?.[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
         : <Input key={key} wrapperClassName={key === "university" || key === "field_of_study" ? "col-span-2 sm:col-span-1" : undefined} label={label} value={draft[key]} required={key !== "location"} maxLength={255} error={state.fields?.[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} {...(key === "location" ? { autoComplete: "address-level2" } : { autoComplete: "off" })} />)}</div></>}
