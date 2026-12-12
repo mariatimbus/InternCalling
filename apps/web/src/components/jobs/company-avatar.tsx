@@ -4,11 +4,12 @@ import Image from "next/image";
 import { useState } from "react";
 import { CompanyMark } from "./company-mark";
 
-type AvatarSize = "xs" | "sm" | "md";
+type AvatarSize = "xs" | "sm" | "md" | "lg";
 const frames: Record<AvatarSize, { pixels: number; className: string }> = {
   xs: { pixels: 32, className: "size-8 p-0.5" },
   sm: { pixels: 48, className: "size-12 p-1" },
   md: { pixels: 64, className: "size-16 p-1" },
+  lg: { pixels: 80, className: "size-20 p-1.5" },
 };
 type AvatarProps = { companyName?: string; initials?: string; logoUrl?: string | null; size?: AvatarSize };
 

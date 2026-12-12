@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { NO_DEADLINE_LABEL, hiringAllYearLabel, opportunityTypeLabel } from "@/lib/opportunities";
 import { companyLogoUrl as logoFor } from "@/lib/company-logo";
+import { companyHref } from "@/lib/company-slug";
 import { structureDescription } from "@/lib/job-description";
 import { RequirementList } from "@/components/jobs/match-requirements";
 import { isSkillList } from "@/lib/profile-skills";
@@ -298,7 +299,9 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
         <div className="min-w-0">
         <div className="flex items-center gap-3">
           <CompanyAvatar companyName={company} initials={monogram} logoUrl={companyLogoUrl ?? logoFor(listing?.company_domain, listing?.source)} />
-          <p className="min-w-0 text-sm font-medium text-foreground/90 [overflow-wrap:anywhere]">{company || "Organization not specified"}</p>
+          <p className="min-w-0 text-sm font-medium text-foreground/90 [overflow-wrap:anywhere]">{companyHref(company)
+            ? <Link href={companyHref(company)!} prefetch={false} className="rounded-control text-accent underline-offset-4 hover:underline">{company}<span className="sr-only">, company page</span></Link>
+            : company || "Organization not specified"}</p>
         </div>
         <div className="mt-4 flex flex-wrap items-start gap-x-5 gap-y-3">
           <div className="min-w-0 flex-[1_1_15rem]">

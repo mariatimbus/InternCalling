@@ -35,7 +35,7 @@ async function publicCard(opportunity, compact = false) {
     "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true },
     "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "card" },
     "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" },
-    "@/lib/opportunities": opportunities, "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null },
+    "@/lib/opportunities": opportunities, "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null },
   });
   return PublicOpportunityCard({ opportunity, compact });
 }

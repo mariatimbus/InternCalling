@@ -42,6 +42,7 @@ async function explorePage(query = {}, { catalog = { items: [{ id: "a" }], page:
     "@/lib/explore-filters": filtersModule,
     "@/components/jobs/explore-results": { ExploreResults: "ExploreResults" },
     "@/components/explore/explore-filter-sheet": { ExploreFilterSheet: "ExploreFilterSheet" },
+    "@/components/explore/filter-controls": await load("../src/components/explore/filter-controls.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/ui/field": { fieldControl: "control" }, "@/components/ui/icon": { Icon: "Icon" } }),
     "@/components/ui/error-state": { ErrorState: "ErrorState" },
     "@/components/ui/field": { fieldControl: "control" },
     "@/components/ui/icon": { Icon: "Icon" },

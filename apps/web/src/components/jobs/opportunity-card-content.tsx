@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
@@ -18,6 +19,13 @@ export function opportunityCardClasses(selected = false, density: CardDensity = 
   return `group relative flex h-full min-w-0 flex-col rounded-card border p-4 motion-safe:transition-colors sm:p-5 ${selected ? "border-primary bg-primary/5" : "border-line bg-card hover:border-border"}`;
 }
 
+/** The company name, as a link to its page when the summary has one; it sits above the card's cover button. */
+function CompanyName({ job, className }: { job: JobSummary; className: string }) {
+  return job.companyHref
+    ? <Link href={job.companyHref} prefetch={false} className={`relative z-10 rounded-control hover:text-accent hover:underline hover:underline-offset-4 ${className}`}>{job.company}</Link>
+    : <span className={className}>{job.company}</span>;
+}
+
 /** Shared information hierarchy; callers provide a native link or button as the heading. */
 export function OpportunityCardContent({ job, heading, action, density = "comfortable", applied = false, showMatch = true, showDescription = true }: {
   job: JobSummary;
@@ -36,7 +44,7 @@ export function OpportunityCardContent({ job, heading, action, density = "comfor
         <div className="min-w-0 flex-1">
           {heading}
           <div className="flex flex-wrap items-start metadata-text gap-x-3 gap-y-1 [overflow-wrap:anywhere]">
-            <span className="min-w-0 font-medium text-foreground/90">{job.company}</span>
+            <CompanyName job={job} className="min-w-0 font-medium text-foreground/90" />
             <span className="inline-flex min-w-0 items-start gap-1"><Icon name="location" className="mt-0.5 size-3.5" /><span className="min-w-0">{job.location}</span></span>
           </div>
         </div>
@@ -69,7 +77,7 @@ export function OpportunityCardContent({ job, heading, action, density = "comfor
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex flex-wrap items-center gap-2"><Badge variant="accent">{job.category ?? "Internship"}</Badge>{job.postedLabel && <span className="metadata-text">{job.postedLabel}</span>}</div>
           {heading}
-          <p className="mt-1 text-sm font-medium text-muted">{job.company}</p>
+          <p className="mt-1 text-sm font-medium text-muted"><CompanyName job={job} className="" /></p>
         </div>
         {action}
       </div>

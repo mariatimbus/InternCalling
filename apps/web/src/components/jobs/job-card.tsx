@@ -13,6 +13,8 @@ export type JobSummary = {
   matchScore: number | null; eligibility: EligibilityStatus;
   description?: string;
   companyLogoUrl?: string | null;
+  /** The company page this card's company name links to (public or workspace, see companyHref), or none. */
+  companyHref?: string | null;
   /** The strongest match reason, e.g. "Matches 3 of 6 skills: python, react". */
   matchReason?: string;
   /** What the posting asks for, checked against the profile. */

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { CompanyAvatar } from "@/components/jobs/company-avatar";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -9,8 +10,13 @@ import { usePrefersReducedMotion } from "./use-reduced-motion";
 function CompanyList({ companies, hidden = false }: { companies: MarqueeCompany[]; hidden?: boolean }) {
   // pr-14 matches the gap so both copies are the same width and the -50% loop has no seam.
   return <ul aria-hidden={hidden || undefined} className="flex shrink-0 items-center gap-14 pr-14">
-    {companies.map(({ name, initials, logoUrl }) => <li key={name} className="flex items-center gap-2.5 text-[1.1875rem] font-semibold whitespace-nowrap text-muted">
-      <CompanyAvatar companyName={name} initials={initials} logoUrl={logoUrl} size="xs" />{name}
+    {companies.map(({ name, initials, logoUrl, href }) => <li key={name} className="text-[1.1875rem] font-semibold whitespace-nowrap text-muted">
+      {/* A company with a page links to it; the hidden copy's links stay out of the tab order. */}
+      {href
+        ? <Link href={href} prefetch={false} tabIndex={hidden ? -1 : undefined} className="flex min-h-11 items-center gap-2.5 rounded-control hover:text-accent">
+          <CompanyAvatar companyName={name} initials={initials} logoUrl={logoUrl} size="xs" />{name}
+        </Link>
+        : <span className="flex min-h-11 items-center gap-2.5"><CompanyAvatar companyName={name} initials={initials} logoUrl={logoUrl} size="xs" />{name}</span>}
     </li>)}
   </ul>;
 }
@@ -37,7 +43,7 @@ export function CompanyMarquee({ companies }: { companies: MarqueeCompany[] }) {
       </div>}
     </div>
     <div className="group overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]">
-      <div className={`flex w-max motion-safe:animate-marquee group-hover:[animation-play-state:paused] ${paused ? "[animation-play-state:paused]" : ""}`}>
+      <div className={`flex w-max motion-safe:animate-marquee group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused] ${paused ? "[animation-play-state:paused]" : ""}`}>
         <CompanyList companies={companies} />
         <CompanyList companies={companies} hidden />
       </div>

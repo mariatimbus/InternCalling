@@ -292,6 +292,7 @@ test("the landing page asks for counts and one 30-item page, and survives their 
       "@/components/landing/company-marquee": { CompanyMarquee: "CompanyMarquee" },
       "@/components/landing/matching-section": { MatchingSection: "MatchingSection" },
       "@/lib/landing-companies": { uniqueCompanies: (items) => items.map(({ organization }) => organization) },
+      "@/lib/companies": { getCompanyDirectory: async () => { if (fail) throw new Error("down"); return { companies: [] }; } },
       "@/lib/api/catalog": {
         getPublicCatalog: async (options) => { calls.push(options); if (fail) throw new Error("down"); return catalog; },
         getPublicCounts: async () => { if (fail) throw new Error("down"); return counts; },
