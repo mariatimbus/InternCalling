@@ -42,7 +42,7 @@ test("unchanged form sends nothing; changing one field never includes untouched 
 });
 
 test("clearing each nullable editable field deliberately emits null", () => {
-  for (const field of helpers.editableProfileFields) {
+  for (const field of helpers.editableProfileFields.filter((key) => key !== "full_name")) {
     const patch = helpers.changedProfileFields(profile, { ...helpers.profileDraft(profile), [field]: "" });
     assert.deepEqual(patch, { [field]: null });
     assert.deepEqual(helpers.validateProfilePatch(patch).patch, patch);
@@ -126,4 +126,26 @@ test("study year is validated and shown relative to the programme length", () =>
   assert.equal(helpers.programPosition("third", 2027, november), "Year 3 of 3");
   assert.equal(helpers.programPosition(null, 2029, november), null);
   assert.equal(helpers.programPosition("fourth", 2026, november), null);
+});
+
+test("full name: first in the form, trimmed, clearable to an empty name and at most 255 characters", async () => {
+  assert.equal(helpers.editableProfileFields[0], "full_name", "the first field of the edit form");
+  const named = { ...profile, full_name: "Ada Lovelace" };
+  assert.equal(helpers.profileDraft(named).full_name, "Ada Lovelace");
+  assert.equal(helpers.profileDraft(profile).full_name, "", "a profile without the field starts empty");
+  assert.deepEqual(helpers.changedProfileFields(named, { ...helpers.profileDraft(named), full_name: "  Ana-Maria Ștefănescu " }), { full_name: "Ana-Maria Ștefănescu" });
+  assert.deepEqual(helpers.changedProfileFields(named, { ...helpers.profileDraft(named), full_name: "  " }), { full_name: "" }, "clearing sends an empty name, not null");
+  assert.deepEqual(helpers.changedProfileFields(profile, { ...helpers.profileDraft(profile), full_name: "" }), {}, "nothing to clear");
+  assert.deepEqual(helpers.validateProfilePatch({ full_name: null }).patch, { full_name: "" });
+  assert.deepEqual(helpers.validateProfilePatch({ full_name: " Ana " }).patch, { full_name: "Ana" });
+  assert.deepEqual(helpers.validateProfilePatch({ full_name: "x".repeat(255) }).patch, { full_name: "x".repeat(255) });
+  assert.equal(helpers.validateProfilePatch({ full_name: "x".repeat(256) }).fields.full_name, "Use 255 characters or fewer.");
+  assert.ok(helpers.validateProfilePatch({ full_name: 7 }).fields.full_name);
+  assert.equal(types.isProfile(named), true);
+  assert.equal(types.isProfile({ ...named, full_name: 7 }), false);
+
+  const { save, writes } = await action({ current: named });
+  const state = await save({ full_name: "  Ana Pop " });
+  assert.deepEqual(writes.map(({ path, method, body }) => ({ path, method, body })), [{ path: "/api/v1/profile", method: "PATCH", body: { full_name: "Ana Pop" } }], "only the name is sent");
+  assert.equal(state.profile.full_name, "Ana Pop");
 });

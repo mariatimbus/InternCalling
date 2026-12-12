@@ -1,6 +1,6 @@
 import type { Profile } from "./api/types";
 
-export const editableProfileFields = ["headline", "bio", "degree_level", "study_year", "university", "field_of_study", "graduation_year", "location"] as const;
+export const editableProfileFields = ["full_name", "headline", "bio", "degree_level", "study_year", "university", "field_of_study", "graduation_year", "location"] as const;
 export const studyYears = ["first", "second", "third", "fourth", "fifth", "sixth"] as const;
 
 /** Calendar year in which the current academic year (Sep–Aug) ends. */
@@ -25,7 +25,7 @@ export function profileDraft(profile: Profile): ProfileDraft {
   return Object.fromEntries(editableProfileFields.map((key) => [key, profile[key]?.toString() ?? ""])) as ProfileDraft;
 }
 
-/** Validate only the editable backend fields; identity, resume and skills cannot be written here. */
+/** Validate only the editable backend fields; account identity, resume and skills cannot be written here. */
 export function validateProfilePatch(value: unknown): { patch?: ProfilePatch; fields?: ProfileFieldErrors; error?: string } {
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((key) => !editableProfileFields.some((field) => field === key))) {
     return { error: "The profile changes could not be read. Reload the page and try again." };
@@ -35,7 +35,8 @@ export function validateProfilePatch(value: unknown): { patch?: ProfilePatch; fi
   for (const key of editableProfileFields) {
     if (!Object.hasOwn(value, key)) continue;
     const raw = (value as Record<string, unknown>)[key];
-    if (raw === null) { patch[key] = null; continue; }
+    // The full name is text, never null: clearing it sends "" (the API stores an empty name).
+    if (raw === null) { patch[key] = key === "full_name" ? "" : null; continue; }
     if (key === "graduation_year") {
       if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1900 || raw > 2100) fields[key] = "Enter a whole year between 1900 and 2100, or leave it blank.";
       else patch[key] = raw;
@@ -45,7 +46,7 @@ export function validateProfilePatch(value: unknown): { patch?: ProfilePatch; fi
       if (key === "degree_level" && text && text !== "bachelor" && text !== "master") fields[key] = "Choose Bachelor's, Master's or Not provided.";
       else if (key === "study_year" && text && !studyYears.some(year => year === text)) fields[key] = "Choose your year of study or Not provided.";
       else if (key !== "bio" && text.length > 255) fields[key] = "Use 255 characters or fewer.";
-      else patch[key] = text || null;
+      else patch[key] = key === "full_name" ? text : text || null;
     }
   }
   return Object.keys(fields).length ? { fields, error: "Review the highlighted fields and try again." } : { patch: patch as ProfilePatch };
@@ -65,8 +66,8 @@ export function changedProfileFields(profile: Profile, draft: ProfileDraft): Pro
   for (const key of editableProfileFields) {
     if (draft[key] === initial[key]) continue;
     const text = draft[key].trim();
-    const value = !text ? null : key === "graduation_year" ? Number(text) : text;
-    if (value !== profile[key]) patch[key] = value;
+    const value = key === "full_name" ? text : !text ? null : key === "graduation_year" ? Number(text) : text;
+    if (value !== (key === "full_name" ? profile.full_name ?? "" : profile[key])) patch[key] = value;
   }
   return patch as ProfilePatch;
 }

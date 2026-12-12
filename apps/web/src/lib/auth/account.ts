@@ -9,6 +9,7 @@ import { createServerSupabaseClient } from "./supabase-server";
 import { isAuthNetworkError } from "./config";
 import { socialLinksFromMetadata } from "@/lib/profile-social-links";
 import { avatarFromMetadata } from "@/lib/account-avatar";
+import { metadataName } from "@/lib/account-name";
 
 /** Accounts created with email and password (Google-only accounts have none yet). */
 function hasEmailPassword(metadata: Record<string, unknown> | undefined) {
@@ -34,8 +35,9 @@ export const getVerifiedAuth = cache(async () => {
       emailAddress: data.user.email ?? null, reviewer: isReviewer(data.user.app_metadata), hasPassword: hasEmailPassword(data.user.app_metadata), socialLinks: socialLinksFromMetadata(data.user.user_metadata),
       // The Google or LinkedIn profile picture, read from the verified user only; the sign-in flow is unchanged.
       avatarUrl: avatarFromMetadata(data.user.user_metadata),
-      // The same full_name the API reads from the verified identity; named tailored PDFs use it.
-      fullName: typeof data.user.user_metadata?.full_name === "string" && data.user.user_metadata.full_name.trim() ? data.user.user_metadata.full_name.trim().slice(0, 255) : null } };
+      // The account's own name (full_name, else the LinkedIn/Google name): it only prefills onboarding. The saved
+      // profile full_name is what the app shows and what names tailored PDFs.
+      accountName: metadataName(data.user.user_metadata) } };
   } catch { return { kind: "unavailable" as const }; }
 });
 

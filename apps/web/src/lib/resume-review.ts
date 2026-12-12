@@ -81,6 +81,8 @@ export function selectProposals(result: ParsingResult): ReviewDraft {
   for (const key of editableProfileFields) {
     const choice = draft.profile[key];
     choice.apply = typeof choice.value === "string" && !!choice.value.trim() && choice.value.trim() !== result.snapshot.profile[key].trim();
+    // A saved name is never replaced by default: the CV's name is offered, and the student ticks it to apply it.
+    if (key === "full_name" && result.snapshot.profile.full_name.trim()) choice.apply = false;
   }
   const saved = new Set(result.snapshot.skills.map(normalizeSkillName));
   for (const row of draft.skills) row.apply = !saved.has(normalizeSkillName(row.name));

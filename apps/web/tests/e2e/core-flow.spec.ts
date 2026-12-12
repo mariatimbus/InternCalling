@@ -22,7 +22,7 @@ async function onboard(page: Page) {
   await page.getByRole("button", { name: "Continue without CV", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Studies", exact: true })).toBeVisible();
   await page.getByLabel("Bachelor's", { exact: true }).check();
-  for (const [label, value] of [["University", "Fixture University"], ["Field of study", "Computer Science"],
+  for (const [label, value] of [["Full name", "Ada Lovelace"], ["University", "Fixture University"], ["Field of study", "Computer Science"],
     ["City (optional)", "Berlin, Germany"]]) await page.getByLabel(label, { exact: true }).fill(value);
   await page.getByLabel("Graduation year", { exact: true }).selectOption("2027");
   await page.getByRole("button", { name: "Next", exact: true }).click();

@@ -40,7 +40,7 @@ test("Incomplete extraction keeps several required fields and optional facts unk
   assert.ok(Object.keys(cvRules.onboardingReviewErrors(result,draft)).length>=3);
   const language=result.proposed.collections.find(row=>row.section==="languages"),project=result.proposed.collections.find(row=>row.section==="projects");assert.equal(language.values.native,null);assert.equal(language.values.cefr,null);assert.equal(project.values.technologies,null);
   assert.equal(result.snapshot.collections.publications.length,0);assert.equal(result.proposed.collections.some(row=>row.section==="publications"),false);assert.match(result.warnings.join(" "),/unknown, not known-empty/);
-  for(const [key,value]of Object.entries({degree_level:"bachelor",university:"Reviewer university",field_of_study:"Computer Science",graduation_year:"2028",location:"Reviewer city"}))draft.profile[key]={apply:true,value};
+  for(const [key,value]of Object.entries({full_name:"Reviewer Name",degree_level:"bachelor",university:"Reviewer university",field_of_study:"Computer Science",graduation_year:"2028",location:"Reviewer city"}))draft.profile[key]={apply:true,value};
   const built=model.buildReviewChanges(result,draft,"corrected-missing");assert.deepEqual(built.errors,{});const receipt=await demo.services.review.confirm(built.changes,signal());assert.equal(receipt.snapshot.profile.location,"Reviewer city");assert.equal(receipt.snapshot.collections.publications.length,0);demo.dispose();
 });
 test("scenario switch Cancel preserves the exact current session, file, edited proposals and confirmation identity",async()=>{

@@ -25,6 +25,15 @@ UnauthorizedError = APIError(
 )
 
 
+def metadata_name(metadata: dict) -> str:
+    """The account name: `full_name` (email sign-up), else `name` (LinkedIn OIDC, Google)."""
+    for key in ("full_name", "name"):
+        value = metadata.get(key)
+        if isinstance(value, str) and value.strip():
+            return " ".join(value.split())[:255]
+    return ""
+
+
 def get_current_user(
     db: Annotated[Session, Depends(get_db)],
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
@@ -44,7 +53,7 @@ def get_current_user(
         # the rollback expires all state, so re-fetch a fresh instance.
         metadata = claims.get("user_metadata") or {}
         email = claims.get("email") or metadata.get("email") or ""
-        user = User(id=user_id, email=email, full_name=metadata.get("full_name") or "")
+        user = User(id=user_id, email=email, full_name=metadata_name(metadata))
         db.add(user)
         try:
             db.flush()

@@ -2,9 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { getAccountState, type Account } from "@/lib/auth/account";
 import { isProfileComplete } from "@/lib/onboarding";
+import { profileName } from "@/lib/account-name";
 
-/** What the public header and the landing page need to know: only the email, the picture and whether onboarding is done reach the client. */
-export type PublicViewer = { email: string | null; imageUrl: string | null; profileComplete: boolean };
+/** What the public header and the landing page need to know: only the email, the saved name, the picture and whether onboarding is done reach the client. */
+export type PublicViewer = { email: string | null; name: string | null; imageUrl: string | null; profileComplete: boolean };
 
 /**
  * The one session check for public pages: the signed-in account (any "ready" state) and whether its profile is
@@ -32,5 +33,5 @@ export const getCompanyViewer = cache(async (): Promise<Account | null> => {
  */
 export const getPublicViewer = cache(async (): Promise<PublicViewer | null> => {
   const viewer = await readViewer();
-  return viewer && { email: viewer.account.user.emailAddress, imageUrl: viewer.account.user.avatarUrl, profileComplete: viewer.complete };
+  return viewer && { email: viewer.account.user.emailAddress, name: profileName(viewer.account.profile), imageUrl: viewer.account.user.avatarUrl, profileComplete: viewer.complete };
 });

@@ -39,6 +39,8 @@ def context(db, user, job_id):
             }
         )
     for field, value in current["profile"].items():
+        if field == "full_name":  # already the identity fact above
+            continue
         for index, start in enumerate(range(0, len(value), 5900)):
             facts.append(
                 {

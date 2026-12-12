@@ -242,7 +242,7 @@ The desktop sidebar pairs outline icons with sentence-case text. Active destinat
 - each destination shows only its icon, centred; the page name stays inside the link as its accessible name and appears as a navy tooltip with warm-white text on hover and keyboard focus;
 - the active destination keeps its tint and `aria-current`;
 - the logo shows only its mark;
-- the account section becomes two rail items with tooltips: the avatar ("Account", with the email in the tooltip) and an icon-only Sign out (`sign-out` icon, accessible name "Sign out") that runs the same action as the full button and shows its error beside the rail;
+- the account section becomes two rail items with tooltips: the avatar ("Account", with the saved full name in the tooltip, else the email) and an icon-only Sign out (`sign-out` icon, accessible name "Sign out") that runs the same action as the full button and shows its error beside the rail;
 - About InternCalling shows the small logo as its icon, with the tooltip.
 
 **Logo and About.** In the sidebar and the mobile drawer the logo leads to `/jobs` ("InternCalling, go to Jobs"), not to the landing page. The landing page is the "About InternCalling" row:
@@ -252,7 +252,7 @@ The desktop sidebar pairs outline icons with sentence-case text. Active destinat
 
 **Account avatar** (`AccountAvatar`, `components/navigation/account-avatar.tsx`). It shows, in order:
 1. the Google or LinkedIn profile picture from `user_metadata` (`avatar_url`, then `picture`);
-2. else the email's initial in a pale-blue circle;
+2. else the initial of the saved full name (Profile), else of the email, in a pale-blue circle;
 3. else the profile icon.
 
 A picture that fails to load falls back to the initial. Pictures are accepted only over https from `lh3.googleusercontent.com` and `media.licdn.com` (`lib/account-avatar.ts`); `next.config.ts` allows exactly these hosts for `next/image`. There is no CSP. The avatar is decorative; its link names it. When the account has no email address, the server passes `emailAddress: null`, and the "Your account" label stays where text is shown.
@@ -294,6 +294,11 @@ The profile document is one warm-white bordered surface. Section headings and th
 - Instead, once the scroll area reaches its end, the last section on screen under the tabs is marked, because the last sections can never reach the reading band. A tab click on a section that cannot rise under the tabs scrolls as far as it can (to the end), and the clicked tab stays marked while the page stays at its end with that section on screen.
 - On /profile the scroll area (`<main>`) has `scroll-padding-top: calc(var(--profile-tabs-height) + 1rem)`, with `--profile-tabs-height: 2.75rem` defined once for the page and its `<main>`. Anything brought into view (a tab's section, a focused control, `scrollIntoView`, an anchor) stops `1rem` under the tabs, never behind them (WCAG 2.4.11 Focus Not Obscured). The sections set no `scroll-margin-top`, which would add to the padding.
 - A click scrolls the section to `1rem` under the tabs and moves focus to it, as a native anchor would. The scroll is smooth only when motion is allowed. The clicked tab stays marked until the scroll ends. Without JavaScript the tabs are plain anchors with the same offset.
+
+**Full name.** The student's name is the profile `full_name`, editable in Profile. It is the first field of the profile form and the title of the Profile details card, above the headline ("Add your full name" in muted text when empty). Both onboarding flows ask for it first and require it: quick onboarding at the top of the Studies step, the step-by-step flow as its own first step. It is prefilled with the name from the CV, else the account name (`full_name`, else the LinkedIn/Google `name`), else left empty.
+- A CV reimport proposes the CV's name like any other field, but when a name is already saved the proposal starts unticked, so a saved name never changes without the student choosing it.
+- The sidebar names the account with it (the rail tooltip "Account: …" and a line above the email in the expanded account section), and the avatar uses its initial, each falling back to the email.
+- Tailored CV and cover letter file names use the saved name, read from the API profile by the download proxy, never the sign-in metadata.
 
 **Graduation year.** Onboarding, quick onboarding, the profile editor and the CV review ("Proposed Graduation year") ask for the graduation year with one native select (`GraduationYearSelect`, `components/ui/graduation-year-select.tsx`), never a number field whose arrows start at 1900.
 - It opens on an empty "Select year" option, then lists the years from six before to eight after the current year, ascending. The current year is read at render.

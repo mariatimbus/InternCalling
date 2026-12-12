@@ -9,6 +9,7 @@ import { GraduationYearSelect } from "@/components/ui/graduation-year-select";
 import { Icon } from "@/components/ui/icon";
 
 const steps = [
+  { key: "full_name", title: "What is your full name?", help: "We show it on your profile and use it to name your tailored CVs and cover letters.", label: "Full name" },
   { key: "degree_level", title: "What are you studying towards?", help: "We will check opportunities against your degree level.", label: "Degree level" },
   { key: "university", title: "Where do you study?", help: "Enter the name of your university or institution.", label: "University" },
   { key: "field_of_study", title: "What is your field of study?", help: "Use the subject you study, such as Computer Science.", label: "Field of study" },
@@ -42,7 +43,7 @@ export function OnboardingFlow({ initial, suggestions, submitAction = finishOnbo
   }
   const choices = suggestions.filter((skill) => skill.toLowerCase().includes(query.trim().toLowerCase()) && !draft.skills.includes(skill.toLowerCase())).slice(0, 10);
   return <div className="mx-auto w-full max-w-2xl px-5 pb-16 pt-6 sm:pt-12">
-    <div className="mb-10"><div className="mb-3 flex justify-between metadata-text"><span>Your internship profile</span><span>Step {step + 1} of 7</span></div><progress aria-label="Onboarding progress" value={step + 1} max={7} className="h-1.5 w-full overflow-hidden rounded-full accent-primary" /></div>
+    <div className="mb-10"><div className="mb-3 flex justify-between metadata-text"><span>Your internship profile</span><span>Step {step + 1} of {steps.length + 1}</span></div><progress aria-label="Onboarding progress" value={step + 1} max={steps.length + 1} className="h-1.5 w-full overflow-hidden rounded-full accent-primary" /></div>
     <section className="rounded-panel bg-card p-6 sm:p-10">
       <h1 ref={title} tabIndex={-1} className="display-title outline-none">{summary ? (demo?"Confirm your sample answers":"Ready to find your matches?") : current.title}</h1>
       <p className="mt-4 max-w-lg text-sm leading-7 text-muted">{summary ? (demo?"Review these demonstration answers. Confirmation updates demo memory only, never your real account.":"Review your details. We will save this profile and use it to match you with internships.") : current.help}</p>
@@ -57,7 +58,7 @@ export function OnboardingFlow({ initial, suggestions, submitAction = finishOnbo
           {draft.skills.length > 0 && <ul aria-label="Selected skills" className="flex flex-wrap gap-2">{draft.skills.map((skill) => <li key={skill}><Button variant="secondary" size="sm" onClick={() => setDraft({ ...draft, skills: draft.skills.filter((item) => item !== skill) })} aria-label={`Remove ${skill}`}>{skill}<span aria-hidden="true">×</span></Button></li>)}</ul>}
           {choices.length > 0 && <div><p className="mb-3 metadata-text">Suggested skills</p><div className="flex flex-wrap gap-2">{choices.map((skill) => <Button key={skill} variant="secondary" size="sm" onClick={() => addSkill(skill)}>{skill}</Button>)}</div></div>}
         </div> : current.key === "graduation_year" ? <GraduationYearSelect key={current.key} label={current.label} name={current.key} required value={draft[current.key]} onChange={(event) => { setDraft({ ...draft, [current.key]: event.target.value }); setError(""); }} error={error || undefined} />
-        : <Input key={current.key} label={current.label} name={current.key} type="text" maxLength={255} required value={draft[current.key]} onChange={(event) => { setDraft({ ...draft, [current.key]: event.target.value }); setError(""); }} error={error || undefined} autoComplete={current.key === "location" ? "address-level2" : "off"} />}
+        : <Input key={current.key} label={current.label} name={current.key} type="text" maxLength={255} required value={draft[current.key]} onChange={(event) => { setDraft({ ...draft, [current.key]: event.target.value }); setError(""); }} error={error || undefined} autoComplete={current.key === "location" ? "address-level2" : current.key === "full_name" ? "name" : "off"} />}
         {error && (current.key === "skills" || current.key === "degree_level") && <p id="step-error" role="alert" className="text-sm">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3"><Button variant="ghost" disabled={step === 0} onClick={() => go(step - 1)}>Back</Button><div className="flex gap-2">{current.key === "skills" && <Button variant="ghost" onClick={() => go(step + 1)}>Skip</Button>}<Button type="submit">Continue</Button></div></div>
       </form>}
