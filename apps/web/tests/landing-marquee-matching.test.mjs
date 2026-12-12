@@ -249,9 +249,9 @@ test("the matching section has the mockup heading, copy and three points", async
 test("the public layout keeps header, footer and pages in one column and lets only full-bleed children span the width", async () => {
   const { default: PublicLayout } = await load("../src/app/(public)/layout.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" },
-    "@/components/navigation/public-nav": { PublicNav: "PublicNav" },
+    "@/components/navigation/public-nav": { PublicNav: "PublicNav" }, "@/lib/company-viewer": { getPublicViewer: async () => null },
   });
-  const tree = nodes(PublicLayout({ children: "page" }));
+  const tree = nodes(await PublicLayout({ children: "page" }));
   const column = "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-14";
   const parentOf = (target) => tree.find((node) => [node.props.children].flat().includes(target));
   for (const tag of ["header", "footer"]) assert.equal(parentOf(tree.find((node) => node.type === tag)).props.className, column, tag + " keeps the 80rem column");

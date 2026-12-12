@@ -400,8 +400,8 @@ test("the landing band links only companies that have a page, and its hidden cop
 
 test("the public menu lists Companies between Explore and Sign in and marks the current page", async () => {
   let pathname = "/companies";
-  const { PublicNav } = await load("../src/components/navigation/public-nav.tsx", { "react/jsx-runtime": runtime, "next/link": link, "next/navigation": { usePathname: () => pathname } });
-  const links = () => nodes(PublicNav()).filter((node) => node.type === "Link");
+  const { PublicNav } = await load("../src/components/navigation/public-nav.tsx", { "react/jsx-runtime": runtime, "next/link": link, "next/navigation": { usePathname: () => pathname }, "./account-avatar": { ProfileAvatarLink: "ProfileAvatarLink" } });
+  const links = () => nodes(PublicNav({})).filter((node) => node.type === "Link");
   assert.deepEqual(links().map(text), ["Home", "Explore", "Companies", "Sign in", "Open workspace"]);
   assert.equal(links().find((node) => text(node) === "Companies").props["aria-current"], "page");
   assert.equal(links().find((node) => text(node) === "Explore").props["aria-current"], undefined);
@@ -412,7 +412,7 @@ test("the public menu lists Companies between Explore and Sign in and marks the 
   assert.equal(links().find((node) => text(node) === "Companies").props["aria-current"], undefined);
   assert.equal(links().find((node) => text(node) === "Companies").props.className.includes("min-h-11"), true);
   const layout = await readFile(new URL("../src/app/(public)/layout.tsx", import.meta.url), "utf8");
-  assert.match(layout, /<PublicNav \/>/);
+  assert.match(layout, /<PublicNav account=\{account\} \/>/);
 });
 
 test("the companies layout picks the AppShell for a completed account and the public frame for everyone else", async () => {
@@ -448,7 +448,7 @@ test("only a signed-in student with a completed profile is a company viewer; oth
 });
 
 async function sidebarModule() {
-  return load("../src/components/navigation/sidebar.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" }, "@/components/ui/icon": { Icon: "Icon" } });
+  return load("../src/components/navigation/sidebar.tsx", { "react/jsx-runtime": runtime, "next/link": link, "next/image": { default: "Image", __esModule: true }, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" }, "@/components/ui/icon": { Icon: "Icon" } });
 }
 
 test("the workspace sidebar and mobile drawer link to /companies with an icon and a rail tooltip", async () => {
@@ -457,7 +457,7 @@ test("the workspace sidebar and mobile drawer link to /companies with an icon an
     "@/lib/auth/account": { getAccountState: async () => ({ kind: "ready", config: {}, user: { id: "u", email: "a@example.invalid", emailAddress: "a@example.invalid", reviewer: false } }) },
     "@/components/layout/app-shell": { AppShell: "AppShell" }, "@/components/auth/auth-boundary": { AuthBoundary: "AuthBoundary" },
     "@/components/auth/account-problem": { AccountProblem: "AccountProblem" }, "@/components/auth/sign-out-button": { SignOutButton: "SignOutButton" },
-    "@/components/navigation/sidebar": { railItem: "", railLabel: "" }, "@/components/navigation/account-initial": { AccountInitial: "AccountInitial" },
+    "@/components/navigation/sidebar": { railItem: "", railLabel: "" }, "@/components/navigation/account-avatar": { AccountAvatar: "AccountAvatar" },
   });
   const shell = nodes(await WorkspaceLayout({ children: "page" })).find((node) => node.type === "AppShell");
   assert.deepEqual(shell.props.navigation.find((entry) => entry.label === "Companies"), { href: "/companies", label: "Companies", icon: "building" });

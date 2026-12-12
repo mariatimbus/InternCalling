@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireCompletedAccount } from "@/lib/auth/account";
 import { RelocationToggle } from "@/components/profile/relocation-toggle";
-import { AccountInitial } from "@/components/navigation/account-initial";
+import { ProfileAvatarLink } from "@/components/navigation/account-avatar";
 import type { Application, RecommendationPage } from "@/lib/api/types";
 import type { RankedOpportunity } from "@/components/workspace/recommended-jobs";
 import { RecommendedFeed } from "@/components/workspace/recommended-feed";
@@ -86,9 +86,8 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         <RelocationToggle initial={profile.open_to_relocation === true} />
-        {/* Below 1024px: the account mark from the collapsed sidebar rail, in a 44px target. From 1024px: the text link. */}
-        <Link href="/profile" aria-label="Your profile" className="inline-flex size-11 items-center justify-center rounded-full lg:hidden"><AccountInitial email={user?.emailAddress} /></Link>
-        <Link href="/profile" className="hidden text-sm text-accent underline underline-offset-4 lg:inline">Your profile</Link>
+        {/* At every width: the account avatar (picture, initial or icon) as the link to the profile, with a tooltip. */}
+        <ProfileAvatarLink email={user?.emailAddress} imageUrl={user?.avatarUrl} />
       </div>
     </div>
     {view === "recommended" && <div className="mt-6">

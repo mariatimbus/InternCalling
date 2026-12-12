@@ -98,7 +98,7 @@ test("the inline first-paint script applies only a stored collapsed value and su
 
 const navigation = [{ href: "/jobs", label: "Jobs", icon: "jobs" }, { href: "/profile", label: "Profile", icon: "profile" }, { href: "/settings", label: "Settings", icon: "settings" }];
 const { Sidebar } = await load("../src/components/navigation/sidebar.tsx", {
-  "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true },
+  "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true }, "next/image": { default: "Image", __esModule: true },
   "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" }, "@/components/ui/icon": { Icon: "Icon" },
 });
 
@@ -119,7 +119,8 @@ test("the toggle names its action and reports aria-expanded in both states", () 
     // Top row: the logo, then the toggle at the right; stacked and centred when collapsed.
     const row = tree.find((node) => node.type === "div" && [node.props.children].flat().includes(toggle));
     const [logo] = [row.props.children].flat();
-    assert.equal(logo.props["aria-label"], "InternCalling home");
+    assert.equal(logo.props["aria-label"], "InternCalling, go to Jobs");
+    assert.equal(logo.props.href, "/jobs", "inside the workspace the logo leads to Jobs, not the landing page");
     assert.match(row.props.className, /mb-10 flex items-center justify-between gap-2 sidebar-collapsed:flex-col sidebar-collapsed:gap-3/);
     assert.ok(tree.indexOf(toggle) < tree.indexOf(tree.find((node) => node.type === "nav")), "the toggle sits above the navigation");
     assert.match(toggle.props.className, /-me-2 inline-flex size-10/);
@@ -146,15 +147,37 @@ test("every icon link keeps its page name as its accessible name, and the active
   }
 });
 
-test("the account shows in full when expanded and as rail icons when collapsed; About stays in the expanded sidebar", () => {
+test("the account shows in full when expanded and as rail icons when collapsed", () => {
   const tree = nodes(Sidebar({ items: navigation, activePath: "/jobs", account: jsx("AccountFull", {}), accountRail: jsx("AccountRail", {}), onToggleCollapsed() {} }));
   const full = tree.findLast((node) => node.type === "div" && nodes(node).some((child) => child.type === "AccountFull"));
   assert.match(full.props.className, /sidebar-collapsed:hidden/);
-  assert.ok(nodes(full).some((node) => node.type === "Link" && text(node) === "About InternCalling"));
+  assert.ok(!nodes(full).some((node) => text(node) === "About InternCalling"), "About is a menu row of its own now");
   const rail = tree.find((node) => node.type === "div" && [node.props.children].flat().some((child) => child?.type === "AccountRail"));
   assert.match(rail.props.className, /^hidden .*sidebar-collapsed:block/);
-  assert.ok(!nodes(rail).some((node) => text(node) === "About InternCalling"));
   assert.ok(!nodes(Sidebar({ items: navigation, activePath: "/jobs" })).some((node) => node.type === "AccountRail"), "the mobile drawer has no rail account");
+});
+
+test("About InternCalling is a menu row to the landing page: small logo, discreet ↗, set apart above the account, a tooltip in the rail", () => {
+  for (const props of [{ collapsed: false, onToggleCollapsed() {} }, { collapsed: true, onToggleCollapsed() {} }, { onNavigate() {} }]) {
+    const tree = nodes(Sidebar({ items: navigation, activePath: "/jobs", account: jsx("AccountFull", {}), ...props }));
+    const about = tree.find((node) => node.type === "Link" && text(node).includes("About InternCalling"));
+    assert.equal(about.props.href, "/");
+    assert.equal(about.props.onClick, props.onNavigate, "the drawer closes on navigation");
+    assert.match(about.props.className, /^group relative flex min-h-11 items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium sidebar-collapsed:justify-center sidebar-collapsed:px-0 text-muted hover:bg-elevated hover:text-foreground$/, "the same height, rail centring and hover as the other rows");
+    const [logo, label, arrow] = [about.props.children].flat();
+    assert.deepEqual([logo.type, logo.props.src, logo.props.alt], ["Image", "/interncalling-logo.jpeg", ""], "the small logo, decorative");
+    assert.match(logo.props.className, /size-5 .*rounded-full/, "in a circle");
+    assert.equal(text(label), "About InternCalling");
+    assert.match(label.props.className, /sidebar-collapsed:opacity-0.*sidebar-collapsed:group-hover:opacity-100/, "a tooltip in the collapsed rail, still the link's name");
+    assert.deepEqual([text(arrow), arrow.props["aria-hidden"]], ["↗", "true"]);
+    assert.match(arrow.props.className, /ms-auto .*opacity-60 sidebar-collapsed:hidden/, "discreet, at the end, gone in the rail");
+    const section = tree.find((node) => node.type === "div" && [node.props.children].flat().includes(about));
+    assert.match(section.props.className, /border-t border-line/, "a thin line above it");
+    const bottom = tree.find((node) => node.type === "div" && [node.props.children].flat().includes(section));
+    const order = [bottom.props.children].flat().filter(Boolean);
+    assert.ok(order.indexOf(section) < order.findIndex((node) => nodes(node).some((child) => child.type === "AccountFull")), "above the account section");
+    assert.ok(tree.indexOf(tree.find((node) => node.type === "nav")) < tree.indexOf(about), "after the menu");
+  }
 });
 
 test("the compact Sign out runs the same action as the full button, with an accessible name and the rail tooltip", async () => {
@@ -195,35 +218,22 @@ test("the workspace layout gives the rail an Account mark and an icon Sign out, 
     "@/lib/auth/account": { getAccountState: async () => ({ kind: "ready", config: {}, user }) },
     "@/components/layout/app-shell": { AppShell: "AppShell" }, "@/components/auth/auth-boundary": { AuthBoundary: "AuthBoundary" },
     "@/components/auth/account-problem": { AccountProblem: "AccountProblem" }, "@/components/auth/sign-out-button": { SignOutButton: "SignOutButton" },
-    "@/components/navigation/sidebar": { railItem: "RAIL-ITEM", railLabel: "RAIL-LABEL" }, "@/components/navigation/account-initial": { AccountInitial: "AccountInitial" },
+    "@/components/navigation/sidebar": { railItem: "RAIL-ITEM", railLabel: "RAIL-LABEL" }, "@/components/navigation/account-avatar": { AccountAvatar: "AccountAvatar" },
   });
   const shell = async () => nodes(await WorkspaceLayout({ children: "page" })).find((node) => node.type === "AppShell").props;
   for (const [current, expected] of [
-    [{ id: "u1", email: "ana@example.invalid", emailAddress: "ana@example.invalid", reviewer: false }, { mark: "ana@example.invalid", tooltip: "Account: ana@example.invalid" }],
-    [{ id: "u2", email: "Your account", emailAddress: null, reviewer: false }, { mark: null, tooltip: "Account" }],
+    [{ id: "u1", email: "ana@example.invalid", emailAddress: "ana@example.invalid", reviewer: false, avatarUrl: "https://lh3.googleusercontent.com/a/ana" }, { mark: "ana@example.invalid", picture: "https://lh3.googleusercontent.com/a/ana", tooltip: "Account: ana@example.invalid" }],
+    [{ id: "u2", email: "Your account", emailAddress: null, reviewer: false, avatarUrl: null }, { mark: null, picture: null, tooltip: "Account" }],
   ]) {
     user = current;
     const props = await shell();
     const rail = nodes(props.accountRail);
-    assert.equal(rail.find((node) => node.type === "AccountInitial").props.email, expected.mark, "no address: null, so the mark shows the profile icon");
+    const avatar = rail.find((node) => node.type === "AccountAvatar");
+    assert.equal(avatar.props.email, expected.mark, "no address: null, so the avatar shows the profile icon");
+    assert.equal(avatar.props.imageUrl, expected.picture, "the profile picture in the collapsed rail");
     assert.equal(text(rail.find((node) => node.props.className === "RAIL-LABEL")), expected.tooltip);
     assert.equal(rail.find((node) => node.type === "SignOutButton").props.compact.labelClassName, "RAIL-LABEL");
     assert.equal(text(nodes(props.account).find((node) => node.type === "p")), current.email, "the expanded sidebar keeps the label, including Your account");
-  }
-});
-
-test("the account mark shows the email's initial, or the account icon when there is none", async () => {
-  const { AccountInitial, accountInitial } = await load("../src/components/navigation/account-initial.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } });
-  assert.equal(accountInitial("  ana@example.invalid"), "A");
-  assert.equal(accountInitial(""), "");
-  assert.equal(accountInitial(null), "");
-  const mark = AccountInitial({ email: "bianca@example.invalid" });
-  assert.equal(mark.props["aria-hidden"], "true", "decorative: the caller names it");
-  assert.equal(mark.props.className, "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-mark-surface text-xs font-semibold text-accent");
-  assert.equal(mark.props.children, "B");
-  for (const email of [undefined, null, "   "]) {
-    const icon = AccountInitial({ email }).props.children;
-    assert.deepEqual({ type: icon.type, name: icon.props.name }, { type: "Icon", name: "profile" }, "falls back to the account icon");
   }
 });
 

@@ -8,6 +8,7 @@ import { getApiBaseUrl, getPublicAuthConfig } from "./server-config";
 import { createServerSupabaseClient } from "./supabase-server";
 import { isAuthNetworkError } from "./config";
 import { socialLinksFromMetadata } from "@/lib/profile-social-links";
+import { avatarFromMetadata } from "@/lib/account-avatar";
 
 /** Accounts created with email and password (Google-only accounts have none yet). */
 function hasEmailPassword(metadata: Record<string, unknown> | undefined) {
@@ -30,7 +31,9 @@ export const getVerifiedAuth = cache(async () => {
     if (!data.user || error) return { kind: "guest" as const };
     return { kind: "signed-in" as const, config, client, user: { id: data.user.id, email: data.user.email ?? "Your account",
       // The real address, or null (e.g. some social accounts): marks such as the account initial need to know it is missing; `email` stays the display label.
-      emailAddress: data.user.email ?? null, reviewer: isReviewer(data.user.app_metadata), hasPassword: hasEmailPassword(data.user.app_metadata), socialLinks: socialLinksFromMetadata(data.user.user_metadata) } };
+      emailAddress: data.user.email ?? null, reviewer: isReviewer(data.user.app_metadata), hasPassword: hasEmailPassword(data.user.app_metadata), socialLinks: socialLinksFromMetadata(data.user.user_metadata),
+      // The Google or LinkedIn profile picture, read from the verified user only; the sign-in flow is unchanged.
+      avatarUrl: avatarFromMetadata(data.user.user_metadata) } };
   } catch { return { kind: "unavailable" as const }; }
 });
 

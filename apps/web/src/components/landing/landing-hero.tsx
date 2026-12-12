@@ -24,10 +24,12 @@ function CountryPills({ countries, className = "" }: { countries: CountryPill[];
  * page supplies each country's latest posting. Either source may be missing (null) after an API
  * failure: the hero then renders without the parts that depend on it.
  */
-export function LandingHero({ counts, latest, openTotal }: {
+export function LandingHero({ counts, latest, openTotal, viewer = null }: {
   counts: OpportunityCounts | null;
   latest: OpportunityPage | null;
   openTotal: number | null;
+  /** A signed-in student: the second button leads to their matches (completed profile) or to onboarding instead of sign-up. */
+  viewer?: "complete" | "incomplete" | null;
 }) {
   const countries = counts ? buildMapCountries(counts.countries, latest ? latestPostingByCountry(latest.items) : {}) : [];
   const pills = counts ? buildCountryPills(counts.countries) : [];
@@ -37,6 +39,8 @@ export function LandingHero({ counts, latest, openTotal }: {
     ...(countriesTotal > 0 ? [{ label: "Countries", value: countriesTotal }] : []),
   ];
   const rise = "motion-safe:animate-hero-rise";
+  const second = viewer === "complete" ? { href: "/jobs", label: "See your matches" }
+    : viewer === "incomplete" ? { href: "/onboarding", label: "Finish your profile" } : { href: "/sign-up", label: "Create a free account" };
 
   return <section aria-labelledby="hero-heading" className="grid items-center gap-10 pt-14 pb-12 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)]">
     <div className="min-w-0">
@@ -55,8 +59,8 @@ export function LandingHero({ counts, latest, openTotal }: {
         <Link href="/explore" className="inline-flex min-h-12 items-center gap-2 rounded-control bg-primary px-6 text-[0.9375rem] font-semibold text-on-primary hover:bg-primary-hover hover:text-on-primary motion-safe:transition-colors">
           Explore by country<Icon name="arrow" className="size-4" />
         </Link>
-        <Link href="/sign-up" className="inline-flex min-h-12 items-center rounded-control border border-border/60 bg-surface px-6 text-[0.9375rem] font-semibold text-foreground hover:border-primary hover:text-accent motion-safe:transition-colors">
-          Create a free account
+        <Link href={second.href} className="inline-flex min-h-12 items-center rounded-control border border-border/60 bg-surface px-6 text-[0.9375rem] font-semibold text-foreground hover:border-primary hover:text-accent motion-safe:transition-colors">
+          {second.label}
         </Link>
       </div>
       {stats.length > 0 && <HeroStats stats={stats} className={`mt-10 ${rise} [animation-delay:320ms]`} />}
