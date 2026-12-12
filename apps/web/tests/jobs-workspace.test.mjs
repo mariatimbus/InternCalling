@@ -47,7 +47,7 @@ const detailView = await load("../src/components/jobs/opportunity-detail-view.ts
   "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
   "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
   "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/button": { Button: "Button" },
-  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts")).hiringAllYearLabel },
+  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts")).hiringAllYearLabel },
   "@/lib/profile-skills": profileSkillsApi,
   "@/lib/opportunity-copilot": copilotModel,
   "@/components/jobs/opportunity-details": detailUi,
@@ -478,7 +478,7 @@ test("the card shows pending, blocks repeated clicks, and only displays the conf
       useRef: (initial) => initial instanceof Set ? lock : { current: initial },
       useEffect: () => {},
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: () => ({}), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: () => ({}), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/jobs/match-score": { MatchScore: "MatchScore" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": { Badge: "Badge" },
@@ -553,7 +553,7 @@ test("cards omit unknown metadata and keep official links, selection and Save in
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
     react: { useSyncExternalStore: (_subscribe, snapshot) => snapshot(), useState: hooks.useState, useEffect: () => {}, useRef: (current) => ({ current }) },
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": {
-      opportunitySummary: (job) => ({ title: job.title, company: "Fixture" }), opportunityTypeLabel: (type) => type,
+      NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ title: job.title, company: "Fixture" }), opportunityTypeLabel: (type) => type,
       postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined,
     },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
@@ -599,7 +599,7 @@ test("cards omit unknown metadata and keep official links, selection and Save in
     { label: "Degree level", value: "Bachelor’s or master’s" },
     { label: "Study year", value: "2, 3" },
   ]);
-  assert.deepEqual(unknown.metadata, []);
+  assert.deepEqual(unknown.metadata, [{ label: "Deadline", value: "No deadline stated", muted: true }], "a missing deadline is stated, other unknown fields are left out");
   assert.equal(unknown.officialUrl, null);
   assert.equal(tracked.officialUrl, null);
   assert.equal(tracked.job.initials, "–");
@@ -784,6 +784,29 @@ test("detail Save appears in the header while the official link stays in the foo
   assert.ok(!nodes(tree.find((node) => node.type === "footer")).some((node) => node.type === "SaveMarker"));
 });
 
+test("detail Application deadline shows the date as before, or No deadline stated in muted text (Jobs panel and /explore/[id])", () => {
+  const deadlineValue = (props) => {
+    const tree = nodes(detailView.OpportunityDetailView({ assessment: null, ...props }));
+    assert.ok(tree.some((node) => node.props.children === "At a glance"), "the facts section is always shown");
+    const fact = tree.find((node) => node.type === "div" && nodes(node).some((child) => child.type === "dt" && child.props.children === "Application deadline"));
+    return nodes(fact).find((node) => node.type === "dd");
+  };
+  for (const standalone of [false, true]) {
+    const props = standalone ? { standalone, guestActions: jsx("GuestActions", {}) } : {};
+    const dated = deadlineValue({ ...props, opportunity: { ...opportunity, deadline: "2027-01-31T00:00:00" } });
+    const time = nodes(dated).find((node) => node.type === "time");
+    assert.deepEqual(time.props, { dateTime: "2027-01-31", children: "31/01/2027" }, "same date element as before");
+    assert.ok(!nodes(dated).some((node) => node.props.children === "No deadline stated"));
+    for (const deadline of [null, undefined, "not a date"]) {
+      const missing = deadlineValue({ ...props, opportunity: { ...opportunity, deadline } });
+      const label = nodes(missing).find((node) => node.props.children === "No deadline stated");
+      assert.equal(label.props.className, "text-muted");
+      assert.ok(!nodes(missing).some((node) => node.type === "time"), "no date element for a missing deadline");
+      assert.ok(nodes(missing).some((node) => node.type === "Icon" && node.props.name === "calendar"), "keeps the calendar icon");
+    }
+  }
+});
+
 test("detail Published shows the exact date, or Hiring all year round past the threshold", () => {
   const published = (posted_at) => {
     const tree = nodes(detailView.OpportunityDetailView({ opportunity: { ...opportunity, posted_at }, assessment: null }));
@@ -862,7 +885,7 @@ test("a late catalog response never replaces the selected Saved or Applied listi
       },
     },
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
-    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
@@ -937,7 +960,7 @@ test("nothing is selected on load; details open only after a card is clicked", a
       },
     },
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
-    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
@@ -1021,7 +1044,7 @@ async function detailPanelHarness() {
       },
     },
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
-    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
@@ -1138,7 +1161,7 @@ test("opening and closing the panel keeps the clicked card in place on screen", 
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
     react: { useSyncExternalStore: (_s, snapshot) => snapshot(), useRef: (current) => ({ current }), useState: selectionState().useState, useEffect() {} },
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
-    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
@@ -1299,8 +1322,8 @@ test("Match Score uses the final backend value and separates fit, gaps, points a
   assert.ok(capped.some((node) => node.type === "p" && [node.props.children].flat().join("") === cap + ", so the score is slightly lower."));
   assert.ok(capped.some((node) => node.type === "summary" && node.props.children === "Score breakdown"));
   assert.deepEqual(capped.filter((node) => node.type === "li").map((node) => node.props.children), [...positive, gap]);
-  assert.deepEqual(capped.filter((node) => node.type === "dd").map((node) => node.props.children),
-    ["30 points", "25 points", "0 points"]); // interests no longer count toward the score
+  assert.deepEqual(capped.filter((node) => node.type === "dd" && typeof node.props.children === "string").map((node) => node.props.children),
+    ["30 points", "25 points", "0 points"]); // breakdown values only (the At a glance deadline is not a score); interests no longer count toward the score
   assert.ok(!text(capped, "AI similarity"));
 
   // Current API: the requirement checks replace the reason lists and the breakdown.
@@ -1324,7 +1347,7 @@ test("Match Score uses the final backend value and separates fit, gaps, points a
   const evaluated = render({ score: 12, components: { skills: 12, ai: 0 },
     reasons: ["AI similarity: 0.00 (embeddings)"] });
   assert.ok(text(evaluated, "AI similarity"));
-  assert.deepEqual(evaluated.filter((node) => node.type === "dd").map((node) => node.props.children),
+  assert.deepEqual(evaluated.filter((node) => node.type === "dd" && typeof node.props.children === "string").map((node) => node.props.children),
     ["12 points", "0 points"]);
   assert.ok(text(evaluated, "No positive match reasons were provided for this opportunity."));
 });
@@ -1392,7 +1415,7 @@ test("switching cards scopes both Copilot surfaces and ignores the earlier in-fl
         }
       },
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },

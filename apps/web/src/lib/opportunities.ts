@@ -8,6 +8,8 @@ export function opportunityTypeLabel(value: string) {
 export function officialOpportunityUrl(value: string): string | null {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
+/** Shown, in muted text, wherever a posting's deadline is missing; the field is never hidden. */
+export const NO_DEADLINE_LABEL = "No deadline stated";
 /** Postings older than this many days (about six months) read "Hiring all year round" instead of their age. */
 export const HIRING_ALL_YEAR_AFTER_DAYS = 183;
 /** Whole days since posted_at (0 for future dates); undefined when the date is unknown. */
