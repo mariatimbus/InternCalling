@@ -38,7 +38,7 @@ function Gauge({ score, label }: { score: number | null; label: string }) {
 }
 
 /** ATS-style check of the student's profile against one job, with tailored CV and cover letter PDFs. */
-export function AtsPanel({ jobId, transport }: { jobId: string; transport?: typeof fetch }) {
+export function AtsPanel({ jobId, title, organization, transport }: { jobId: string; title?: string; organization?: string; transport?: typeof fetch }) {
   const [keywords, setKeywords] = useState<string[]>(() => loadKeywords(jobId));
   const [typed, setTyped] = useState("");
   const [report, setReport] = useState<AtsReport | null>(null);
@@ -64,8 +64,10 @@ export function AtsPanel({ jobId, transport }: { jobId: string; transport?: type
   async function download(kind: DocumentKind) {
     setBusy(kind); setMessage("");
     try {
-      const url = URL.createObjectURL(await tailoredPdf(jobId, kind, keywords, transport));
-      const link = Object.assign(document.createElement("a"), { href: url, download: `${kind}.pdf` });
+      const { blob, filename } = await tailoredPdf(jobId, kind, keywords, transport, { company: organization, title });
+      const url = URL.createObjectURL(blob);
+      // "CV - <Full name> - <Company> - <Job title>.pdf", as the proxy names it.
+      const link = Object.assign(document.createElement("a"), { href: url, download: filename });
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setMessage(kind === "resume" ? "Your tailored CV is downloading." : "Your cover letter is downloading.");

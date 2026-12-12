@@ -51,7 +51,7 @@ test("private PDF adapter uploads bytes with replacement scope, fetches privatel
 test("tailored PDF download requests persisted export metadata and its actual private file",async()=>{
   const calls=[];const service=createProfileServices({urls:{createObjectURL:()=>"blob:approved",revokeObjectURL:()=>{}},transport:async path=>{calls.push(path);return path.endsWith("/file")?new Response("%PDF-approved",{headers:{"Content-Type":"application/pdf"}}):response({id:uuid,draft:{id:uuid,revision:"2"},status:"ready"});}});
   const value=await service.tailoring.download(uuid,{signal:new AbortController().signal});
-  assert.equal(value.content,"approved-resume");assert.equal(value.access.kind,"authenticated");
+  assert.equal(value.content,"approved-resume");assert.equal(value.access.kind,"authenticated");assert.equal(value.filename,undefined,"no Content-Disposition: no name");
   assert.deepEqual(calls,[`/api/backend/workspace/tailoring/export/${uuid}`,`/api/backend/workspace/tailoring/export/${uuid}/file`]);
 });
 
@@ -100,16 +100,77 @@ test("ATS check and tailored PDFs go through the proxy; other document kinds do 
   assert.match(documentError("pdf_renderer_unavailable"), /starting up/);
 
   let upstream;
-  const pdf = async (url) => { upstream = url; return new Response("%PDF-1.7", { headers: { "Content-Type": "application/pdf" } }); };
+  // The job lookup for the file name answers with a PDF here, so it finds nothing.
+  const pdf = async (url) => { if (!url.pathname.startsWith("/api/v1/opportunities/")) upstream = url; return new Response("%PDF-1.7", { headers: { "Content-Type": "application/pdf" } }); };
   for (const kind of ["resume", "cover-letter"]) {
     const path = ["workspace", "documents", uuid, kind];
     const result = await workspaceProxy(proxyRequest(path.join("/"), "POST", { Origin: origin, "Content-Type": "application/json" }, "{}"), path, deps(pdf));
     assert.equal(result.status, 200);
     assert.equal(upstream.href, `https://api.example/api/v1/${path.join("/")}`);
-    assert.equal(result.headers.get("content-disposition"), `inline; filename="${kind}.pdf"`);
+    const fallback = kind === "resume" ? "CV.pdf" : "Cover letter.pdf";
+    assert.equal(result.headers.get("content-disposition"), `inline; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(fallback)}`, "no job found: the plain name");
   }
   const essay = ["workspace", "documents", uuid, "essay"];
   assert.equal((await workspaceProxy(proxyRequest(essay.join("/"), "POST", { Origin: origin, "Content-Type": "application/json" }, "{}"), essay, deps(pdf))).status, 404);
+});
+
+test("tailored PDFs are named for the job and the verified full name, in the proxy header and in the download links", async () => {
+  const jobId = "00000000-0000-4000-8000-0000000000aa", exportId = "00000000-0000-4000-8000-0000000000bb", draftId = "00000000-0000-4000-8000-0000000000cc";
+  const calls = [];
+  const transport = async (url, init) => {
+    calls.push([url.pathname, init.method ?? "GET", init.headers.Authorization]);
+    if (url.pathname === `/api/v1/opportunities/${jobId}`) return Response.json({ id: jobId, title: "Data Intern / Summer", organization: "Zürich Café AG" });
+    if (url.pathname === `/api/v1/workspace/tailoring/export/${exportId}`) return Response.json({ id: exportId, draft: { id: draftId, revision: "2" }, status: "ready" });
+    if (url.pathname === `/api/v1/workspace/tailoring/generation/${draftId}`) return Response.json({ id: draftId, scope: { job: { id: jobId, revision: "1" } } });
+    return new Response("%PDF-1.7", { headers: { "Content-Type": "application/pdf" } });
+  };
+  const named = { ...deps(transport), fullName: async () => "Ștefania Țăranu" };
+  const expected = (prefix) => `${prefix} - Ștefania Țăranu - Zürich Café AG - Data Intern Summer.pdf`;
+  for (const [kind, prefix] of [["resume", "CV"], ["cover-letter", "Cover letter"]]) {
+    const path = ["workspace", "documents", jobId, kind];
+    const result = await workspaceProxy(proxyRequest(path.join("/"), "POST", { Origin: origin, "Content-Type": "application/json" }, "{}"), path, named);
+    const header = result.headers.get("content-disposition");
+    assert.equal(header, `inline; filename="${expected(prefix).normalize("NFKD").replace(/\p{M}/gu, "")}"; filename*=UTF-8''${encodeURIComponent(expected(prefix))}`);
+    assert.equal(await result.text(), "%PDF-1.7", "the PDF itself is untouched");
+  }
+  assert.ok(calls.filter(([path]) => path.startsWith("/api/v1/opportunities/")).every(([, method, auth]) => method === "GET" && auth === "Bearer verified-session-token"), "the job is read with the verified token");
+  // The approved export: export -> its draft -> the draft's job.
+  const exportPath = ["workspace", "tailoring", "export", exportId, "file"];
+  const exported = await workspaceProxy(proxyRequest(exportPath.join("/")), exportPath, named);
+  assert.match(exported.headers.get("content-disposition"), new RegExp(`filename\\*=UTF-8''${encodeURIComponent(expected("CV")).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  // No full name, or a failed job lookup: those segments are left out, and the download still works.
+  const anonymous = await workspaceProxy(proxyRequest(["workspace", "documents", jobId, "resume"].join("/"), "POST", { Origin: origin, "Content-Type": "application/json" }, "{}"), ["workspace", "documents", jobId, "resume"], { ...deps(transport), fullName: async () => null });
+  assert.match(anonymous.headers.get("content-disposition"), /filename="CV - Zurich Cafe AG - Data Intern Summer\.pdf"/);
+  const down = async (url, init) => url.pathname.startsWith("/api/v1/opportunities/") ? new Response("<html>", { status: 502 }) : transport(url, init);
+  const unknown = await workspaceProxy(proxyRequest(["workspace", "documents", jobId, "resume"].join("/"), "POST", { Origin: origin, "Content-Type": "application/json" }, "{}"), ["workspace", "documents", jobId, "resume"], { ...deps(down), fullName: async () => { throw new Error("auth down"); } });
+  assert.equal(unknown.status, 200);
+  assert.match(unknown.headers.get("content-disposition"), /filename="CV\.pdf"/);
+  // The uploaded (not tailored) resume keeps its plain name and makes no extra request.
+  const before = calls.length;
+  const uploaded = await workspaceProxy(proxyRequest(`workspace/resume/${uuid}/file`), ["workspace", "resume", uuid, "file"], named);
+  assert.equal(uploaded.headers.get("content-disposition"), 'inline; filename="resume.pdf"');
+  assert.equal(calls.length, before + 1);
+
+  // The links use the proxy's name; without one, the job's company and title.
+  const { tailoredPdf } = load(new URL("../src/lib/ats.ts", import.meta.url));
+  const header = `inline; filename="CV - Ana.pdf"; filename*=UTF-8''CV%20-%20%C8%98tefania.pdf`;
+  const fromProxy = await tailoredPdf(jobId, "resume", [], async () => new Response("%PDF", { headers: { "Content-Type": "application/pdf", "Content-Disposition": header } }));
+  assert.equal(fromProxy.filename, "CV - Ștefania.pdf");
+  assert.equal(await fromProxy.blob.text(), "%PDF");
+  const fallback = await tailoredPdf(jobId, "cover-letter", [], async () => new Response("%PDF", { headers: { "Content-Type": "application/pdf" } }), { company: "Acme", title: "Intern" });
+  assert.equal(fallback.filename, "Cover letter - Acme - Intern.pdf");
+  const service = createProfileServices({ urls: { createObjectURL: () => "blob:approved", revokeObjectURL: () => {} }, transport: async (path) => path.endsWith("/file")
+    ? new Response("%PDF-approved", { headers: { "Content-Type": "application/pdf", "Content-Disposition": header } })
+    : response({ id: uuid, draft: { id: uuid, revision: "1" }, approvalId: uuid, status: "ready" }) });
+  assert.equal((await service.tailoring.download(uuid, { signal: new AbortController().signal })).filename, "CV - Ștefania.pdf");
+  const ats = readFileSync(new URL("../src/components/jobs/ats-panel.tsx", import.meta.url), "utf8");
+  assert.match(ats, /download: filename \}/);
+  assert.doesNotMatch(ats, /`\$\{kind\}\.pdf`/);
+  const flow = readFileSync(new URL("../src/components/profile/resume-tailoring-flow.tsx", import.meta.url), "utf8");
+  assert.match(flow, /state\.download\.filename\?\?documentFileName\(\{kind:"resume",company:context\?\.job\.organization,title:context\?\.job\.title\}\)/);
+  assert.doesNotMatch(flow, /approved-resume\.pdf/);
+  const entry = readFileSync(new URL("../src/components/jobs/tailoring-entry-point.tsx", import.meta.url), "utf8");
+  assert.match(entry, /<AtsPanel jobId=\{jobId\} title=\{title\} organization=\{organization\} \/>/);
 });
 
 test("ATS headline guides the next step and added keywords persist per job", () => {
