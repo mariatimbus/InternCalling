@@ -362,6 +362,12 @@ Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the 
 
 Use the existing outline SVG icon family for facts and navigation. Shared segmented links use color-only transitions (`150ms`) when motion is allowed; opportunity cards also restrict their transition to colors under the motion-safe condition. No new background animation is part of this system.
 
+**Tailored document names.** A tailored CV downloads as "CV - <Full name> - <Company> - <Job title>.pdf" and a cover letter as "Cover letter - <Full name> - <Company> - <Job title>.pdf". One helper builds them: `documentFileName` in `lib/document-filename.ts`.
+- It keeps letters (with diacritics), digits, spaces and `. _ -`; anything else becomes a space and spaces collapse.
+- A missing full name, company or title drops its segment. The job title is shortened first, so a name never exceeds 120 characters. With nothing known it is "CV.pdf".
+- The full name is the verified account's `full_name`. The company and title come from the posting the document was made for.
+- The workspace proxy sends the name in `Content-Disposition` for every tailored PDF route, with an ASCII `filename` fallback and the exact UTF-8 name in `filename*` (RFC 5987). The download links use that name, or build it from the job's company and title when the header has none.
+
 **Locations.** A posting's location always reads through one helper, `locationLabel` in `lib/location.ts`: the city and the ISO country with the country name in English ("Almelo, Netherlands", never the raw "Almelo, Overijssel, Nederland"), followed by "Remote" for a remote posting. Without a city and a country, the raw location text is shown. Cards, the job page and the review queue all use it.
 
 **Flags.** A country flag replaces the location pin (it is never added beside it):

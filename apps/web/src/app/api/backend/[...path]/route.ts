@@ -17,6 +17,10 @@ async function handle(request: Request, context: Context) {
         const { data, error } = await auth.client.auth.getSession();
         return error ? null : data.session?.access_token ?? null;
       },
+      fullName: async () => {
+        const auth = await getVerifiedAuth();
+        return auth.kind === "signed-in" ? auth.user.fullName : null;
+      },
     });
   } catch {
     return Response.json({ error: { code: "configuration", message: "The profile service is not configured." } },

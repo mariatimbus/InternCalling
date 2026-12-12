@@ -6,6 +6,7 @@ import { CertificateConflict, type Certificate, type CertificateDraft } from "./
 import { HonourConflict, type Honour, type HonourDraft } from "./honours";
 import { LanguageConflict, LanguageDuplicate, type Language, type LanguageDraft } from "./languages";
 import { PublicationConflict, type Publication, type PublicationDraft } from "./publications";
+import { filenameFromDisposition } from "./document-filename";
 import { ResumePdfConflict, isResumeMetadata, type ResumeAccess, type ResumePdfService } from "./resume-pdf";
 import { ResumeReviewConflict, ResumeReviewRejected, type ResumeReviewService } from "./resume-review";
 import { TailoringConflict, TailoringRejected, type ResumeTailoringService, type TailoringExport } from "./resume-tailoring";
@@ -44,7 +45,13 @@ export function createProfileServices(options: { transport?: typeof fetch; chang
       return undefined as T;
     }
     let value: unknown;
-    try { value = init.binary ? await response.blob() : await response.json(); }
+    try {
+      if (init.binary) {
+        // A named PDF (a tailored CV) keeps the proxy's file name, for the download link.
+        const blob = await response.blob(), name = filenameFromDisposition(response.headers?.get("content-disposition"));
+        value = name && typeof File === "function" ? new File([blob], name, { type: blob.type }) : blob;
+      } else value = await response.json();
+    }
     catch { throw new ApiError(502, "invalid_response"); }
     if (init.validate && !init.validate(value)) throw new ApiError(502, "invalid_response");
     if (signature) pending.delete(signature);
@@ -127,8 +134,9 @@ export function createProfileServices(options: { transport?: typeof fetch; chang
     exportStatus: (id, { signal }) => tailorCall(`/tailoring/export/${encodeURIComponent(id)}`, { signal }),
     async download(id, { signal }) {
       const job = await tailorCall<TailoringExport>(`/tailoring/export/${encodeURIComponent(id)}`, { signal });
-      const access = privateAccess(await tailorCall<Blob>(`/tailoring/export/${encodeURIComponent(id)}/file`, { signal, binary: true }));
-      return { exportId: id, draft: job.draft, content: "approved-resume", access };
+      const file = await tailorCall<Blob>(`/tailoring/export/${encodeURIComponent(id)}/file`, { signal, binary: true });
+      const access = privateAccess(file);
+      return { exportId: id, draft: job.draft, content: "approved-resume", access, ...(typeof File === "function" && file instanceof File ? { filename: file.name } : {}) };
     },
   };
   const manual: CvOnboardingServices["manual"] = {
