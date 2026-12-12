@@ -46,7 +46,7 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
     "@/components/jobs/match-score": { MatchScore: "MatchScore" }, "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": badge,
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/components/ui/icon": { Icon: "Icon" }, "@/lib/opportunities": await load("../src/lib/opportunities.ts"),
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/components/ui/icon": { Icon: "Icon" }, "@/lib/opportunities": await load("../src/lib/opportunities.ts"),
     "@/lib/profile-skills": await load("../src/lib/profile-skills.ts"),
     "@/lib/opportunity-copilot": await load("../src/lib/opportunity-copilot.ts", { "./match-reasons": await load("../src/lib/match-reasons.ts") }),
     "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "Entry" },
@@ -77,6 +77,7 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
       location: "City", skills: [{ id: "skill", name: "Python" }], degree_level: "master", study_year: [1],
       posted_at: "2026-10-08T00:00:00Z", deadline: "2026-11-02", is_active: false };
     const tree = RecommendedJobs({ items: [{ opportunity: job, match: { score: 72, eligibility: "eligible", reasons: ["Reason"] } }] });
+    assert.equal(nodes(tree).find((node) => node.type === "JobCard").props.job.companyHref, "/companies/stripe", "Jobs cards link to the workspace company page");
     const briefs = nodes(tree).filter((node) => node.type === detail.OpportunityDetailView);
     assert.equal(briefs.length, 2);
     for (const brief of briefs) {
@@ -91,7 +92,8 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
         assert.match(text(source), /View official listing/);
         assert.ok(nodes(source).some((node) => node.props.name === "external-link"));
       }
-      assert.equal(content.find((node) => node.type === "Link").props.href, "/opportunities/job");
+      assert.ok(content.some((node) => node.type === "Link" && node.props.href === "/opportunities/job"));
+      assert.ok(content.some((node) => node.type === "Link" && node.props.href === "/companies/stripe"), "inside Jobs the company name links to the workspace company page");
       assert.equal(content.find((node) => node.type === "CompanyAvatar").props.initials, "S");
       assert.ok(content.some((node) => node.props.children === "72/100"));
       assert.ok(content.some((node) => node.props.children === "Eligible"));

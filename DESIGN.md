@@ -270,6 +270,33 @@ Use a warm-white table with filename and file icon leading, subdued metadata col
 
 Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the next page by itself as the list end nears. Normally there is no button, only a status line with "Loading more opportunities…" beside a small spinner that turns only through `motion-safe:`. After an error it shows an alert and a "Try again" button. Where IntersectionObserver is missing, a "Load more opportunities" button remains as the fallback.
 
+### Company Pages
+
+`/companies` follows `docs/design/companies-mockup.dc.html` and `/companies/[slug]` follows `company-mockup.dc.html`. The data is temporary: `lib/companies.ts` (server-only) reads the public catalog `100` postings a page, at most `MAX_COMPANY_CATALOG_PAGES` pages, through the cached public client (one-hour revalidation), and groups postings by organization (trim, spacing and case ignored). It will be replaced by a companies endpoint in the API. Slugs come from `lib/company-slug.ts`: lowercase, no diacritics, other characters become `-`. No company description is shown, because the catalog has none. A website domain appears only when it is verified (the posting or the employer registry); it opens in a new tab and says so to screen readers.
+- **Directory:**
+  - "Companies hiring now" with the real company count;
+  - one GET form: search (full width below `1024px`), "Sort by" (Most open roles, Name A–Z, Posted most recently) and Search;
+  - country pills with company counts, using the same pill styles as Explore (`components/explore/filter-controls.tsx`); below `1024px` they scroll sideways inside the gutter;
+  - an `aria-live` "N companies" heading;
+  - a grid of 4, 3, 2 or 1 columns with the one-time `Reveal`. Each tile is a single link with `liftOnHover`: logo or initials, name, domain, a large open-role count, places and the latest posted label;
+  - an empty state with "Clear filters" and an error state as on Explore.
+- **Profile:**
+  - a "Companies ›" breadcrumb;
+  - a flat panel-radius card: logo (`CompanyAvatar size="lg"`), name, domain and cities, plus the figures Open roles, Countries and Latest posting. Below `1024px` the card stacks: logo and name on top, the figures on a wrapping row underneath;
+  - "Open roles at …" in compact opportunity tiles with `showCompany={false}`: no logo or company name, only type and posted label;
+  - a "Back to all companies" button, full width below `1024px`;
+  - a "Do you fit …'s roles?" band on the navigation-track tone, with the button under the text below `1024px`;
+  - the official-source note.
+- **One address, adapted to the session:** both pages live in the `(companies)` route group. Its layout imports the `(public)` and `(workspace)` layouts and picks one with `getCompanyViewer()` (`lib/company-viewer.ts`, cached per request): a signed-in account with a completed profile gets the AppShell, everyone else (visitors, and accounts that have not finished onboarding) gets the public frame. There is no redirect and no second copy of the pages; `/jobs/companies*` no longer exists.
+  - Signed in, the directory is the same `CompanyDirectory` with the same parameters. It adds "Best match for you" as the default sort, and on each card "Best match N%" (or "No match score yet" when the profile has no skills from a CV), then "N open roles", followed by "· N not eligible" only when some roles are `not_eligible`. There is no eligible count: most postings are `review`, `possibly_eligible` or `unknown`, so it read as zero everywhere.
+  - These figures come from one paged read of `/api/v1/opportunities/recommended` (`include_ineligible=true`, `100` a page, at most `MAX_RECOMMENDATION_PAGES` in total, `lib/company-matches.ts`), never one request per company, so expired postings are left out exactly as on Jobs. This is temporary until the API offers a company summary.
+  - The signed-in profile uses the same `CompanyHeader` with Open roles, Countries, Latest posting and "Your best match", all from the recommendations. Its roles render exactly as on Jobs, through `RecommendedJobs`: match score, Save, eligibility, the detail panel that closes on X, Escape or a second click, and the drawer on mobile. The roles are the recommendations searched by the company name and kept only when the organization matches exactly.
+  - In the sidebar and drawer, "Companies" leads to `/companies`; it is active only on `/companies*`, and Jobs only on `/jobs*`.
+- **Links into the pages:**
+  - "Companies" sits in the public header between Explore and Sign in (`aria-current="page"` on the page itself, `"true"` inside the section);
+  - company names link to their page on compact opportunity tiles (raised above the tile's cover link), on Jobs cards and in the job detail view. They always lead to `/companies/<slug>` (`companyHref(name)`), which adapts to the session;
+  - in the landing band, only companies that have a page link to it; the hidden copy's links stay out of the tab order, and focus inside the band pauses it.
+
 ### Motion and Icons
 
 Use the existing outline SVG icon family for facts and navigation. Shared segmented links use color-only transitions (`150ms`) when motion is allowed; opportunity cards also restrict their transition to colors under the motion-safe condition. No new background animation is part of this system.

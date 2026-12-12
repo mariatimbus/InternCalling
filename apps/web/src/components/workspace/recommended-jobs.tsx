@@ -12,6 +12,7 @@ import { degreeLabels, safeJobSource, studyYears } from "@/components/jobs/oppor
 import { OpportunityDetailView, opportunityDisplayDate } from "@/components/jobs/opportunity-detail-view";
 import type { OpportunityAssessment } from "@/lib/api/opportunity-assessment";
 import { companyLogoUrl as logoFor } from "@/lib/company-logo";
+import { companyHref } from "@/lib/company-slug";
 import { organizationLogo } from "@/lib/organization-logo";
 import { topReason } from "@/lib/match-reasons";
 
@@ -27,6 +28,8 @@ function summary({ opportunity: job, match, companyLogoUrl }: RankedOpportunity)
   // The card metadata already says when it was posted.
   return { ...card, postedLabel: "", initials: job.organization?.trim() ? card.initials : "–",
     companyLogoUrl: companyLogoUrl ?? logoFor("url" in job ? job.company_domain : null, "source" in job ? job.source : null) ?? organizationLogo(job.organization),
+    // The company page adapts to the session, so a signed-in student sees their match there.
+    companyHref: companyHref(job.organization),
     matchScore: match?.score ?? null, eligibility: match?.eligibility ?? "unknown", matchReason: topReason(match?.reasons), matchRequirements: match?.requirements };
 }
 function cardMetadata(job: RankedOpportunity["opportunity"]) {

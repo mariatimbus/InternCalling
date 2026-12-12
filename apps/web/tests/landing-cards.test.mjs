@@ -39,6 +39,7 @@ async function landing(result) {
     "@/components/landing/view-all-link": { ViewAllLink: "ViewAllLink" },
     "@/components/landing/reveal": { Reveal: "Reveal" },
     "@/lib/landing-companies": { uniqueCompanies: () => [] },
+    "@/lib/companies": { getCompanyDirectory: async () => ({ companies: [] }) },
     "@/lib/api/catalog": {
       getPublicCatalog: async (options) => { calls.push(options); if (result instanceof Error) throw result; return result; },
       getPublicCounts: async () => null,
@@ -98,7 +99,7 @@ const cardModule = async () => load("../src/components/jobs/public-opportunity-c
   "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "default-card" },
   "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" },
   "@/lib/opportunities": await load("../src/lib/opportunities.ts"),
-  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null },
+  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null },
 });
 const hoverClasses = ["hover:border-primary", "motion-safe:transition-[translate,border-color]", "motion-safe:duration-200", "motion-safe:hover:-translate-y-1"];
 

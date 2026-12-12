@@ -9,22 +9,26 @@ import { Reveal } from "@/components/landing/reveal";
 import { ViewAllLink } from "@/components/landing/view-all-link";
 import { uniqueCompanies } from "@/lib/landing-companies";
 import { getPublicCatalog, getPublicCounts } from "@/lib/api/catalog";
+import { getCompanyDirectory } from "@/lib/companies";
 export const dynamic = "force-dynamic";
 
 /** Newest postings shown under "Opportunities to explore", taken from the hero's page. */
 const LANDING_OPPORTUNITY_COUNT = 6;
 
 export default async function Home() {
-  // Two reads: counts for the map, and one newest-first page that feeds the hero, the company band and the opportunity grid.
-  const [counts, latest] = await Promise.all([
+  // Counts for the map, and one newest-first page that feeds the hero, the company band and the opportunity grid.
+  // The company directory (cached catalog pages) only decides which names in the band link to a company page.
+  const [counts, latest, directory] = await Promise.all([
     getPublicCounts().catch(() => null),
     getPublicCatalog({ pageSize: 30 }).catch(() => null),
+    getCompanyDirectory().catch(() => null),
   ]);
+  const pageSlugs = new Set(directory?.companies.map((company) => company.slug));
   const newest = latest?.items.slice(0, LANDING_OPPORTUNITY_COUNT) ?? [];
   return (
     <>
       <LandingHero counts={counts} latest={latest} openTotal={latest?.total ?? null} />
-      <CompanyMarquee companies={uniqueCompanies(latest?.items ?? [])} />
+      <CompanyMarquee companies={uniqueCompanies(latest?.items ?? [], undefined, pageSlugs)} />
       <MatchingSection />
       <section aria-labelledby="opportunities-heading" className="pt-14 pb-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">

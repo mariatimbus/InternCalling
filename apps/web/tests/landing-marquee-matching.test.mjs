@@ -25,7 +25,8 @@ const text = (tree) => [tree?.props?.children].flat(Infinity).map((child) => typ
 
 const companyLogo = await load("../src/lib/company-logo.ts");
 const organizationLogo = await load("../src/lib/organization-logo.ts", { "./company-logo": companyLogo });
-const companies = await load("../src/lib/landing-companies.ts", { "./company-logo": companyLogo, "./organization-logo": organizationLogo });
+const companySlugModule = await load("../src/lib/company-slug.ts");
+const companies = await load("../src/lib/landing-companies.ts", { "./company-logo": companyLogo, "./organization-logo": organizationLogo, "./company-slug": companySlugModule });
 const demo = await load("../src/lib/match-demo.ts");
 
 test("the band lists unique companies in first-seen order with card-style logos and initials", () => {
@@ -54,7 +55,7 @@ async function marqueeHarness({ reduced = false } = {}) {
   let cursor = 0;
   const react = { useState(initial) { const slot = cursor++; if (!(slot in slots)) slots[slot] = initial; return [slots[slot], (next) => { slots[slot] = typeof next === "function" ? next(slots[slot]) : next; }]; } };
   const { CompanyMarquee } = await load("../src/components/landing/company-marquee.tsx", {
-    react, "react/jsx-runtime": runtime, "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" },
+    react, "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true }, "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "./use-reduced-motion": { usePrefersReducedMotion: () => reduced },
   });
   return (companies) => { cursor = 0; return nodes(CompanyMarquee({ companies })); };
@@ -248,6 +249,7 @@ test("the matching section has the mockup heading, copy and three points", async
 test("the public layout keeps header, footer and pages in one column and lets only full-bleed children span the width", async () => {
   const { default: PublicLayout } = await load("../src/app/(public)/layout.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" },
+    "@/components/navigation/public-nav": { PublicNav: "PublicNav" },
   });
   const tree = nodes(PublicLayout({ children: "page" }));
   const column = "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-14";

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getPublicCatalog, getPublicCounts } from "@/lib/api/catalog";
 import { activeFilters, catalogSummary, countryOptions, popularCountryPills, readExploreFilters, remotePill, sheetFilterCount, typePills,
-  type ExploreFilters, type ExploreQuery, type FilterPill } from "@/lib/explore-filters";
+  type ExploreFilters, type ExploreQuery } from "@/lib/explore-filters";
 import { ExploreResults } from "@/components/jobs/explore-results";
 import { ExploreFilterSheet } from "@/components/explore/explore-filter-sheet";
+import { Pill, SearchInput } from "@/components/explore/filter-controls";
 import { ErrorState } from "@/components/ui/error-state";
 import { fieldControl } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -11,18 +12,6 @@ import { loadExplorePage } from "./load-more-action";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Explore opportunities | InternCalling" };
-
-const pillBase = "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium motion-safe:transition-colors motion-safe:duration-200";
-const pillIdle = "border-border bg-surface text-foreground hover:border-primary";
-const pillCurrent = "border-primary bg-primary text-on-primary hover:bg-primary-hover";
-
-/** A filter pill is a plain link (works without JavaScript); the selected one carries aria-current and clears its filter. */
-function Pill({ pill }: { pill: FilterPill }) {
-  return <Link href={pill.href} prefetch={false} aria-current={pill.current ? "true" : undefined} className={`${pillBase} ${pill.current ? pillCurrent : pillIdle}`}>
-    {pill.label}
-    {pill.n !== null && <span className={`tabular-nums text-xs ${pill.current ? "text-on-primary" : "text-muted"}`}>{pill.n}</span>}
-  </Link>;
-}
 
 /** The other filters ride along when one form submits only part of them. */
 function HiddenFilters({ filters, keep }: { filters: ExploreFilters; keep: ("search" | "type" | "country" | "remote")[] }) {
@@ -32,14 +21,6 @@ function HiddenFilters({ filters, keep }: { filters: ExploreFilters; keep: ("sea
     {keep.includes("country") && filters.country && <input type="hidden" name="country" value={filters.country} />}
     {keep.includes("remote") && filters.remote && <input type="hidden" name="remote" value="1" />}
   </>;
-}
-
-function SearchInput({ id, defaultValue }: { id: string; defaultValue: string }) {
-  return <div className="relative min-w-0 flex-1">
-    <label htmlFor={id} className="sr-only">Search opportunities</label>
-    <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-    <input id={id} name="q" type="search" placeholder="Role, company or skill" maxLength={200} defaultValue={defaultValue} className={`${fieldControl} ps-9`} />
-  </div>;
 }
 
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<ExploreQuery> }) {

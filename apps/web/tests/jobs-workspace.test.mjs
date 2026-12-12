@@ -47,7 +47,7 @@ const detailView = await load("../src/components/jobs/opportunity-detail-view.ts
   "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
   "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
   "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/button": { Button: "Button" },
-  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts")).hiringAllYearLabel },
+  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts")).hiringAllYearLabel },
   "@/lib/profile-skills": profileSkillsApi,
   "@/lib/opportunity-copilot": copilotModel,
   "@/components/jobs/opportunity-details": detailUi,
@@ -501,7 +501,7 @@ test("the card shows pending, blocks repeated clicks, and only displays the conf
       useRef: (initial) => initial instanceof Set ? lock : { current: initial },
       useEffect: () => {},
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: () => ({}), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: () => ({}), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/jobs/match-score": { MatchScore: "MatchScore" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": { Badge: "Badge" },
@@ -575,7 +575,7 @@ test("cards omit unknown metadata and keep official links, selection and Save in
   const hooks = selectionState();
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
     react: { useSyncExternalStore: (_subscribe, snapshot) => snapshot(), useState: hooks.useState, useEffect: () => {}, useRef: (current) => ({ current }) },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": {
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": {
       NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ title: job.title, company: "Fixture" }), opportunityTypeLabel: (type) => type,
       postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined,
     },
@@ -695,7 +695,7 @@ test("company avatars keep a fixed frame, reject unsupported URLs and recover wh
 
 test("compact cards retain long metadata, meaningful eligibility and top-row actions", async () => {
   const { OpportunityCardContent, opportunityCardClasses } = await load("../src/components/jobs/opportunity-card-content.tsx", {
-    "./match-requirements": { MatchChips: "MatchChips" },
+    "./match-requirements": { MatchChips: "MatchChips" }, "next/link": { default: "Link" },
     "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/button": { Button: "Button" },
     "./company-mark": { CompanyMark: "CompanyMark" }, "./company-avatar": { CompanyAvatar: "CompanyAvatar" },
     "./eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "./match-score": { MatchScore: "MatchScore" },
@@ -708,7 +708,13 @@ test("compact cards retain long metadata, meaningful eligibility and top-row act
   const compact = nodes(OpportunityCardContent({ job, density: "compact", action }));
   assert.deepEqual(compact.find((node) => node.type === "CompanyAvatar").props,
     { companyName: job.company, initials: "QU", logoUrl: job.companyLogoUrl, size: "sm" });
-  assert.ok(compact.some((node) => node.props.children === job.company));
+  // The company name renders through the CompanyName helper: plain text without a company page, a link with one.
+  const company = compact.find((node) => typeof node.type === "function" && node.props.job === job);
+  assert.equal(company.type(company.props).props.children, job.company);
+  assert.equal(company.type(company.props).type, "span");
+  const linked = company.type({ ...company.props, job: { ...job, companyHref: "/jobs/companies/acme" } });
+  assert.deepEqual([linked.type, linked.props.href, linked.props.children], ["Link", "/jobs/companies/acme", job.company]);
+  assert.match(linked.props.className, /relative z-10/, "above the card's cover button");
   assert.ok(compact.some((node) => node.props.children === location));
   assert.equal(compact.find((node) => node.type === "MatchScore").props.score, 84);
   assert.ok(compact.findIndex((node) => node.type === "TrackerBadge") < compact.findIndex((node) => node.type === "EligibilityBadge"));
@@ -907,7 +913,7 @@ test("a late catalog response never replaces the selected Saved or Applied listi
         }
       },
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
@@ -982,7 +988,7 @@ test("nothing is selected on load; details open only after a card is clicked", a
         }
       },
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
@@ -1066,7 +1072,7 @@ async function detailPanelHarness() {
         }
       },
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
@@ -1183,7 +1189,7 @@ test("opening and closing the panel keeps the clicked card in place on screen", 
   t.after(() => { globalThis.requestAnimationFrame = previous.raf; });
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
     react: { useSyncExternalStore: (_s, snapshot) => snapshot(), useRef: (current) => ({ current }), useState: selectionState().useState, useEffect() {} },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
@@ -1438,7 +1444,7 @@ test("switching cards scopes both Copilot surfaces and ignores the earlier in-fl
         }
       },
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
