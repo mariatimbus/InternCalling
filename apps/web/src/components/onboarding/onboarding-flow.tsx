@@ -5,6 +5,7 @@ import type { ActionState } from "@/lib/auth/action-state";
 import { validateOnboarding, type OnboardingDraft } from "@/lib/onboarding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GraduationYearSelect } from "@/components/ui/graduation-year-select";
 import { Icon } from "@/components/ui/icon";
 
 const steps = [
@@ -55,7 +56,8 @@ export function OnboardingFlow({ initial, suggestions, submitAction = finishOnbo
           <div className="flex items-end gap-2"><Input label="Search or add a skill" type="search" value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} wrapperClassName="min-w-0 flex-1" /><Button variant="secondary" onClick={() => addSkill(query)} disabled={!query.trim()}>Add</Button></div>
           {draft.skills.length > 0 && <ul aria-label="Selected skills" className="flex flex-wrap gap-2">{draft.skills.map((skill) => <li key={skill}><Button variant="secondary" size="sm" onClick={() => setDraft({ ...draft, skills: draft.skills.filter((item) => item !== skill) })} aria-label={`Remove ${skill}`}>{skill}<span aria-hidden="true">×</span></Button></li>)}</ul>}
           {choices.length > 0 && <div><p className="mb-3 metadata-text">Suggested skills</p><div className="flex flex-wrap gap-2">{choices.map((skill) => <Button key={skill} variant="secondary" size="sm" onClick={() => addSkill(skill)}>{skill}</Button>)}</div></div>}
-        </div> : <Input key={current.key} label={current.label} name={current.key} type={current.key === "graduation_year" ? "number" : "text"} min={current.key === "graduation_year" ? 1900 : undefined} max={current.key === "graduation_year" ? 2100 : undefined} step={current.key === "graduation_year" ? 1 : undefined} maxLength={255} required value={draft[current.key]} onChange={(event) => { setDraft({ ...draft, [current.key]: event.target.value }); setError(""); }} error={error || undefined} autoComplete={current.key === "location" ? "address-level2" : "off"} />}
+        </div> : current.key === "graduation_year" ? <GraduationYearSelect key={current.key} label={current.label} name={current.key} required value={draft[current.key]} onChange={(event) => { setDraft({ ...draft, [current.key]: event.target.value }); setError(""); }} error={error || undefined} />
+        : <Input key={current.key} label={current.label} name={current.key} type="text" maxLength={255} required value={draft[current.key]} onChange={(event) => { setDraft({ ...draft, [current.key]: event.target.value }); setError(""); }} error={error || undefined} autoComplete={current.key === "location" ? "address-level2" : "off"} />}
         {error && (current.key === "skills" || current.key === "degree_level") && <p id="step-error" role="alert" className="text-sm">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3"><Button variant="ghost" disabled={step === 0} onClick={() => go(step - 1)}>Back</Button><div className="flex gap-2">{current.key === "skills" && <Button variant="ghost" onClick={() => go(step + 1)}>Skip</Button>}<Button type="submit">Continue</Button></div></div>
       </form>}

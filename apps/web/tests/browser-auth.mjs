@@ -23,6 +23,8 @@ async function click(expression) { const point = await evaluate(`(() => { const 
 const button = (text) => `[...document.querySelectorAll('button')].find(element => element.textContent === ${JSON.stringify(text)} && element.getClientRects().length)`;
 async function press(text) { await click(button(text)); }
 async function input(selector, value) { await click(`document.querySelector(${JSON.stringify(selector)})`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: value }); }
+/** Picks a graduation year from its select (found by label); a year outside the list is added first, as a saved out-of-range value would be. */
+async function chooseYear(value) { await evaluate(`(() => { const select = [...document.querySelectorAll("select")].find((node) => node.labels?.[0]?.textContent.trim().startsWith("Graduation year")); if (![...select.options].some((option) => option.value === ${JSON.stringify(value)})) select.add(new Option(${JSON.stringify(value)}, ${JSON.stringify(value)})); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`); }
 async function viewport(width, height = 1000) { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }); }
 async function escape() { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(100); }
 /** The local services rank 14 eligible roles; Jobs shows 12 a page. */
@@ -67,7 +69,8 @@ try {
   await check("new account enters onboarding with one main landmark and one form", "document.querySelectorAll('main').length === 1 && document.querySelectorAll('form').length === 1");
   await screenshot("onboarding-desktop");
   await click("document.querySelector('input[value=bachelor]')");
-  for (const [name, value] of [["university", "Local Test University"], ["field_of_study", "Computer Science"], ["graduation_year", "2027"], ["location", "Bucharest, Romania"]]) await input(`input[name=${name}]`, value);
+  for (const [name, value] of [["university", "Local Test University"], ["field_of_study", "Computer Science"], ["location", "Bucharest, Romania"]]) await input(`input[name=${name}]`, value);
+  await chooseYear(String(new Date().getFullYear() + 1));
   await viewport(320, 812); await screenshot("onboarding-mobile");
   await check("onboarding fits a 320px viewport", "document.documentElement.scrollWidth === innerWidth");
   await control({ failProfile: true }); await press("Show my internships"); await until("document.querySelector('[role=alert]')?.textContent.includes('could not reach')");

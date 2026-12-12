@@ -47,7 +47,7 @@ test("pending confirmation blocks duplicates/cancellation and unmount ignores la
 const jsx=(type,props)=>({type,props:props??{}}),runtime={jsx,jsxs:jsx};
 function nodes(tree){return !tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(nodes)];}
 const button=(tree,label)=>nodes(tree).find(n=>n.type==="Button"&&n.props.children===label);
-async function component(service){const values=[],refs=[],effects=[];let index=0,refIndex=0;const react={useId:()=>"review-fixture",useRef(current){const slot=refIndex++;return refs[slot]??={current};},useEffect(effect){effects.push(effect);},useState(initial){const slot=index++;if(!(slot in values))values[slot]=typeof initial==="function"?initial():initial;return [values[slot],next=>{values[slot]=typeof next==="function"?next(values[slot]):next;}];}};const base=await load("../src/lib/resume-review-controller.ts",{"./resume-review":model});class FastController extends base.ResumeReviewController{constructor(service,source,callback){super(service,source,callback,0);}}const {ResumeReviewFlow}=await load("../src/components/profile/resume-review-flow.tsx",{react,"react/jsx-runtime":runtime,"@/lib/resume-review-controller":{...base,ResumeReviewController:FastController},"@/lib/resume-review":model,"@/lib/profile-edit":profile,"@/lib/profile-skills":skills,"@/lib/cv-onboarding":cvRules,"@/components/ui/input":{Input:"Input"},"@/components/ui/select":{Select:"Select"},"@/components/ui/button":{Button:"Button"},"@/components/ui/field":{Field:"Field",fieldControl:""},"./grouped-skill-picker":{GroupedSkillPicker:"SkillPicker"}});const source=service?.getSource();const render=()=>{index=0;refIndex=0;return ResumeReviewFlow({service,source});};render();const cleanup=effects[0]();return{render,cleanup};}
+async function component(service){const values=[],refs=[],effects=[];let index=0,refIndex=0;const react={useId:()=>"review-fixture",useRef(current){const slot=refIndex++;return refs[slot]??={current};},useEffect(effect){effects.push(effect);},useState(initial){const slot=index++;if(!(slot in values))values[slot]=typeof initial==="function"?initial():initial;return [values[slot],next=>{values[slot]=typeof next==="function"?next(values[slot]):next;}];}};const base=await load("../src/lib/resume-review-controller.ts",{"./resume-review":model});class FastController extends base.ResumeReviewController{constructor(service,source,callback){super(service,source,callback,0);}}const {ResumeReviewFlow}=await load("../src/components/profile/resume-review-flow.tsx",{react,"react/jsx-runtime":runtime,"@/lib/resume-review-controller":{...base,ResumeReviewController:FastController},"@/lib/resume-review":model,"@/lib/profile-edit":profile,"@/lib/profile-skills":skills,"@/lib/cv-onboarding":cvRules,"@/components/ui/input":{Input:"Input"},"@/components/ui/select":{Select:"Select"},"@/components/ui/graduation-year-select":{GraduationYearSelect:"GraduationYearSelect"},"@/components/ui/button":{Button:"Button"},"@/components/ui/field":{Field:"Field",fieldControl:""},"./grouped-skill-picker":{GroupedSkillPicker:"SkillPicker"}});const source=service?.getSource();const render=()=>{index=0;refIndex=0;return ResumeReviewFlow({service,source});};render();const cleanup=effects[0]();return{render,cleanup};}
 const tick=()=>new Promise(resolve=>setTimeout(resolve,10));
 test("component exposes existing/proposed editing and explicit review/confirm, with no early success",async()=>{
   const service=preview.createResumeReviewPreviewService({delayMs:0}),f=await component(service),before=service.snapshot();
@@ -58,6 +58,27 @@ test("component exposes existing/proposed editing and explicit review/confirm, w
   button(f.render(),"Review selected changes").props.onClick();assert.ok(button(f.render(),"Confirm selected changes"));assert.deepEqual(service.snapshot(),before);
   button(f.render(),"Back to review").props.onClick();field=nodes(f.render()).find(n=>n.props?.path==="profile.headline");assert.equal(field.props.choice.value,"Edited by reviewer");
   button(f.render(),"Review selected changes").props.onClick();button(f.render(),"Confirm selected changes").props.onClick();assert.equal(button(f.render(),"Confirming...").props.disabled,true);await tick();assert.equal(service.snapshot().profile.headline,"Edited by reviewer");assert.match(JSON.stringify(f.render()),/Confirmation received/);f.cleanup();
+});
+test("the proposed graduation year is picked from the year list and a CV value outside it shows selected; other proposals stay text",async()=>{
+  const years=await load("../src/lib/graduation-years.ts"),{GraduationYearSelect}=await load("../src/components/ui/graduation-year-select.tsx",{"react/jsx-runtime":runtime,"@/lib/graduation-years":years,"./select":{Select:"Select"}});
+  const service=preview.createResumeReviewPreviewService({delayMs:0}),f=await component(service);
+  button(f.render(),"Start review").props.onClick();
+  for(let i=0;i<10&&!nodes(f.render()).some(n=>n.props?.path==="profile.graduation_year");i++)await tick();
+  const field=()=>nodes(f.render()).find(n=>n.props?.path==="profile.graduation_year");
+  const control=(props=field().props)=>nodes(field().type(props)).find(n=>n.props?.["data-review-path"]==="profile.graduation_year");
+  const outside=String(new Date().getFullYear()-30);
+  field().props.onChange(outside);
+  const select=control();
+  assert.equal(select.type,"GraduationYearSelect");
+  assert.deepEqual([select.props.name,select.props.label,select.props.value],["profile.graduation_year","Proposed Graduation year",outside]);
+  const rendered=GraduationYearSelect(select.props),listed=[rendered.props.children].flat(Infinity).filter(n=>n?.type==="option").map(n=>n.props.value);
+  assert.equal(rendered.props.value,outside);assert.ok(listed.includes(outside),"the CV value outside the range is listed and selected");
+  assert.equal(control({...field().props,choice:{apply:true,value:2029}}).props.value,"2029","a numeric CV value is selected too");
+  assert.equal(control({...field().props,choice:{apply:true,value:undefined}}).props.value,"");
+  select.props.onChange({target:{value:"2027"}});assert.equal(field().props.choice.value,"2027","the choice is still the text sent as before");
+  const university=nodes(f.render()).find(n=>n.props?.path==="profile.university");
+  assert.equal(nodes(university.type(university.props)).find(n=>n.props?.["data-review-path"]==="profile.university").type,"Input");
+  f.cleanup();
 });
 test("skill category discovery modifies review only and Cancel leaves saved profile/skills intact",async()=>{
   const service=preview.createResumeReviewPreviewService({delayMs:0}),f=await component(service),before=service.snapshot();button(f.render(),"Start review").props.onClick();for(let i=0;i<10&&!nodes(f.render()).some(n=>n.type==="SkillPicker");i++)await tick();

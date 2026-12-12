@@ -9,6 +9,7 @@ import { saveProfile } from "@/app/(workspace)/profile/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { GraduationYearSelect } from "@/components/ui/graduation-year-select";
 import { Field, fieldControl } from "@/components/ui/field";
 import { ErrorState } from "@/components/ui/error-state";
 import { Icon } from "@/components/ui/icon";
@@ -64,7 +65,9 @@ export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, o
     const value = current[key];
     return typeof value === "string" ? value.trim() || "Not provided" : value ?? "Not provided";
   }
-  const input = (key: Exclude<ProfileField, "bio" | "degree_level">) => <Input label={labels[key]} name={key} value={draft[key]} type={key === "graduation_year" ? "number" : "text"} min={key === "graduation_year" ? 1900 : undefined} max={key === "graduation_year" ? 2100 : undefined} step={key === "graduation_year" ? 1 : undefined} maxLength={key === "graduation_year" ? undefined : 255} disabled={saving} error={fields[key]} onChange={(event) => update(key, event.target.value)} />;
+  const input = (key: Exclude<ProfileField, "bio" | "degree_level">) => key === "graduation_year"
+    ? <GraduationYearSelect label={labels[key]} name={key} value={draft[key]} disabled={saving} error={fields[key]} onChange={(event) => update(key, event.target.value)} />
+    : <Input label={labels[key]} name={key} value={draft[key]} type="text" maxLength={255} disabled={saving} error={fields[key]} onChange={(event) => update(key, event.target.value)} />;
 
   return <>
     <section id="profile-overview" className="py-7" aria-labelledby="profile-details-title">
