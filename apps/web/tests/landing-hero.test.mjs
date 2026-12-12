@@ -292,7 +292,7 @@ test("the landing page asks for counts and one 30-item page, and survives their 
       "@/components/landing/company-marquee": { CompanyMarquee: "CompanyMarquee" },
       "@/components/landing/matching-section": { MatchingSection: "MatchingSection" },
       "@/lib/landing-companies": { uniqueCompanies: (items) => items.map(({ organization }) => organization) },
-      "@/lib/companies": { getCompanyDirectory: async () => { if (fail) throw new Error("down"); return { companies: [] }; } },
+      "@/lib/company-viewer": { getPublicViewer: async () => globalThis.__viewer ?? null }, "@/lib/companies": { getCompanyDirectory: async () => { if (fail) throw new Error("down"); return { companies: [] }; } },
       "@/lib/api/catalog": {
         getPublicCatalog: async (options) => { calls.push(options); if (fail) throw new Error("down"); return catalog; },
         getPublicCounts: async () => { if (fail) throw new Error("down"); return counts; },
@@ -310,6 +310,12 @@ test("the landing page asks for counts and one 30-item page, and survives their 
   assert.deepEqual(order, ["LandingHero", "CompanyMarquee", "MatchingSection", "opportunities-heading", "HowItWorks"], "mockup order");
   assert.deepEqual({ counts: ok.counts, total: ok.latest.total, openTotal: ok.openTotal }, { counts, total: 255, openTotal: 255 });
   const failed = await page(true);
-  assert.deepEqual(failed.find((node) => node.type === "LandingHero").props, { counts: null, latest: null, openTotal: null });
+  assert.deepEqual(failed.find((node) => node.type === "LandingHero").props, { counts: null, latest: null, openTotal: null, viewer: null });
+  try {
+    for (const [profileComplete, viewer] of [[true, "complete"], [false, "incomplete"]]) {
+      globalThis.__viewer = { email: "ana@example.invalid", imageUrl: null, profileComplete };
+      assert.equal((await page(false)).find((node) => node.type === "LandingHero").props.viewer, viewer, "the header's session check, reused");
+    }
+  } finally { delete globalThis.__viewer; }
   assert.ok(failed.some((node) => node.type === "Error"), "the existing list keeps its own error state");
 });

@@ -39,7 +39,7 @@ async function landing(result) {
     "@/components/landing/view-all-link": { ViewAllLink: "ViewAllLink" },
     "@/components/landing/reveal": { Reveal: "Reveal" },
     "@/lib/landing-companies": { uniqueCompanies: () => [] },
-    "@/lib/companies": { getCompanyDirectory: async () => ({ companies: [] }) },
+    "@/lib/company-viewer": { getPublicViewer: async () => globalThis.__viewer ?? null }, "@/lib/companies": { getCompanyDirectory: async () => ({ companies: [] }) },
     "@/lib/api/catalog": {
       getPublicCatalog: async (options) => { calls.push(options); if (result instanceof Error) throw result; return result; },
       getPublicCounts: async () => null,
