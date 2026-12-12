@@ -8,7 +8,7 @@ import { ApplicationControls } from "@/components/applications/application-contr
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { hiringAllYearLabel, opportunityTypeLabel } from "@/lib/opportunities";
+import { NO_DEADLINE_LABEL, hiringAllYearLabel, opportunityTypeLabel } from "@/lib/opportunities";
 import { companyLogoUrl as logoFor } from "@/lib/company-logo";
 import { structureDescription } from "@/lib/job-description";
 import { RequirementList } from "@/components/jobs/match-requirements";
@@ -269,10 +269,12 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
   }[catalogStatus];
   const description = listing && cleanDescription(listing, officialUrl);
   const hiringAllYear = hiringAllYearLabel(listing?.posted_at);
-  const facts: { label: string; icon: IconName; value?: string; hideLabel?: boolean }[] = [
+  const deadline = job.deadline?.match(/^\d{4}-\d{2}-\d{2}(?=T|$)/)?.[0];
+  const facts: { label: string; icon: IconName; value?: string; hideLabel?: boolean; missing?: boolean }[] = [
     { label: "Degree level", icon: "profile", value: listing?.degree_level ? degreeLabels[listing.degree_level] : undefined },
     { label: "Study year", icon: "applications", value: studyYears(listing?.study_year) },
-    { label: "Application deadline", icon: "calendar", value: job.deadline?.match(/^\d{4}-\d{2}-\d{2}(?=T|$)/)?.[0] },
+    // Always listed: a missing deadline is stated rather than hidden.
+    { label: "Application deadline", icon: "calendar", value: deadline ?? NO_DEADLINE_LABEL, missing: !deadline },
     // Exact date for recent postings; "Hiring all year round" already reads as a full label, so its term is screen-reader only.
     { label: "Published", icon: "clock", value: hiringAllYear ?? opportunityDisplayDate(listing?.posted_at), hideLabel: Boolean(hiringAllYear) },
   ];
@@ -331,11 +333,12 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
       {knownFacts.length > 0 && <section className="mt-5 space-y-3 border-t border-line pt-5">
         <SectionHeading className="card-title">At a glance</SectionHeading>
         <dl className="grid gap-x-6 gap-y-4 @xs:grid-cols-2 @3xl:grid-cols-4">
-          {knownFacts.map(({ label, icon, value, hideLabel }) => <div key={label} className="min-w-0">
+          {knownFacts.map(({ label, icon, value, hideLabel, missing }) => <div key={label} className="min-w-0">
             <dt className={hideLabel ? "sr-only" : "metadata-text"}>{label}</dt>
             <dd className="mt-1 flex min-w-0 items-start gap-2 text-sm text-foreground [overflow-wrap:anywhere]">
               <Icon name={icon} className="mt-0.5 size-4 text-accent" />
-              <span>{icon === "calendar" ? <time dateTime={value}>{opportunityDisplayDate(value)}</time> : value}</span>
+              {missing ? <span className="text-muted">{value}</span>
+                : <span>{icon === "calendar" ? <time dateTime={value}>{opportunityDisplayDate(value)}</time> : value}</span>}
             </dd>
           </div>)}
         </dl>

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Drawer } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { opportunitySummary, postedLabel } from "@/lib/opportunities";
+import { NO_DEADLINE_LABEL, opportunitySummary, postedLabel } from "@/lib/opportunities";
 import { degreeLabels, safeJobSource, studyYears } from "@/components/jobs/opportunity-details";
 import { OpportunityDetailView, opportunityDisplayDate } from "@/components/jobs/opportunity-detail-view";
 import type { OpportunityAssessment } from "@/lib/api/opportunity-assessment";
@@ -30,8 +30,9 @@ function summary({ opportunity: job, match, companyLogoUrl }: RankedOpportunity)
     matchScore: match?.score ?? null, eligibility: match?.eligibility ?? "unknown", matchReason: topReason(match?.reasons), matchRequirements: match?.requirements };
 }
 function cardMetadata(job: RankedOpportunity["opportunity"]) {
-  type Field = { label: string; value?: string; hideLabel?: boolean };
-  const fields: Field[] = [{ label: "Deadline", value: opportunityDisplayDate(job.deadline) }];
+  type Field = { label: string; value?: string; hideLabel?: boolean; muted?: boolean };
+  const deadline = opportunityDisplayDate(job.deadline);
+  const fields: Field[] = [deadline ? { label: "Deadline", value: deadline } : { label: "Deadline", value: NO_DEADLINE_LABEL, muted: true }];
   if ("url" in job) {
     fields.push(
       // The value is already a complete label ("Posted 5 days ago" / "Hiring all year round").

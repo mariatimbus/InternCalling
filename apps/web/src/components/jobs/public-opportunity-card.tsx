@@ -4,7 +4,7 @@ import type { Opportunity } from "@/lib/api/types";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
-import { opportunitySummary } from "@/lib/opportunities";
+import { NO_DEADLINE_LABEL, opportunitySummary } from "@/lib/opportunities";
 import { companyLogoUrl } from "@/lib/company-logo";
 import { organizationLogo } from "@/lib/organization-logo";
 
@@ -34,14 +34,14 @@ export function PublicOpportunityCard({ opportunity, headingLevel: Heading = "h3
       <span className="flex min-w-0 items-start gap-1.5"><Icon name="location" className="mt-px size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{job.location}</span></span>
       <span className="flex items-start gap-1.5"><Icon name="calendar" className="mt-px size-4" />{opportunity.deadline
         ? <span>Deadline <span className="font-medium text-foreground">{formatDeadline(opportunity.deadline)}</span></span>
-        : <span className="text-muted">No deadline stated</span>}</span>
+        : <span className="text-muted">{NO_DEADLINE_LABEL}</span>}</span>
     </div>
   </article>;
 
   return <article className={opportunityCardClasses()}>
     <OpportunityCardContent job={job} showMatch={false} showDescription={showDescription} heading={<Heading className="card-title"><Link href={"/opportunities/" + encodeURIComponent(opportunity.id)} prefetch={false} className="rounded-control hover:text-accent">{opportunity.title}</Link></Heading>} />
     <div className="mt-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-line pt-3">
-    {(opportunity.degree_level || opportunity.deadline) && <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted">{opportunity.degree_level && <div className="flex gap-2"><dt>Degree</dt><dd className="font-medium text-foreground">{opportunity.degree_level === "both" ? "Bachelor's or Master's" : opportunity.degree_level === "bachelor" ? "Bachelor's" : "Master's"}</dd></div>}{opportunity.deadline && <div className="flex gap-2"><dt>Deadline</dt><dd className="font-medium text-foreground">{formatDeadline(opportunity.deadline)}</dd></div>}</dl>}
+    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted">{opportunity.degree_level && <div className="flex gap-2"><dt>Degree</dt><dd className="font-medium text-foreground">{opportunity.degree_level === "both" ? "Bachelor's or Master's" : opportunity.degree_level === "bachelor" ? "Bachelor's" : "Master's"}</dd></div>}<div className="flex gap-2"><dt>Deadline</dt>{opportunity.deadline ? <dd className="font-medium text-foreground">{formatDeadline(opportunity.deadline)}</dd> : <dd className="text-muted">{NO_DEADLINE_LABEL}</dd>}</div></dl>
     <Link href={"/opportunities/" + encodeURIComponent(opportunity.id)} prefetch={false} className="ms-auto inline-flex min-h-10 items-center self-start rounded-control bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover">View details<span className="sr-only"> for {opportunity.title}</span></Link>
     </div>
   </article>;

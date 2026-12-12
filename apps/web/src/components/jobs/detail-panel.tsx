@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
+import { NO_DEADLINE_LABEL } from "@/lib/opportunities";
 import { MatchScore } from "./match-score";
 import { CompanyMark } from "./company-mark";
 import { EligibilityBadge } from "./eligibility-badge";
@@ -32,7 +33,7 @@ export function DetailPanel({ job, actions, headingId }: DetailPanelProps) {
         <section><h3 className="font-semibold text-foreground">What you will bring</h3><ul className="mt-2 list-disc space-y-2 pl-4 text-muted marker:text-accent/50">{job.requirements.map((item) => <li key={item}>{item}</li>)}</ul></section>
         <section><h3 className="font-semibold text-foreground">Skills</h3><div className="mt-3 flex flex-wrap gap-2">{job.skills.map((skill) => <Badge key={skill}>{skill}</Badge>)}</div></section>
       </div>
-      <p className="border-t border-line pt-4 text-xs leading-relaxed text-muted">{job.deadlineLabel}</p>
+      <p className="border-t border-line pt-4 text-xs leading-relaxed text-muted">{job.deadlineLabel || NO_DEADLINE_LABEL}</p>
     </article>
   );
 }

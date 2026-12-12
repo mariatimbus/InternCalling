@@ -114,7 +114,9 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
   const content = nodes(brief.type(brief.props));
   assert.equal(content.find((node) => node.type === "CompanyAvatar").props.initials, "–");
   assert.equal(brief.props.saveControl.props.status, "saved");
-  assert.ok(!content.some((node) => node.props.children === "At a glance" || node.type === "a" || node.type === "Entry"));
+  assert.ok(!content.some((node) => node.type === "a" || node.type === "Entry"));
+  assert.ok(content.some((node) => node.props.children === "At a glance"), "the deadline is always listed");
+  assert.deepEqual(content.filter((node) => node.type === "dt").map((node) => node.props.children), ["Application deadline"], "only the deadline when nothing else is known");
 
   const amazon = "https://www.amazon.jobs/en/jobs/12345/example";
   const other = "https://www.amazon.jobs/en/jobs/67890/other";

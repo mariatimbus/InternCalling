@@ -28,7 +28,8 @@ export type JobCardProps = {
   action?: ReactNode;
   showMatch?: boolean;
   /** hideLabel keeps the term for screen readers when the value already reads as a full label. */
-  metadata?: { label: string; value: string; hideLabel?: boolean }[];
+  /** muted marks a stated absence, e.g. "No deadline stated". */
+  metadata?: { label: string; value: string; hideLabel?: boolean; muted?: boolean }[];
   officialUrl?: string | null;
   disabled?: boolean;
 };
@@ -44,8 +45,8 @@ export function JobCard({ job, selected = false, saved = false, applied = false,
       />
       {((metadata && metadata.length > 0) || officialUrl) && <div className={compact ? "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" : "contents"}>
         {metadata && metadata.length > 0 && <dl className={`metadata-text flex min-w-0 flex-wrap ${compact ? "gap-x-3 gap-y-1" : "mt-4 gap-x-4 gap-y-2"}`}>
-          {metadata.map(({ label, value, hideLabel }) => <div key={label} className="flex flex-wrap gap-x-1">
-            <dt className={hideLabel ? "sr-only" : undefined}>{label}</dt><dd className="text-foreground">{value}</dd>
+          {metadata.map(({ label, value, hideLabel, muted }) => <div key={label} className="flex flex-wrap gap-x-1">
+            <dt className={hideLabel ? "sr-only" : undefined}>{label}</dt><dd className={muted ? "text-muted" : "text-foreground"}>{value}</dd>
           </div>)}
         </dl>}
         {officialUrl && <a href={officialUrl} target="_blank" rel="noopener noreferrer"
