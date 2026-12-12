@@ -53,13 +53,13 @@ const detailView = await load("../src/components/jobs/opportunity-detail-view.ts
   "@/components/jobs/opportunity-details": detailUi,
 });
 
-async function fixture(request) {
+async function fixture(request, user) {
   const calls = [];
   const invalidated = [];
   const account = { requireCompletedAccount: async () => ({ api: { request: async (path, init) => {
     calls.push([path, init]);
     return request(path, init);
-  } }, profile: { open_to_relocation: false } }) };
+  } }, profile: { open_to_relocation: false }, ...(user && { user }) }) };
   const action = await load(jobs + "save-action.ts", {
     "next/cache": { revalidatePath: (path) => invalidated.push(path) },
     "@/lib/auth/account": account, "@/lib/api/client": { ApiError },
@@ -71,6 +71,7 @@ async function fixture(request) {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account,
     "@/components/workspace/recommended-feed": { RecommendedFeed: "JobsList" },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
+    "@/components/navigation/account-initial": { AccountInitial: "AccountInitial" },
     "@/components/jobs/jobs-search": { JobsSearch: "JobsSearch" },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
     "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },
@@ -85,6 +86,28 @@ async function fixture(request) {
   const page = props => JobsListing({ ...props, kind: "internship" });
   return { calls, invalidated, save: action.saveOpportunity, visit: async (query = {}) => nodes(await page({ searchParams: Promise.resolve(query) })) };
 }
+
+test("below 1024px the Jobs header shows the account mark as a 44px Your profile link; desktop keeps the text link", async () => {
+  const empty = async () => ({ items: [], total: 0, page: 1, page_size: 20 });
+  for (const [user, email] of [
+    [{ id: "u1", email: "ana@example.invalid", emailAddress: "ana@example.invalid" }, "ana@example.invalid"],
+    [{ id: "u2", email: "Your account", emailAddress: null }, null], // no address: the mark shows the profile icon, not "Y"
+    [undefined, undefined],
+  ]) {
+    const tree = await (await fixture(empty, user)).visit();
+    const profileLinks = tree.filter((node) => node.type === "Link" && node.props.href === "/profile");
+    assert.equal(profileLinks.length, 2, "one link per breakpoint");
+    const [mark, textLink] = profileLinks;
+    assert.equal(mark.props["aria-label"], "Your profile", "the icon link keeps its accessible name");
+    assert.match(mark.props.className, /^inline-flex size-11 items-center justify-center rounded-full lg:hidden$/, "44x44 target, hidden from 1024px; the global focus outline follows the round shape");
+    assert.ok(!/outline-none|focus:outline-none/.test(mark.props.className), "focus stays visible");
+    assert.deepEqual(mark.props.children, { type: "AccountInitial", props: { email } }, "the same mark as the collapsed sidebar rail");
+    assert.equal(textLink.props.children, "Your profile");
+    assert.match(textLink.props.className, /^hidden text-sm text-accent underline underline-offset-4 lg:inline$/, "the desktop link is unchanged");
+    const row = tree.find((node) => node.type === "div" && [node.props.children].flat().some((child) => child?.type === "RelocationToggle"));
+    assert.ok([row.props.children].flat().includes(mark), "next to Open to internships abroad");
+  }
+});
 
 const queryOf = (href) => Object.fromEntries(new URL(href, "https://fixture.invalid").searchParams);
 const tab = (tree, label) => tree.find((node) => node.type === "Link" && node.props.children === label);

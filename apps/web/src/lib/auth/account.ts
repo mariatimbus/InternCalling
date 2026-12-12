@@ -28,7 +28,9 @@ export const getVerifiedAuth = cache(async () => {
     const { data, error } = await client.auth.getUser();
     if (isAuthNetworkError(error)) return { kind: "unavailable" as const };
     if (!data.user || error) return { kind: "guest" as const };
-    return { kind: "signed-in" as const, config, client, user: { id: data.user.id, email: data.user.email ?? "Your account", reviewer: isReviewer(data.user.app_metadata), hasPassword: hasEmailPassword(data.user.app_metadata), socialLinks: socialLinksFromMetadata(data.user.user_metadata) } };
+    return { kind: "signed-in" as const, config, client, user: { id: data.user.id, email: data.user.email ?? "Your account",
+      // The real address, or null (e.g. some social accounts): marks such as the account initial need to know it is missing; `email` stays the display label.
+      emailAddress: data.user.email ?? null, reviewer: isReviewer(data.user.app_metadata), hasPassword: hasEmailPassword(data.user.app_metadata), socialLinks: socialLinksFromMetadata(data.user.user_metadata) } };
   } catch { return { kind: "unavailable" as const }; }
 });
 

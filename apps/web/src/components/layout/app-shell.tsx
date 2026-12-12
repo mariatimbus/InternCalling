@@ -1,25 +1,32 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar, type NavigationItem } from "@/components/navigation/sidebar";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { getServerSidebarCollapsed, getSidebarCollapsed, setSidebarCollapsed, sidebarStateScript, subscribeSidebar } from "@/lib/sidebar-state";
 
-export type AppShellProps = { children: ReactNode; navigation: readonly NavigationItem[]; notice?: ReactNode; account?: ReactNode };
+export type AppShellProps = { children: ReactNode; navigation: readonly NavigationItem[]; notice?: ReactNode; account?: ReactNode;
+  /** The account as icons for the collapsed desktop rail. */
+  accountRail?: ReactNode };
 
 /** Shared product frame. Authentication and product data belong to the calling route layout. */
-export function AppShell({ children, navigation, notice, account }: AppShellProps) {
+export function AppShell({ children, navigation, notice, account, accountRail }: AppShellProps) {
   const pathname = usePathname();
   const active = navigation.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
     || (item.href === "/jobs" && pathname.startsWith("/opportunities/")));
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const collapsed = useSyncExternalStore(subscribeSidebar, getSidebarCollapsed, getServerSidebarCollapsed);
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden lg:flex-row">
-      <aside className="hidden w-56 shrink-0 border-r border-line bg-surface px-4 py-7 lg:block xl:w-60">
-        <Sidebar items={navigation} activePath={pathname} account={account} />
+      {/* Runs while the HTML is parsed, before the rail is drawn, so a collapsed rail never flashes open. */}
+      <script dangerouslySetInnerHTML={{ __html: sidebarStateScript }} />
+      {/* Desktop rail; its width follows data-sidebar on <html> through the sidebar-collapsed variant. */}
+      <aside id="workspace-sidebar" data-sidebar-rail="" className="relative z-30 hidden w-56 shrink-0 border-r border-line bg-surface px-4 py-7 motion-safe:transition-[width,padding] motion-safe:duration-200 motion-safe:ease-out lg:block xl:w-60 sidebar-collapsed:w-18 sidebar-collapsed:px-3 xl:sidebar-collapsed:w-18">
+        <Sidebar items={navigation} activePath={pathname} account={account} accountRail={accountRail} collapsed={collapsed} onToggleCollapsed={() => setSidebarCollapsed(!collapsed)} controlsId="workspace-sidebar" />
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="relative z-20 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2 lg:px-8">
