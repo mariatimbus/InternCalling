@@ -5,7 +5,7 @@ import { AuthBoundary } from "@/components/auth/auth-boundary";
 import { AccountProblem } from "@/components/auth/account-problem";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { railItem, railLabel, type NavigationItem } from "@/components/navigation/sidebar";
-import { AccountInitial } from "@/components/navigation/account-initial";
+import { AccountAvatar } from "@/components/navigation/account-avatar";
 
 const navigation: NavigationItem[] = [
   { href: "/jobs", label: "Jobs", icon: "jobs" },
@@ -24,11 +24,11 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   if (account.kind === "guest" || account.kind === "not-configured") redirect("/sign-in");
   if (account.kind !== "ready") return <AccountProblem message={account.kind === "profile-error" ? account.message : undefined} />;
   // Each data page enforces completion where required. Profile stays editable after nullable details are cleared.
-  const { email, emailAddress } = account.user;
-  // Collapsed rail: the email's initial (or the profile icon without an address) with an "Account" tooltip, and an icon-only Sign out.
+  const { email, emailAddress, avatarUrl } = account.user;
+  // Collapsed rail: the avatar (profile picture, else the email's initial, else the profile icon) with an "Account" tooltip, and an icon-only Sign out.
   const accountRail = <>
     <p className={`${railItem} text-muted`}>
-      <AccountInitial email={emailAddress} />
+      <AccountAvatar email={emailAddress} imageUrl={avatarUrl} />
       <span className={railLabel}>Account{emailAddress && <span className="font-normal">: {emailAddress}</span>}</span>
     </p>
     <SignOutButton compact={{ className: `${railItem} w-full text-muted hover:bg-elevated hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50`, labelClassName: railLabel }} />

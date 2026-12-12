@@ -4,10 +4,10 @@ import { activeFilters, catalogSummary, countryOptions, popularCountryPills, rea
   type ExploreFilters, type ExploreQuery } from "@/lib/explore-filters";
 import { ExploreResults } from "@/components/jobs/explore-results";
 import { ExploreFilterSheet } from "@/components/explore/explore-filter-sheet";
-import { Pill, SearchInput } from "@/components/explore/filter-controls";
+import { Pill } from "@/components/explore/filter-controls";
 import { ErrorState } from "@/components/ui/error-state";
-import { fieldControl } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
+import { SearchBar } from "@/components/ui/search-bar";
 import { loadExplorePage } from "./load-more-action";
 
 export const dynamic = "force-dynamic";
@@ -48,19 +48,12 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
       </Link>
     </div>
 
-    {/* Search and filters stay at the top while the results scroll (desktop). */}
-    <section aria-label="Search and filters" className="z-10 border-y border-line bg-background py-4 lg:sticky lg:top-0">
+    {/* Search and filters stay at the top while the results scroll (desktop). One search bar at every width. */}
+    <section aria-label="Search and filters" className="z-10 flex flex-col gap-4 border-y border-line bg-background py-4 lg:sticky lg:top-0">
+      <SearchBar action="/explore" id="explore-search" label="Search opportunities" defaultValue={filters.search} formProps={{ role: "search" }}
+        country={{ id: "explore-country", defaultValue: filters.country, options: countries.map(({ code, name, total }) => ({ value: code, label: `${name} (${total})` })) }}
+        hidden={<HiddenFilters filters={filters} keep={["type", "remote"]} />} />
       <div className="hidden flex-col gap-4 lg:flex">
-        <form action="/explore" className="flex items-center gap-3">
-          <SearchInput id="explore-search" defaultValue={filters.search} />
-          <label htmlFor="explore-country" className="sr-only">Country</label>
-          <select id="explore-country" name="country" defaultValue={filters.country} className={`${fieldControl} w-56`}>
-            <option value="">All countries</option>
-            {countries.map(({ code, name, total }) => <option key={code} value={code}>{name} ({total})</option>)}
-          </select>
-          <HiddenFilters filters={filters} keep={["type", "remote"]} />
-          <button type="submit" className="inline-flex min-h-11 items-center rounded-control bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover">Search</button>
-        </form>
         <nav aria-label="Opportunity type" className="flex flex-wrap items-center gap-2">
           {types.map((pill) => <Pill key={pill.key} pill={pill} />)}
           <span aria-hidden="true" className="mx-1 h-6 w-px bg-line" />
@@ -72,23 +65,14 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
         </nav>}
       </div>
 
-      {/* Mobile: search, the Filters sheet (country, remote) and a horizontal row of type pills. */}
+      {/* Below 1024px: the Filters sheet (remote; the country is in the bar) and a horizontal row of type pills under the bar. */}
       <div className="flex flex-col gap-3 lg:hidden">
-        <div className="flex items-center gap-2">
-          <form action="/explore" role="search" className="flex min-w-0 flex-1">
-            <SearchInput id="explore-search-mobile" defaultValue={filters.search} />
-            <HiddenFilters filters={filters} keep={["type", "country", "remote"]} />
-          </form>
-          <ExploreFilterSheet filters={filters} countries={countries} activeCount={sheetFilterCount(filters)} />
+        <div className="flex">
+          <ExploreFilterSheet filters={filters} activeCount={sheetFilterCount(filters)} />
         </div>
         <noscript>
           <form action="/explore" className="flex flex-wrap items-center gap-3">
-            <HiddenFilters filters={filters} keep={["search", "type"]} />
-            <label htmlFor="explore-country-noscript" className="sr-only">Country</label>
-            <select id="explore-country-noscript" name="country" defaultValue={filters.country} className={`${fieldControl} flex-1`}>
-              <option value="">All countries</option>
-              {countries.map(({ code, name, total }) => <option key={code} value={code}>{name} ({total})</option>)}
-            </select>
+            <HiddenFilters filters={filters} keep={["search", "type", "country"]} />
             <label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="remote" value="1" defaultChecked={filters.remote} className="size-4 accent-primary" />Remote only</label>
             <button type="submit" className="inline-flex min-h-11 items-center rounded-control bg-primary px-5 text-sm font-semibold text-on-primary">Show results</button>
           </form>

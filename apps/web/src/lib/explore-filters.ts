@@ -73,8 +73,8 @@ export function activeFilters(filters: ExploreFilters): ActiveFilter[] {
   return active;
 }
 
-/** Filters set in the mobile sheet (type, country, remote): the count on its Filters button. */
-export const sheetFilterCount = ({ type, country, remote }: ExploreFilters) => (type ? 1 : 0) + (country ? 1 : 0) + (remote ? 1 : 0);
+/** The count on the mobile Filters button: type and remote. The country is in the search bar, so it is not counted. */
+export const sheetFilterCount = ({ type, remote }: ExploreFilters) => (type ? 1 : 0) + (remote ? 1 : 0);
 
 /** "255 open roles in 17 countries" from the counts endpoint; null when counts are unavailable. */
 export function catalogSummary(counts: OpportunityCounts | null) {

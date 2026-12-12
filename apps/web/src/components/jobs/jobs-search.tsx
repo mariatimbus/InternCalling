@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { SEARCH_BAR_HEIGHT, SearchBar } from "@/components/ui/search-bar";
 import { locationText, locationValue, type LocationSuggestion } from "@/lib/location";
 import { LocationCombobox } from "./location-combobox";
 
@@ -53,6 +53,7 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs",
   const listId = useId();
   const drawerId = useId();
   const formId = useId();
+  const searchId = useId();
   const [keyword, setKeyword] = useState(search);
   const [previousNavigation, setPreviousNavigation] = useState(navigationKey);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -124,28 +125,26 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs",
   }
 
   return <div className="mb-7 space-y-3">
-    <div className="flex flex-wrap items-end gap-2.5">
-      <form action={basePath} className="flex min-w-0 flex-[1_1_17rem] flex-wrap items-end gap-2.5"
-        onSubmit={(event) => { event.preventDefault(); searchFor(keyword); }}>
-        <div className="relative min-w-0 flex-[1_1_9rem]">
-          <Input label="Search opportunities" name="q" role="combobox" autoComplete="off" maxLength={200}
-            className="bg-elevated! focus-visible:border-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            aria-autocomplete="list" aria-expanded={visible} aria-controls={visible ? listId : undefined}
-            aria-activedescendant={visible && activeIndex >= 0 ? listId + "-" + activeIndex : undefined}
-            value={keyword} onFocus={() => setShowSuggestions(true)}
-            onBlur={() => { setShowSuggestions(false); setActiveIndex(-1); }}
-            onChange={(event) => { setKeyword(event.target.value); setShowSuggestions(true); setActiveIndex(-1); }}
-            onKeyDown={onSearchKeyDown} />
-          {visible && <ul id={listId} role="listbox" aria-label="Suggested searches"
-            className="absolute z-20 mt-1 w-full rounded-control border border-border bg-surface p-1 text-sm">
-            {matches.map(({ label, query }, index) => <li key={query} id={listId + "-" + index} role="option"
-              aria-selected={activeIndex === index} onPointerDown={(event) => event.preventDefault()} onClick={() => searchFor(query)}
-              className={`cursor-pointer rounded-control px-3 py-2 hover:bg-elevated ${activeIndex === index ? "bg-elevated" : ""}`}>{label}</li>)}
-          </ul>}
-        </div>
-        <Button type="submit">Search</Button>
-      </form>
-      <Button variant="secondary" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={filtersOpen}
+    {/* The shared search bar (no country on Jobs); Filters sits beside it from 640px with the same height, under it before. */}
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      <SearchBar action={basePath} id={searchId} label="Search opportunities" className="sm:flex-1"
+        formProps={{ onSubmit: (event) => { event.preventDefault(); searchFor(keyword); } }}
+        inputProps={{ role: "combobox", autoComplete: "off", value: keyword,
+          "aria-autocomplete": "list", "aria-expanded": visible, "aria-controls": visible ? listId : undefined,
+          "aria-activedescendant": visible && activeIndex >= 0 ? listId + "-" + activeIndex : undefined,
+          onFocus: () => setShowSuggestions(true),
+          onBlur: () => { setShowSuggestions(false); setActiveIndex(-1); },
+          onChange: (event) => { setKeyword(event.target.value); setShowSuggestions(true); setActiveIndex(-1); },
+          onKeyDown: onSearchKeyDown }}>
+        {visible && <ul id={listId} role="listbox" aria-label="Suggested searches"
+          className="absolute top-full right-0 left-0 z-20 mt-2 rounded-control border border-border bg-surface p-1 text-sm">
+          {matches.map(({ label, query }, index) => <li key={query} id={listId + "-" + index} role="option"
+            aria-selected={activeIndex === index} onPointerDown={(event) => event.preventDefault()} onClick={() => searchFor(query)}
+            className={`cursor-pointer rounded-control px-3 py-2 hover:bg-elevated ${activeIndex === index ? "bg-elevated" : ""}`}>{label}</li>)}
+        </ul>}
+      </SearchBar>
+      {/* The drawer's Location field shows the applied place's English label (lib/location). */}
+      <Button variant="secondary" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={filtersOpen} className={`shrink-0 rounded-full! px-5 ${SEARCH_BAR_HEIGHT}`}
         onClick={() => { setDraft({ ...applied, location: appliedPlace }); setFiltersOpen(true); }}>
         <Icon name="sliders" className="size-4" /> Filters{filterCount > 0 && ` (${filterCount})`}
       </Button>

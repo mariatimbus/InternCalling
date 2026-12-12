@@ -20,6 +20,9 @@ async function load(file, dependencies = {}) {
 const jsx = (type, props) => ({ type, props });
 const runtime = { jsx, jsxs: jsx };
 const nodes = (tree) => tree?.props ? [tree, ...[tree.props.children].flat(Infinity).flatMap(nodes)] : [];
+/** Renders local function components (the shared SearchBar) so their host elements are in the tree. */
+const expand = (tree) => Array.isArray(tree) ? tree.map(expand) : !tree || typeof tree !== "object" ? tree
+  : typeof tree.type === "function" ? expand(tree.type(tree.props)) : { ...tree, props: { ...tree.props, children: expand(tree.props.children) } };
 const jobs = "../src/app/(workspace)/jobs/";
 const id = "00000000-0000-4000-8000-000000000001";
 const opportunity = { id, title: "Engineering intern", opportunity_type: "internship", url: "https://example.invalid/role" };
@@ -72,7 +75,7 @@ async function fixture(request, user) {
     "@/lib/catalog-locations": { getCatalogLocations: async (type) => globalThis.__catalogLocations?.(type) ?? [] },
     "@/components/workspace/recommended-feed": { RecommendedFeed: "JobsList" },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
-    "@/components/navigation/account-initial": { AccountInitial: "AccountInitial" },
+    "@/components/navigation/account-avatar": { ProfileAvatarLink: "ProfileAvatarLink" },
     "@/components/jobs/jobs-search": { JobsSearch: "JobsSearch" },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },
@@ -88,25 +91,20 @@ async function fixture(request, user) {
   return { calls, invalidated, save: action.saveOpportunity, visit: async (query = {}) => nodes(await page({ searchParams: Promise.resolve(query) })) };
 }
 
-test("below 1024px the Jobs header shows the account mark as a 44px Your profile link; desktop keeps the text link", async () => {
+test("the Jobs header shows the account avatar as the Your profile link at every width, with no text link", async () => {
   const empty = async () => ({ items: [], total: 0, page: 1, page_size: 20 });
-  for (const [user, email] of [
-    [{ id: "u1", email: "ana@example.invalid", emailAddress: "ana@example.invalid" }, "ana@example.invalid"],
-    [{ id: "u2", email: "Your account", emailAddress: null }, null], // no address: the mark shows the profile icon, not "Y"
-    [undefined, undefined],
+  for (const [user, email, imageUrl] of [
+    [{ id: "u1", email: "ana@example.invalid", emailAddress: "ana@example.invalid", avatarUrl: "https://lh3.googleusercontent.com/a/ana" }, "ana@example.invalid", "https://lh3.googleusercontent.com/a/ana"],
+    [{ id: "u2", email: "Your account", emailAddress: null, avatarUrl: null }, null, null], // no address: the avatar shows the profile icon, not "Y"
+    [undefined, undefined, undefined],
   ]) {
     const tree = await (await fixture(empty, user)).visit();
-    const profileLinks = tree.filter((node) => node.type === "Link" && node.props.href === "/profile");
-    assert.equal(profileLinks.length, 2, "one link per breakpoint");
-    const [mark, textLink] = profileLinks;
-    assert.equal(mark.props["aria-label"], "Your profile", "the icon link keeps its accessible name");
-    assert.match(mark.props.className, /^inline-flex size-11 items-center justify-center rounded-full lg:hidden$/, "44x44 target, hidden from 1024px; the global focus outline follows the round shape");
-    assert.ok(!/outline-none|focus:outline-none/.test(mark.props.className), "focus stays visible");
-    assert.deepEqual(mark.props.children, { type: "AccountInitial", props: { email } }, "the same mark as the collapsed sidebar rail");
-    assert.equal(textLink.props.children, "Your profile");
-    assert.match(textLink.props.className, /^hidden text-sm text-accent underline underline-offset-4 lg:inline$/, "the desktop link is unchanged");
+    assert.ok(!tree.some((node) => node.type === "Link" && node.props.href === "/profile"), "no separate text link");
+    const avatars = tree.filter((node) => node.type === "ProfileAvatarLink");
+    assert.equal(avatars.length, 1, "one avatar link, desktop and mobile");
+    assert.deepEqual(avatars[0].props, { email, imageUrl }, "the profile picture, else the initial, from the verified user");
     const row = tree.find((node) => node.type === "div" && [node.props.children].flat().some((child) => child?.type === "RelocationToggle"));
-    assert.ok([row.props.children].flat().includes(mark), "next to Open to internships abroad");
+    assert.ok([row.props.children].flat().includes(avatars[0]), "next to Open to internships abroad");
   }
 });
 
@@ -171,14 +169,15 @@ async function searchFixture(initial) {
       },
     },
     "react/jsx-runtime": runtime, "next/navigation": { useRouter: () => ({ push: (url) => history.push(url) }) },
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/drawer": { Drawer: "Drawer" },
-    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/input": { Input: "Input" },
+    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/drawer": { Drawer: "Drawer" },
+    "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/ui/select": { Select: "Select" }, "./location-combobox": { LocationCombobox: "LocationCombobox" },
+    "@/components/ui/search-bar": await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } }),
   });
   function render(props = initial) {
     id = 0;
     cursor = 0;
-    return nodes(JobsSearch({ navigationKey: "/jobs", ...props }));
+    return nodes(expand(JobsSearch({ navigationKey: "/jobs", ...props })));
   }
   const input = () => render().find((node) => node.props.role === "combobox").props;
   return { history, render, input };

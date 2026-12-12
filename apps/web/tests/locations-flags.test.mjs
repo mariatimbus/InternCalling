@@ -133,7 +133,7 @@ test("every card and header that showed a pin shows PlaceIcon, with the flag of 
     assert.doesNotMatch(code, /<Icon name="location"/, file + " has no pin left beside the flag");
   }
   assert.equal((await source("../src/components/jobs/opportunity-card-content.tsx")).match(/<PlaceIcon /g).length, 2, "compact and regular cards");
-  for (const file of ["../src/components/landing/hero-map.tsx", "../src/app/(public)/explore/page.tsx", "../src/components/explore/explore-filter-sheet.tsx", "../src/components/jobs/location-combobox.tsx"]) {
+  for (const file of ["../src/components/landing/hero-map.tsx", "../src/app/(public)/explore/page.tsx", "../src/components/explore/explore-filter-sheet.tsx", "../src/components/ui/search-bar.tsx", "../src/components/jobs/location-combobox.tsx"]) {
     assert.doesNotMatch(await source(file), /components\/ui\/flag|<Flag /, file + ": no flags on the map, in selects or in the combobox");
   }
 });
@@ -288,7 +288,8 @@ test("Jobs sends the matching value for a chosen place and shows its English lab
   const { JobsSearch } = await load("../src/components/jobs/jobs-search.tsx", {
     react: { ...h.react, useId: () => "jobs" }, "react/jsx-runtime": runtime, "next/navigation": { useRouter: () => ({ push: (url) => history.push(url) }) },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/icon": icon,
-    "@/components/ui/input": { Input: "Input" }, "@/components/ui/select": { Select: "Select" }, "@/lib/location": location, "./location-combobox": { LocationCombobox: "LocationCombobox" },
+    "@/components/ui/select": { Select: "Select" }, "@/components/ui/search-bar": { SearchBar: "SearchBar", SEARCH_BAR_HEIGHT: "h-search" },
+    "@/lib/location": location, "./location-combobox": { LocationCombobox: "LocationCombobox" },
   });
   const locations = location.buildLocationSuggestions(catalog);
   const empty = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" };

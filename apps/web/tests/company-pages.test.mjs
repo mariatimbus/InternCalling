@@ -168,6 +168,7 @@ async function render(tree) {
   return { ...tree, props: { ...tree.props, children: await render(tree.props.children) } };
 }
 
+const searchBar = await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } });
 /** The shared company components, built on a lib over a fake catalog. */
 async function ui(lib) {
   const card = await load("../src/components/companies/company-card.tsx", {
@@ -180,7 +181,7 @@ async function ui(lib) {
     "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/companies": lib, "./company-card": card,
   });
   const directory = await load("../src/components/companies/company-directory.tsx", {
-    "react/jsx-runtime": runtime, "next/link": link, "@/components/explore/filter-controls": { Pill: "Pill", SearchInput: "SearchInput" },
+    "react/jsx-runtime": runtime, "next/link": link, "@/components/explore/filter-controls": { Pill: "Pill" }, "@/components/ui/search-bar": searchBar,
     "@/components/landing/reveal": { Reveal: "Reveal" }, "@/components/ui/field": { fieldControl: "control" },
     "@/lib/companies": lib, "./company-card": card,
   });
@@ -243,8 +244,12 @@ test("/companies shows the real count, a GET form, country pills and the company
   const form = nodes(tree).find((node) => node.type === "form");
   assert.equal(form.props.action, "/companies");
   assert.equal(form.props.method, undefined, "GET, works without JavaScript");
-  assert.ok(nodes(form).some((node) => node.type === "SearchInput" && node.props.label === "Search companies"));
-  const sort = nodes(form).find((node) => node.type === "select");
+  assert.equal(form.props.id, "company-search-form");
+  assert.ok(nodes(form).some((node) => node.type === "label" && node.props.htmlFor === "company-search" && text(node) === "Search companies"));
+  assert.ok(!nodes(form).some((node) => node.type === "select"), "no country zone: Companies filters countries with pills");
+  // "Sort by" sits outside the bar and joins its GET form through the form attribute.
+  const sort = nodes(tree).find((node) => node.type === "select");
+  assert.equal(sort.props.form, "company-search-form");
   assert.equal(sort.props.name, "sort");
   assert.deepEqual(nodes(sort).filter((node) => node.type === "option").map(text), ["Most open roles", "Name A–Z", "Posted most recently"]);
   assert.ok(nodes(form).some((node) => node.type === "button" && node.props.type === "submit"));
@@ -269,15 +274,18 @@ test("/companies keeps the country in the form, filters and clears", async () =>
   assert.ok(nodes(failed).some((node) => node.type === "ErrorState"));
 });
 
-test("/companies on mobile: full-width search, then sort, then sideways-scrolling pills", async () => {
+test("/companies on mobile: full-width search bar, then sort, then sideways-scrolling pills", async () => {
   const tree = await companiesPage();
   const form = nodes(tree).find((node) => node.type === "form");
-  assert.match(form.props.className, /flex-col/);
-  assert.match(form.props.className, /lg:flex-row/, "search and sort share a row only from 1024px");
+  const row = nodes(tree).find((node) => node.type === "div" && nodes(node).includes(form) && node.props.className?.includes("lg:flex-row"));
+  assert.match(row.props.className, /flex-col/, "sort under the bar below 1024px, beside it from 1024px");
+  assert.match(form.props.className, /lg:flex-1/, "only the bar grows");
   const pills = nodes(tree).find((node) => node.type === "nav" && node.props["aria-label"] === "Countries");
   for (const name of ["overflow-x-auto", "-mx-6", "px-6", "lg:flex-wrap", "lg:overflow-visible"]) assert.ok(pills.props.className.split(" ").includes(name), name);
-  const sort = nodes(form).find((node) => node.type === "select");
+  const sort = nodes(tree).find((node) => node.type === "select");
   assert.match(sort.props.className, /min-w-0 flex-1/);
+  assert.match(sort.props.className, /sm:min-h-13\.5/, "the same height as the bar (54px)");
+  assert.ok(nodes(row).filter((node) => node.type === "div" && nodes(node).includes(sort)).at(-1).props.className.includes("lg:w-72 lg:shrink-0"), "sort has a fixed width beside the bar");
   assert.ok(nodes(form).some((node) => node.type === "button" && node.props.className.includes("min-h-11")), "44px targets");
   const controls = await readFile(new URL("../src/components/explore/filter-controls.tsx", import.meta.url), "utf8");
   assert.match(controls, /min-h-11 shrink-0 items-center/, "pills are 44px tall and do not shrink");
@@ -400,8 +408,8 @@ test("the landing band links only companies that have a page, and its hidden cop
 
 test("the public menu lists Companies between Explore and Sign in and marks the current page", async () => {
   let pathname = "/companies";
-  const { PublicNav } = await load("../src/components/navigation/public-nav.tsx", { "react/jsx-runtime": runtime, "next/link": link, "next/navigation": { usePathname: () => pathname } });
-  const links = () => nodes(PublicNav()).filter((node) => node.type === "Link");
+  const { PublicNav } = await load("../src/components/navigation/public-nav.tsx", { "react/jsx-runtime": runtime, "next/link": link, "next/navigation": { usePathname: () => pathname }, "./account-avatar": { ProfileAvatarLink: "ProfileAvatarLink" } });
+  const links = () => nodes(PublicNav({})).filter((node) => node.type === "Link");
   assert.deepEqual(links().map(text), ["Home", "Explore", "Companies", "Sign in", "Open workspace"]);
   assert.equal(links().find((node) => text(node) === "Companies").props["aria-current"], "page");
   assert.equal(links().find((node) => text(node) === "Explore").props["aria-current"], undefined);
@@ -412,7 +420,7 @@ test("the public menu lists Companies between Explore and Sign in and marks the 
   assert.equal(links().find((node) => text(node) === "Companies").props["aria-current"], undefined);
   assert.equal(links().find((node) => text(node) === "Companies").props.className.includes("min-h-11"), true);
   const layout = await readFile(new URL("../src/app/(public)/layout.tsx", import.meta.url), "utf8");
-  assert.match(layout, /<PublicNav \/>/);
+  assert.match(layout, /<PublicNav account=\{account\} \/>/);
 });
 
 test("the companies layout picks the AppShell for a completed account and the public frame for everyone else", async () => {
@@ -448,7 +456,7 @@ test("only a signed-in student with a completed profile is a company viewer; oth
 });
 
 async function sidebarModule() {
-  return load("../src/components/navigation/sidebar.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" } });
+  return load("../src/components/navigation/sidebar.tsx", { "react/jsx-runtime": runtime, "next/link": link, "next/image": { default: "Image", __esModule: true }, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" }, "@/components/ui/icon": { Icon: "Icon" } });
 }
 
 test("the workspace sidebar and mobile drawer link to /companies with an icon and a rail tooltip", async () => {
@@ -457,7 +465,7 @@ test("the workspace sidebar and mobile drawer link to /companies with an icon an
     "@/lib/auth/account": { getAccountState: async () => ({ kind: "ready", config: {}, user: { id: "u", email: "a@example.invalid", emailAddress: "a@example.invalid", reviewer: false } }) },
     "@/components/layout/app-shell": { AppShell: "AppShell" }, "@/components/auth/auth-boundary": { AuthBoundary: "AuthBoundary" },
     "@/components/auth/account-problem": { AccountProblem: "AccountProblem" }, "@/components/auth/sign-out-button": { SignOutButton: "SignOutButton" },
-    "@/components/navigation/sidebar": { railItem: "", railLabel: "" }, "@/components/navigation/account-initial": { AccountInitial: "AccountInitial" },
+    "@/components/navigation/sidebar": { railItem: "", railLabel: "" }, "@/components/navigation/account-avatar": { AccountAvatar: "AccountAvatar" },
   });
   const shell = nodes(await WorkspaceLayout({ children: "page" })).find((node) => node.type === "AppShell");
   assert.deepEqual(shell.props.navigation.find((entry) => entry.label === "Companies"), { href: "/companies", label: "Companies", icon: "building" });
@@ -531,7 +539,7 @@ test("signed in, /companies sorts by best match and shows best match, open roles
   const tree = await pages.list();
   const form = nodes(tree).find((node) => node.type === "form");
   assert.equal(form.props.action, "/companies");
-  assert.equal(nodes(form).find((node) => node.type === "select").props.defaultValue, "match");
+  assert.equal(nodes(tree).find((node) => node.type === "select").props.defaultValue, "match");
   const cards = nodes(nodes(tree).find((node) => node.type === "Reveal")).filter((node) => node.type === "Link");
   assert.deepEqual(cards.map((node) => node.props.href), ["/companies/akur8", "/companies/sierra"], "best match first");
   assert.ok(text(cards[0]).includes("Best match 91%") && text(cards[0]).includes("1open role") && !text(cards[0]).includes("not eligible"));

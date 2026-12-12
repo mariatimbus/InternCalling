@@ -219,6 +219,21 @@ Opportunity cards use warm-white fill, a fine mixed line border and the card rad
 
 Controls use the control radius, lavender border, sixty-percent background fill and a minimum `2.75rem` height. Supporting labels use the metadata role. Hover strengthens the border; focus uses cobalt. Field errors combine a message and invalid border state; destructive error panels can use the danger palette. Disabled inputs use half opacity. Keep labels and hint/error associations when composing fields.
 
+### Search Bar
+
+Every page search (Explore, Companies, Jobs) uses `SearchBar` (`components/ui/search-bar.tsx`), variant A of `docs/design/search-bar-mockup.dc.html`.
+- **Shape:** one warm-white outline with a lavender border, rounded-full from `640px`, `3.375rem` high (44px controls, a 4px inset and the border). Its controls have no border or outline of their own.
+- **Zones, in order:**
+  - the search zone (search icon and input), the only part that grows (`flex-1 min-w-0`);
+  - on pages that filter by country (Explore), a thin vertical divider, then the country zone: a location pin and a select in a fixed `14rem` zone that does not shrink;
+  - the blue Search pill at the end, inside the outline.
+- **Focus:** focusing any control gives the whole bar the cobalt focus border and a four-pixel cobalt ring at twenty percent (`focus-within:`). The Search button keeps the global focus outline.
+- **Below `640px`:** the zones stack inside the same outline, the divider turns horizontal, and Search spans the full width underneath.
+- **Accessibility:** the input and the select have screen-reader labels; the icons are decorative. Every target is at least `2.75rem` high.
+- **Without JavaScript:** the bar is a GET form (`?q`, plus `country` and the page's hidden filters). A control outside the bar joins it through `form={searchBarFormId(id)}` ("Sort by" on Companies).
+- **Beside the bar:** controls next to it (Filters on Jobs, Sort by on Companies) use `SEARCH_BAR_HEIGHT`, so they match its height from `640px`. Below `640px` they sit under it.
+- **Width rule:** never set a fixed width on top of the `w-full` field class, and never let a `w-full` control sit as a flex sibling of the search field. That combination squeezed the Explore search field to about 70px, with its icon over the text.
+
 ### Navigation
 
 The desktop sidebar pairs outline icons with sentence-case text. Active destinations use a ten-percent primary tint, royal-blue text and a semibold label. Inactive navigation uses violet; hover uses elevated fill and navy. Use `aria-current="page"` for the active destination.
@@ -227,14 +242,41 @@ The desktop sidebar pairs outline icons with sentence-case text. Active destinat
 - each destination shows only its icon, centred; the page name stays inside the link as its accessible name and appears as a navy tooltip with warm-white text on hover and keyboard focus;
 - the active destination keeps its tint and `aria-current`;
 - the logo shows only its mark;
-- the account section becomes two rail items with tooltips: the email's initial ("Account", with the email in the tooltip) and an icon-only Sign out (`sign-out` icon, accessible name "Sign out") that runs the same action as the full button and shows its error beside the rail;
-- About InternCalling appears only in the expanded sidebar.
+- the account section becomes two rail items with tooltips: the avatar ("Account", with the email in the tooltip) and an icon-only Sign out (`sign-out` icon, accessible name "Sign out") that runs the same action as the full button and shows its error beside the rail;
+- About InternCalling shows the small logo as its icon, with the tooltip.
 
-The account mark (`AccountInitial`: the email's initial in a pale-blue circle, or the profile icon when the account has no email address; the server passes `emailAddress: null` then, while the "Your account" label stays where text is shown) is shared. Below `1024px`, the Jobs header also uses it in place of the "Your profile" text link, as a round `2.75rem` link named "Your profile"; from `1024px` the text link remains.
+**Logo and About.** In the sidebar and the mobile drawer the logo leads to `/jobs` ("InternCalling, go to Jobs"), not to the landing page. The landing page is the "About InternCalling" row:
+- it has the same height, hover and rail centring as the other rows;
+- it starts with the small logo in a `1.25rem` circle and ends with a discreet `↗` (decorative, hidden in the rail);
+- it sits after the menu, above the account section, and a thin line separates it from the menu.
+
+**Account avatar** (`AccountAvatar`, `components/navigation/account-avatar.tsx`). It shows, in order:
+1. the Google or LinkedIn profile picture from `user_metadata` (`avatar_url`, then `picture`);
+2. else the email's initial in a pale-blue circle;
+3. else the profile icon.
+
+A picture that fails to load falls back to the initial. Pictures are accepted only over https from `lh3.googleusercontent.com` and `media.licdn.com` (`lib/account-avatar.ts`); `next.config.ts` allows exactly these hosts for `next/image`. There is no CSP. The avatar is decorative; its link names it. When the account has no email address, the server passes `emailAddress: null`, and the "Your account" label stays where text is shown.
+
+`ProfileAvatarLink` is the avatar as a round `2.75rem` link to `/profile`, named "Your profile", with a navy tooltip under it on hover and keyboard focus. The Jobs header uses it at every width in place of the text link, and the public header uses it for a signed-in student.
 
 The width changes with a short (`200ms`) transition applied only through `motion-safe:`. The state is remembered in localStorage and mirrored as `data-sidebar="collapsed"` on `<html>`, which the `sidebar-collapsed:` variant styles. An inline script applies it before the first paint, so a collapsed rail never flashes open. The variant only matches inside the desktop rail; the mobile drawer always shows full labels and has no toggle. Segmented navigation uses a mixed track, warm-white active surface and a `2.75rem` minimum hit area; its focus outline sits closer to the control (`1px` offset).
 
 Mobile navigation opens in the existing native dialog drawer, preserving Escape handling and focus restoration. Public navigation retains the logo and essential links, with secondary desktop links hidden on smaller screens.
+
+**Public pages for a signed-in student.** The landing page, Explore and Companies use the same per-request session check as `/companies` (`lib/company-viewer.ts`: `getPublicViewer` for the header and the landing page, `getCompanyViewer` for the company pages, both read from one cached account lookup).
+
+For a student with a completed profile:
+- the header shows the avatar link and a primary "Go to your jobs" button (to `/jobs`, visible at every width) instead of "Sign in" and "Open workspace". "Home" stays;
+- the landing hero's second button reads "See your matches" and leads to `/jobs`, instead of "Create a free account".
+
+For a signed-in student whose profile is unfinished:
+- the header shows the avatar link and the same primary button, reading "Finish your profile" and leading to `/onboarding`;
+- the landing hero's second button reads "Finish your profile" and leads to `/onboarding`;
+- the company pages stay on the public version, without scores.
+
+Nothing redirects. Visitors, and accounts that cannot be loaded, keep the public menu with "Sign in".
+
+**Account pages** (sign-up, sign-in, forgot-password, reset-password) share one layout. Its "Back to home" is an outlined pill with a left arrow in a primary circle before the text, mirroring the landing page's "View all" pill. On hover it fills with the primary color, and the arrow slides `3px` to the left (only through `motion-safe:`).
 
 ### Selected Detail Reader
 
@@ -253,7 +295,7 @@ Use a warm-white table with filename and file icon leading, subdued metadata col
 `/explore` follows `docs/design/explore-mockup.dc.html` (desktop) and `explore-mobile-mockup.dc.html` (mobile). It keeps its URLs (`?q`, `type`, `country`, `remote`) and the public API, and every control works without JavaScript (GET forms and links). The filter helpers live in `lib/explore-filters.ts`.
 - **Header:** "Explore opportunities", a subtitle built from the real counts (open roles and countries), and a flat "See your match score" card linking to `/jobs`.
 - **Filter panel:** a bordered band that stays at the top from `1024px` (`lg:sticky`). On desktop it holds:
-  - search, country select and the Search button on one row;
+  - the shared search bar with its country zone (see Search Bar), the same bar at every width;
   - type pills with real counts (only types with postings), then a "Remote only" pill;
   - a "Popular countries" row with the five countries with the most postings.
 
@@ -263,10 +305,10 @@ Use a warm-white table with filename and file icon leading, subdued metadata col
 - **Empty state:** a dashed box. With filters set it says "No opportunities match these filters" and has a "Clear all filters" button. Without filters it says "No opportunities available yet" and has no action.
 - **Closing note:** the official-source note closes the page.
 - **Mobile (below `1024px`):**
-  - search, then a "Filters" button with the number of active sheet filters (type, country, remote);
+  - the search bar (zones stacked below `640px`), then a "Filters" button with the number of active filters (type and remote; the country is in the bar and is not counted);
   - type pills in a horizontal scroller;
-  - the button opens `Drawer size="sheet"`, a native dialog that rises from the bottom (`85dvh` at most, panel radius on its top edge, a `0.25s` slide applied only through `motion-safe:`). It traps focus, closes on Escape and on Close, and returns focus to the button. The sheet is a GET form with the country select, a visible "Remote only" checkbox, "Clear all" and "Show results";
-  - a `<noscript>` form offers the same filters without JavaScript.
+  - the button opens `Drawer size="sheet"`, a native dialog that rises from the bottom (`85dvh` at most, panel radius on its top edge, a `0.25s` slide applied only through `motion-safe:`). It traps focus, closes on Escape and on Close, and returns focus to the button. The sheet is a GET form with a visible "Remote only" checkbox, "Clear all" and "Show results". It has no country select, because the country is chosen in the search bar; it carries the keyword, type and country along as hidden fields;
+  - a `<noscript>` form offers "Remote only" without JavaScript (the search bar already works without it).
 
 Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the next page by itself as the list end nears. Normally there is no button, only a status line with "Loading more opportunities…" beside a small spinner that turns only through `motion-safe:`. After an error it shows an alert and a "Try again" button. Where IntersectionObserver is missing, a "Load more opportunities" button remains as the fallback.
 
@@ -275,7 +317,7 @@ Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the 
 `/companies` follows `docs/design/companies-mockup.dc.html` and `/companies/[slug]` follows `company-mockup.dc.html`. The data is temporary: `lib/companies.ts` (server-only) reads the public catalog `100` postings a page, at most `MAX_COMPANY_CATALOG_PAGES` pages, through the cached public client (one-hour revalidation), and groups postings by organization (trim, spacing and case ignored). It will be replaced by a companies endpoint in the API. Slugs come from `lib/company-slug.ts`: lowercase, no diacritics, other characters become `-`. No company description is shown, because the catalog has none. A website domain appears only when it is verified (the posting or the employer registry); it opens in a new tab and says so to screen readers.
 - **Directory:**
   - "Companies hiring now" with the real company count;
-  - one GET form: search (full width below `1024px`), "Sort by" (Most open roles, Name A–Z, Posted most recently) and Search;
+  - the shared search bar without a country zone (countries are pills here). "Sort by" (Most open roles, Name A–Z, Posted most recently) sits beside it from `1024px` at the bar's height and below it before, and joins the bar's GET form through `form=`;
   - country pills with company counts, using the same pill styles as Explore (`components/explore/filter-controls.tsx`); below `1024px` they scroll sideways inside the gutter;
   - an `aria-live` "N companies" heading;
   - a grid of 4, 3, 2 or 1 columns with the one-time `Reveal`. Each tile is a single link with `liftOnHover`: logo or initials, name, domain, a large open-role count, places and the latest posted label;
