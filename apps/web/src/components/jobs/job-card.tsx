@@ -7,6 +7,7 @@ import type { MatchRequirement } from "@/lib/api/types";
 
 /** Presentation model, independent of API response shapes. */
 export type JobSummary = {
+  /** `location` is the English label (lib/location); `country` the ISO code of its flag, or "" for the pin. */
   id: string; title: string; company: string; initials: string; location: string; country: string;
   workMode: "Hybrid" | "Remote" | "On-site" | null;
   duration: string; compensation: string; postedLabel: string; skills: readonly string[];

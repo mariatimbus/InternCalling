@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { fieldControl } from "@/components/ui/field";
+import { Flag } from "@/components/ui/flag";
 import { Icon } from "@/components/ui/icon";
 import type { FilterPill } from "@/lib/explore-filters";
 
@@ -10,6 +11,7 @@ const pillCurrent = "border-primary bg-primary text-on-primary hover:bg-primary-
 /** A filter pill is a plain link (works without JavaScript); the selected one carries aria-current and clears its filter. Shared by Explore and Companies. */
 export function Pill({ pill }: { pill: FilterPill }) {
   return <Link href={pill.href} prefetch={false} aria-current={pill.current ? "true" : undefined} className={`${pillBase} ${pill.current ? pillCurrent : pillIdle}`}>
+    <Flag code={pill.flag} />
     {pill.label}
     {pill.n !== null && <span className={`tabular-nums text-xs ${pill.current ? "text-on-primary" : "text-muted"}`}>{pill.n}</span>}
   </Link>;

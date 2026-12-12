@@ -32,7 +32,7 @@ const link = { default: "Link", __esModule: true };
 const slugs = await load("../src/lib/company-slug.ts");
 const companyLogo = await load("../src/lib/company-logo.ts");
 const organizationLogo = await load("../src/lib/organization-logo.ts", { "./company-logo": companyLogo });
-const opportunities = await load("../src/lib/opportunities.ts");
+const opportunities = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
 const landingMap = await load("../src/lib/landing-map.ts");
 
 const day = 86400000;
@@ -172,12 +172,12 @@ async function render(tree) {
 async function ui(lib) {
   const card = await load("../src/components/companies/company-card.tsx", {
     "react/jsx-runtime": runtime, "next/link": link, "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" },
-    "@/components/jobs/public-opportunity-card": { liftOnHover: "LIFT" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/public-opportunity-card": { liftOnHover: "LIFT" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
     "@/lib/companies": lib, "@/lib/opportunities": opportunities,
   });
   const header = await load("../src/components/companies/company-header.tsx", {
     "react/jsx-runtime": runtime, "next/link": link, "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" },
-    "@/components/ui/icon": { Icon: "Icon" }, "@/lib/companies": lib, "./company-card": card,
+    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/companies": lib, "./company-card": card,
   });
   const directory = await load("../src/components/companies/company-directory.tsx", {
     "react/jsx-runtime": runtime, "next/link": link, "@/components/explore/filter-controls": { Pill: "Pill", SearchInput: "SearchInput" },
@@ -223,7 +223,7 @@ async function companyPages(items, { viewer = null, fail = false } = {}) {
     "next/navigation": { notFound() { throw new Error("NEXT_NOT_FOUND"); } }, "@/components/companies/company-header": header,
     "@/components/jobs/public-opportunity-card": { PublicOpportunityCard: "Card" }, "@/components/landing/reveal": { Reveal: "Reveal" },
     "@/components/workspace/recommended-jobs": { RecommendedJobs: "RecommendedJobs" }, "@/components/ui/empty-state": { EmptyState: "EmptyState" },
-    "@/components/ui/icon": { Icon: "Icon" }, "@/lib/feature-flags": { opportunityCopilotEnabled: () => false },
+    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/feature-flags": { opportunityCopilotEnabled: () => false },
     "@/app/(workspace)/jobs/assessment-action": { loadOpportunityAssessment: "loadAssessment", loadOpportunityCatalog: "loadCatalog" },
     "@/app/(workspace)/jobs/save-action": { saveOpportunity: "save" },
   });
@@ -362,7 +362,7 @@ test("the company page on mobile: stacked card, wrapping figures, one-column rol
 async function card(opportunity, props = {}) {
   const { PublicOpportunityCard } = await load("../src/components/jobs/public-opportunity-card.tsx", {
     "react/jsx-runtime": runtime, "next/link": link, "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "" },
-    "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" },
+    "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
     "@/lib/opportunities": opportunities, "@/lib/company-logo": companyLogo, "@/lib/company-slug": slugs, "@/lib/organization-logo": organizationLogo,
   });
   return nodes(PublicOpportunityCard({ opportunity, compact: true, ...props }));
@@ -388,7 +388,7 @@ test("the landing band links only companies that have a page, and its hidden cop
   const react = { useState: (value) => [value, () => {}], useSyncExternalStore: () => false };
   const { CompanyMarquee } = await load("../src/components/landing/company-marquee.tsx", {
     react, "react/jsx-runtime": runtime, "next/link": link, "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" },
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "./use-reduced-motion": { usePrefersReducedMotion: () => false },
+    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "./use-reduced-motion": { usePrefersReducedMotion: () => false },
   });
   const tree = nodes(expand(CompanyMarquee({ companies: band })));
   const links = tree.filter((node) => node.type === "Link");
@@ -448,7 +448,7 @@ test("only a signed-in student with a completed profile is a company viewer; oth
 });
 
 async function sidebarModule() {
-  return load("../src/components/navigation/sidebar.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" }, "@/components/ui/icon": { Icon: "Icon" } });
+  return load("../src/components/navigation/sidebar.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/brand/brand-logo": { BrandLogo: "BrandLogo" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" } });
 }
 
 test("the workspace sidebar and mobile drawer link to /companies with an icon and a rail tooltip", async () => {

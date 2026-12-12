@@ -46,8 +46,8 @@ const detailView = await load("../src/components/jobs/opportunity-detail-view.ts
   "@/components/jobs/match-score": { MatchScore: "MatchScore" },
   "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
   "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
-  "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/button": { Button: "Button" },
-  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts")).hiringAllYearLabel },
+  "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/button": { Button: "Button" },
+  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) })).hiringAllYearLabel },
   "@/lib/profile-skills": profileSkillsApi,
   "@/lib/opportunity-copilot": copilotModel,
   "@/components/jobs/opportunity-details": detailUi,
@@ -69,11 +69,12 @@ async function fixture(request, user) {
   });
   const { JobsListing } = await load(jobs + "jobs-listing.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account,
+    "@/lib/catalog-locations": { getCatalogLocations: async (type) => globalThis.__catalogLocations?.(type) ?? [] },
     "@/components/workspace/recommended-feed": { RecommendedFeed: "JobsList" },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
     "@/components/navigation/account-initial": { AccountInitial: "AccountInitial" },
     "@/components/jobs/jobs-search": { JobsSearch: "JobsSearch" },
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },
     "./save-action": action,
     "./load-more-action": continuation,
@@ -170,9 +171,9 @@ async function searchFixture(initial) {
       },
     },
     "react/jsx-runtime": runtime, "next/navigation": { useRouter: () => ({ push: (url) => history.push(url) }) },
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/drawer": { Drawer: "Drawer" },
-    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/input": { Input: "Input" },
-    "@/components/ui/select": { Select: "Select" },
+    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/drawer": { Drawer: "Drawer" },
+    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/input": { Input: "Input" },
+    "@/components/ui/select": { Select: "Select" }, "./location-combobox": { LocationCombobox: "LocationCombobox" },
   });
   function render(props = initial) {
     id = 0;
@@ -295,12 +296,12 @@ test("drawer drafts are discarded on close and academic selections submit distin
   assert.deepEqual(nodes(study).filter((node) => node.type === "option").slice(1, 7).map((node) => node.props.children), [
     "Undergraduate first year", "Undergraduate second year", "Undergraduate third year", "Undergraduate fourth year", "Master’s first year", "Master’s second year",
   ]);
-  field("Input").props.onChange(change("Paris"));
+  field("LocationCombobox").props.onChange("Paris");
   field("Select").props.onChange(change("master:1"));
   assert.deepEqual(box.history, []);
   drawer().onClose();
   trigger().props.onClick();
-  assert.equal(field("Input").props.value, "Berlin");
+  assert.equal(field("LocationCombobox").props.value, "Berlin");
   assert.equal(field("Select").props.value, "bachelor:1");
   drawer().children.props.onSubmit(submit);
   trigger().props.onClick();
@@ -505,11 +506,11 @@ test("the card shows pending, blocks repeated clicks, and only displays the conf
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/jobs/match-score": { MatchScore: "MatchScore" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
     "@/components/jobs/opportunity-details": detailUi, "next/link": { default: "Link" },
     "@/components/jobs/opportunity-detail-view": detailView,
-    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
   });
   let complete;
   let attempts = 0;
@@ -582,11 +583,11 @@ test("cards omit unknown metadata and keep official links, selection and Save in
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/jobs/match-score": { MatchScore: "MatchScore" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
     "@/components/jobs/opportunity-details": detailUi, "next/link": { default: "Link" },
     "@/components/jobs/opportunity-detail-view": detailView,
-    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
   });
   const saveAction = () => { throw new Error("Rendering a link must not save"); };
   const listings = [
@@ -630,7 +631,7 @@ test("cards omit unknown metadata and keep official links, selection and Save in
   assert.equal(typeof known.action.props.onSave, "function");
 
   const { JobCard } = await load("../src/components/jobs/job-card.tsx", {
-    "react/jsx-runtime": runtime, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "react/jsx-runtime": runtime, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "group relative" },
   });
   let selections = 0;
@@ -696,7 +697,7 @@ test("company avatars keep a fixed frame, reject unsupported URLs and recover wh
 test("compact cards retain long metadata, meaningful eligibility and top-row actions", async () => {
   const { OpportunityCardContent, opportunityCardClasses } = await load("../src/components/jobs/opportunity-card-content.tsx", {
     "./match-requirements": { MatchChips: "MatchChips" }, "next/link": { default: "Link" },
-    "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/button": { Button: "Button" },
+    "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/button": { Button: "Button" },
     "./company-mark": { CompanyMark: "CompanyMark" }, "./company-avatar": { CompanyAvatar: "CompanyAvatar" },
     "./eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "./match-score": { MatchScore: "MatchScore" },
     "@/lib/job-description": await load("../src/lib/job-description.ts"),
@@ -733,7 +734,7 @@ test("compact cards retain long metadata, meaningful eligibility and top-row act
 async function detailPage(requireCompletedAccount) {
   const { default: render } = await load("../src/app/(workspace)/opportunities/[id]/page.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": { requireCompletedAccount },
-    "@/components/jobs/opportunity-detail-view": detailView, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/opportunity-detail-view": detailView, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/workspace/recommended-jobs": { StandaloneOpportunitySave: "StandaloneOpportunitySave" },
     "@/app/(workspace)/jobs/save-action": { saveOpportunity() {} },
     "@/lib/api/opportunity-assessment": assessmentApi,
@@ -916,7 +917,7 @@ test("a late catalog response never replaces the selected Saved or Applied listi
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
   });
   const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002", url: "https://example.invalid/second" };
@@ -991,7 +992,7 @@ test("nothing is selected on load; details open only after a card is clicked", a
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
   });
   const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002" };
@@ -1075,7 +1076,7 @@ async function detailPanelHarness() {
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
   });
   const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002" };
@@ -1192,7 +1193,7 @@ test("opening and closing the panel keeps the clicked card in place on screen", 
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
     "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
   });
   const scroller = { scrollTop: 500, scrollHeight: 4000, clientHeight: 800 };
@@ -1447,7 +1448,7 @@ test("switching cards scopes both Copilot surfaces and ignores the earlier in-fl
     "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
   });
   const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002", title: "Second role" };

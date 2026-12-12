@@ -28,7 +28,7 @@ const nodes = (tree) => !tree || typeof tree !== "object" ? [] : Array.isArray(t
 const text = (tree) => [tree?.props?.children].flat(Infinity).map((child) => typeof child === "string" || typeof child === "number" ? String(child) : child && typeof child === "object" ? text(child) : "").join("");
 const link = { default: "Link", __esModule: true };
 
-const opportunities = await load("../src/lib/opportunities.ts");
+const opportunities = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
 const landingMap = await load("../src/lib/landing-map.ts");
 const filtersModule = await load("../src/lib/explore-filters.ts", { "./landing-map": landingMap, "./opportunities": opportunities });
 const counts = { types: { internship: 120, job: 40, research: 9, hackathon: 0 }, countries: { DE: 60, FR: 50, GB: 30, NL: 20, CH: 10, AT: 4 }, remote: 25 };
@@ -42,10 +42,10 @@ async function explorePage(query = {}, { catalog = { items: [{ id: "a" }], page:
     "@/lib/explore-filters": filtersModule,
     "@/components/jobs/explore-results": { ExploreResults: "ExploreResults" },
     "@/components/explore/explore-filter-sheet": { ExploreFilterSheet: "ExploreFilterSheet" },
-    "@/components/explore/filter-controls": await load("../src/components/explore/filter-controls.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/ui/field": { fieldControl: "control" }, "@/components/ui/icon": { Icon: "Icon" } }),
+    "@/components/explore/filter-controls": await load("../src/components/explore/filter-controls.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/ui/field": { fieldControl: "control" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" } }),
     "@/components/ui/error-state": { ErrorState: "ErrorState" },
     "@/components/ui/field": { fieldControl: "control" },
-    "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
     "./load-more-action": { loadExplorePage: () => {} },
   });
   return expand(await ExplorePage({ searchParams: Promise.resolve(query) }));
@@ -246,7 +246,7 @@ test("the mobile Filters button opens a bottom sheet form with country, remote a
   const { ExploreFilterSheet } = await load("../src/components/explore/explore-filter-sheet.tsx", {
     react, "react/jsx-runtime": runtime, "next/link": link,
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/drawer": { Drawer: "Drawer" },
-    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/select": { Select: "Select" },
+    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/components/ui/select": { Select: "Select" },
   });
   const render = () => { cursor = 0; return ExploreFilterSheet({ filters: { search: "ml", type: "job", country: "FR", remote: true }, countries: [{ code: "FR", name: "France", total: 50 }], activeCount: 3 }); };
   let tree = render();

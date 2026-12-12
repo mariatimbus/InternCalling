@@ -1,5 +1,6 @@
 import type { Opportunity } from "./api/types";
 import type { JobSummary } from "@/components/jobs/job-card";
+import { locationFlag, locationLabel } from "./location";
 
 export const opportunityTypes = ["internship", "job", "research", "scholarship", "fellowship", "hackathon", "competition", "early_career", "open_source", "grant", "other"] as const;
 export function opportunityTypeLabel(value: string) {
@@ -38,7 +39,7 @@ export function postedLabel(value: string | null | undefined, now = Date.now()):
   if (days < 60) return `Posted ${days} days ago`;
   return `Posted ${Math.floor(days / 30)} months ago`;
 }
-export function opportunitySummary(job: Pick<Opportunity, "id" | "title" | "organization" | "opportunity_type"> & Partial<Pick<Opportunity, "location" | "skills" | "description" | "posted_at">>): JobSummary {
+export function opportunitySummary(job: Pick<Opportunity, "id" | "title" | "organization" | "opportunity_type"> & Partial<Pick<Opportunity, "location" | "city" | "country" | "is_remote" | "skills" | "description" | "posted_at">>): JobSummary {
   const company = job.organization || "Organization not specified";
-  return { id: job.id, title: job.title, company, initials: company.slice(0, 2).toUpperCase(), location: job.location || "Location not specified", country: "", workMode: null, duration: "", compensation: "", postedLabel: postedLabel(job.posted_at) ?? "", skills: job.skills?.map((skill) => skill.name) ?? [], matchScore: null, eligibility: "unknown", description: job.description ?? undefined, category: opportunityTypeLabel(job.opportunity_type) };
+  return { id: job.id, title: job.title, company, initials: company.slice(0, 2).toUpperCase(), location: locationLabel(job), country: locationFlag(job) ?? "", workMode: null, duration: "", compensation: "", postedLabel: postedLabel(job.posted_at) ?? "", skills: job.skills?.map((skill) => skill.name) ?? [], matchScore: null, eligibility: "unknown", description: job.description ?? undefined, category: opportunityTypeLabel(job.opportunity_type) };
 }

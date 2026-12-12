@@ -29,7 +29,8 @@ export function exploreHref({ search, type, country, remote }: ExploreFilters, c
   return value ? "/explore?" + value : "/explore";
 }
 
-export type FilterPill = { key: string; label: string; n: number | null; href: string; current: boolean };
+/** `flag`: the ISO code of a country pill, shown as its flag before the label. */
+export type FilterPill = { key: string; label: string; n: number | null; href: string; current: boolean; flag?: string };
 
 /** "All" and every type with postings (the selected one stays, so the panel is honest); a selected pill clears its filter. */
 export function typePills(filters: ExploreFilters, counts: OpportunityCounts | null): FilterPill[] {
@@ -50,7 +51,7 @@ export function remotePill(filters: ExploreFilters, counts: OpportunityCounts | 
 export function popularCountryPills(filters: ExploreFilters, counts: OpportunityCounts | null): FilterPill[] {
   return Object.entries(counts?.countries ?? {}).filter(([, n]) => n > 0)
     .sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, POPULAR_COUNTRY_COUNT)
-    .map(([code, n]) => ({ key: code, label: countryName(code), n, href: exploreHref(filters, { country: filters.country === code ? "" : code }), current: filters.country === code }));
+    .map(([code, n]) => ({ key: code, label: countryName(code), n, href: exploreHref(filters, { country: filters.country === code ? "" : code }), current: filters.country === code, flag: code }));
 }
 
 /** Every country with postings, by name, for the select; a selected country without postings stays listed. */

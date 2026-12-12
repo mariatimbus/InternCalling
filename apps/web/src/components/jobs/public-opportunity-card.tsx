@@ -4,6 +4,7 @@ import type { Opportunity } from "@/lib/api/types";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
+import { PlaceIcon } from "@/components/ui/flag";
 import { NO_DEADLINE_LABEL, opportunitySummary } from "@/lib/opportunities";
 import { companyLogoUrl } from "@/lib/company-logo";
 import { companyHref } from "@/lib/company-slug";
@@ -40,7 +41,7 @@ export function PublicOpportunityCard({ opportunity, headingLevel: Heading = "h3
     </div>}
     <Heading className="card-title"><Link href={"/explore/" + encodeURIComponent(opportunity.id)} prefetch={false} className="rounded-control after:absolute after:inset-0 after:rounded-card">{opportunity.title}</Link></Heading>
     <div className="mt-auto flex flex-wrap gap-x-4.5 gap-y-2 border-t border-line pt-3 metadata-text">
-      <span className="flex min-w-0 items-start gap-1.5"><Icon name="location" className="mt-px size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{job.location}</span></span>
+      <span className="flex min-w-0 items-start gap-1.5"><PlaceIcon flag={job.country} className="mt-px size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{job.location}</span></span>
       <span className="flex items-start gap-1.5"><Icon name="calendar" className="mt-px size-4" />{opportunity.deadline
         ? <span>Deadline <span className="font-medium text-foreground">{formatDeadline(opportunity.deadline)}</span></span>
         : <span className="text-muted">{NO_DEADLINE_LABEL}</span>}</span>

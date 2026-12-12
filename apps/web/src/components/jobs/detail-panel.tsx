@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
+import { PlaceIcon } from "@/components/ui/flag";
 import { NO_DEADLINE_LABEL } from "@/lib/opportunities";
 import { MatchScore } from "./match-score";
 import { CompanyMark } from "./company-mark";
@@ -19,7 +19,7 @@ export function DetailPanel({ job, actions, headingId }: DetailPanelProps) {
         <MatchScore score={job.matchScore} />
       </div>
       <h2 id={headingId} className="mt-6 text-2xl leading-snug font-medium tracking-tight xl:text-[1.75rem]">{job.title}</h2>
-      <p className="mt-3 flex items-center gap-2 text-sm text-muted"><Icon name="location" className="size-4" />{job.location}</p>
+      <p className="mt-3 flex items-center gap-2 text-sm text-muted"><PlaceIcon flag={job.country} />{job.location}</p>
       {actions && <div className="mt-6 flex flex-wrap items-center gap-2">{actions}</div>}
       <dl className="mt-6 grid grid-cols-2 gap-x-5 gap-y-4 rounded-card bg-elevated/50 p-5 text-sm xl:grid-cols-3">
         <div><dt className="text-xs text-muted">Workplace</dt><dd className="mt-1.5 font-medium">{job.workMode}</dd></div>

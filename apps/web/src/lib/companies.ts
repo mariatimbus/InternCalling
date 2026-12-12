@@ -168,7 +168,7 @@ export function companyCountryPills(companies: readonly Company[], query: Compan
   return [
     { key: "all", label: "All countries", n: companies.length, href: companiesHref(query, { country: "" }), current: !query.country },
     ...[...counts].sort(([a, x], [b, y]) => y - x || countryName(a).localeCompare(countryName(b), "en"))
-      .map(([code, n]) => ({ key: code, label: countryName(code), n, href: companiesHref(query, { country: query.country === code ? "" : code }), current: query.country === code })),
+      .map(([code, n]) => ({ key: code, label: countryName(code), n, href: companiesHref(query, { country: query.country === code ? "" : code }), current: query.country === code, flag: code })),
   ];
 }
 

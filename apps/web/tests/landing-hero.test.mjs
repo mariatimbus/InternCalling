@@ -105,7 +105,7 @@ async function mapHarness({ reduced = false } = {}) {
   const reducedModule = await load("../src/components/landing/use-reduced-motion.ts", { react });
   const { HeroMap } = await load("../src/components/landing/hero-map.tsx", {
     react, "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/landing-map": map, "./use-reduced-motion": reducedModule,
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
   });
   const countries = map.buildMapCountries(counts.countries, map.latestPostingByCountry(catalog.items));
   return () => { cursor = 0; effectCursor = 0; return nodes(HeroMap({ countries })); };
@@ -227,7 +227,7 @@ test("count-up eases out over 1.4 seconds", async () => {
 
 async function hero() {
   return load("../src/components/landing/landing-hero.tsx", {
-    "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/components/ui/icon": { Icon: "Icon" },
+    "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
     "@/lib/landing-map": map, "./hero-map": { HeroMap: "HeroMap" }, "./hero-stats": { HeroStats: "HeroStats" },
   });
 }
