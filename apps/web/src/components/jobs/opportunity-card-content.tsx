@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
+import { PlaceIcon } from "@/components/ui/flag";
 import { CompanyAvatar } from "./company-avatar";
 import { EligibilityBadge } from "./eligibility-badge";
 import { MatchScore } from "./match-score";
@@ -45,7 +46,7 @@ export function OpportunityCardContent({ job, heading, action, density = "comfor
           {heading}
           <div className="flex flex-wrap items-start metadata-text gap-x-3 gap-y-1 [overflow-wrap:anywhere]">
             <CompanyName job={job} className="min-w-0 font-medium text-foreground/90" />
-            <span className="inline-flex min-w-0 items-start gap-1"><Icon name="location" className="mt-0.5 size-3.5" /><span className="min-w-0">{job.location}</span></span>
+            <span className="inline-flex min-w-0 items-start gap-1"><PlaceIcon flag={job.country} className="mt-0.5 size-3.5" /><span className="min-w-0">{job.location}</span></span>
           </div>
         </div>
       </div>
@@ -82,7 +83,7 @@ export function OpportunityCardContent({ job, heading, action, density = "comfor
         {action}
       </div>
       <div className="mt-4 flex flex-wrap gap-x-7 gap-y-2 border-t border-line pt-3 text-sm text-muted">
-        <p className="flex min-w-0 items-start gap-2"><Icon name="location" className="mt-0.5 size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{job.location}</span></p>
+        <p className="flex min-w-0 items-start gap-2"><PlaceIcon flag={job.country} className="mt-0.5 size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{job.location}</span></p>
         {job.duration && <p className="flex items-center gap-2"><Icon name="calendar" className="size-4" />{job.duration}</p>}
         {job.compensation && <p className="flex items-start gap-2"><Icon name="wallet" className="size-4" />{job.compensation}</p>}
         {job.workMode && <p className="flex items-center gap-2"><Icon name="clock" className="size-4" />{job.workMode}</p>}

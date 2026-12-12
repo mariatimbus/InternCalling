@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CompanyAvatar } from "@/components/jobs/company-avatar";
 import { liftOnHover } from "@/components/jobs/public-opportunity-card";
 import { Icon } from "@/components/ui/icon";
+import { PlaceIcon } from "@/components/ui/flag";
 import { companyPlaces, type Company, type CompanyMatch } from "@/lib/companies";
 import { postedLabel } from "@/lib/opportunities";
 
@@ -36,7 +37,7 @@ export function CompanyCard({ company, match }: { company: Company; match?: Comp
       {!!match?.notEligible && <span className="text-sm text-muted">· {match.notEligible} not eligible</span>}
     </p>
     <div className="mt-auto flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-line pt-3 text-[0.8125rem] text-muted">
-      <span className="flex min-w-0 items-start gap-1.5"><Icon name="location" className="mt-px size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{companyPlaces(company)}</span></span>
+      <span className="flex min-w-0 items-start gap-1.5"><PlaceIcon flag={company.countries[0]} className="mt-px size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{companyPlaces(company)}</span></span>
       {latest && <span>{latest}</span>}
     </div>
   </Link>;

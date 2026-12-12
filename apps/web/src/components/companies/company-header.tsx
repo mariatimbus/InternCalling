@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CompanyAvatar } from "@/components/jobs/company-avatar";
 import { Icon } from "@/components/ui/icon";
+import { PlaceIcon } from "@/components/ui/flag";
 import { companyPlaces, latestPostingLabel, type Company } from "@/lib/companies";
 import { companyInitials } from "./company-card";
 
@@ -37,7 +38,7 @@ export function CompanyHeader({ company, figures = [] }: { company: Company; fig
               className="inline-flex min-h-11 items-center gap-1.5 rounded-control font-semibold text-accent hover:underline hover:underline-offset-4 lg:min-h-0">
               {company.domain}<Icon name="external-link" className="size-3.5" /><span className="sr-only"> (opens the company website in a new tab)</span>
             </a>}
-            <span className="inline-flex min-w-0 items-start gap-1.5"><Icon name="location" className="mt-0.5 size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{companyPlaces(company, 4)}</span></span>
+            <span className="inline-flex min-w-0 items-start gap-1.5"><PlaceIcon flag={company.countries[0]} className="mt-0.5 size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{companyPlaces(company, 4)}</span></span>
           </p>
         </div>
       </div>

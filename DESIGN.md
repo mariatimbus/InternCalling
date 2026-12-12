@@ -343,6 +343,23 @@ Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the 
 
 Use the existing outline SVG icon family for facts and navigation. Shared segmented links use color-only transitions (`150ms`) when motion is allowed; opportunity cards also restrict their transition to colors under the motion-safe condition. No new background animation is part of this system.
 
+**Locations.** A posting's location always reads through one helper, `locationLabel` in `lib/location.ts`: the city and the ISO country with the country name in English ("Almelo, Netherlands", never the raw "Almelo, Overijssel, Nederland"), followed by "Remote" for a remote posting. Without a city and a country, the raw location text is shown. Cards, the job page and the review queue all use it.
+
+**Flags.** A country flag replaces the location pin (it is never added beside it):
+- on opportunity cards (landing, Explore, Jobs, a company's page), the job page, company cards and the company header (the company's main country);
+- in the country pills on Explore, Companies and the landing page below `1024px`, before the label.
+
+The flag is `16×12px` (`Flag`, `PlaceIcon` in `components/ui/flag.tsx`), with `2px` corners and a thin lavender outline (`ring-1 ring-border`) so white flags stay visible, and it is `aria-hidden` because the country is always written next to it. `PlaceIcon` centres it in the pin's box, so lines keep their alignment. Remote-only postings (remote, no city), postings without a country and countries without a local flag keep the pin. Flags are never shown in selects or combobox lists, or on the map, and never as emoji (Windows does not render flag emoji).
+
+The flags are the 4×3 SVGs from [flag-icons](https://github.com/lipis/flag-icons) (MIT; the licence sits beside them in `apps/web/public/flags/LICENSE`). They are copied only for the countries in the catalog (`FLAG_CODES` in `lib/location.ts`), with no npm dependency. To add a country, copy its `flags/4x3/<code>.svg` and add the code.
+
+**Jobs Location filter.** In Jobs → Filters, Location is an ARIA combobox (`LocationCombobox`). Its listbox:
+- offers only cities and countries that occur in the catalog, in English, each with its number of postings;
+- is built once on the server from the catalog read the company directory already uses, so typing makes no request;
+- works with ↑/↓ (wrapping), Enter to pick and Escape to close the list without closing the drawer, in `44px` rows.
+
+The API filters `location` with `ILIKE '%value%'` on the raw text, so a chosen place sends the spelling its postings really contain ("Den Haag" for The Hague). The chip and the field show the English label. This is temporary: it becomes a country select once `/opportunities/recommended` accepts a `country` parameter.
+
 **The Landing Page Motion Exception.** The landing page (`apps/web/src/components/landing/`) is the only place that may animate behind content, and only because the motion carries real data or a labelled example rather than decoration:
 - a dotted Europe map in lavender blue with one bubble per country sized by its open postings (`22 + √n × 6` px);
 - a pulse ring on the active bubble, and a floating card that follows it, using the panel shadow from the approved mockup;

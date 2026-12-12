@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { OpportunityCounts, OpportunityPage } from "@/lib/api/types";
 import { Icon } from "@/components/ui/icon";
 import { buildCountryPills, buildMapCountries, countryCount, latestPostingByCountry, type CountryPill } from "@/lib/landing-map";
+import { Flag } from "@/components/ui/flag";
 import { HeroMap } from "./hero-map";
 import { HeroStats } from "./hero-stats";
 
@@ -11,8 +12,8 @@ function CountryPills({ countries, className = "" }: { countries: CountryPill[];
     <ul className="flex flex-wrap gap-2">
       {countries.map(({ code, name, n, href, label }) => <li key={code}>
         <Link href={href} prefetch={false} aria-label={label}
-          className="inline-flex min-h-11 items-center rounded-full border border-border/60 bg-surface px-4 text-sm font-medium text-foreground tabular-nums hover:border-primary hover:text-accent motion-safe:transition-colors">
-          {name} · {n}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border/60 bg-surface px-4 text-sm font-medium text-foreground tabular-nums hover:border-primary hover:text-accent motion-safe:transition-colors">
+          <Flag code={code} />{name} · {n}
         </Link>
       </li>)}
     </ul>

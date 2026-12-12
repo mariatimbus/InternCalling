@@ -61,7 +61,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
     const common = { "next/cache": { revalidatePath: path => invalidated.push(path) }, "@/lib/auth/account": { getAccountState: account }, "@/lib/api/client": client };
     const { saveProfile } = await load("../src/app/(workspace)/profile/actions.ts", { ...common, "@/lib/api/types": types, "@/lib/profile-edit": profileHelper });
     const skillActions = await load("../src/app/(workspace)/profile/skills-actions.ts", { ...common, "@/lib/profile-skills": skillsHelper });
-    const opportunityHelpers = await load("../src/lib/opportunities.ts");
+    const opportunityHelpers = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
     const { JobsListing } = await load("../src/app/(workspace)/jobs/jobs-listing.tsx", {
       "react/jsx-runtime": runtime, "next/link": "Link", "@/lib/auth/account": { requireCompletedAccount: account },
       "@/components/workspace/recommended-feed": { RecommendedFeed: "RecommendedJobs" },
@@ -75,7 +75,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
       "./assessment-action": { loadOpportunityAssessment() {}, loadOpportunityCatalog() {} },
       "@/lib/feature-flags": { opportunityCopilotEnabled: () => false },
       "@/lib/profile-skills": skillsHelper,
-      "@/lib/jobs-url": await load("../src/lib/jobs-url.ts"),
+      "@/lib/jobs-url": await load("../src/lib/jobs-url.ts"), "@/lib/catalog-locations": { getCatalogLocations: async () => [] },
     });
     const JobsPage = props => JobsListing({ ...props, kind: "internship" });
     const searchParams = Promise.resolve({ q: "Python", type: "internship", page: "1" });
@@ -119,7 +119,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
         "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" },
       }),
       "next/link": { default: "Link" },
-      "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" },
+      "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
       "@/components/jobs/opportunity-detail-view": {
         OpportunityDetailView: "OpportunityDetailView",
         opportunityDisplayDate: () => undefined,

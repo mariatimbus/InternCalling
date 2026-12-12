@@ -3,19 +3,19 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import ts from "typescript";
 
-async function load(file) {
+async function load(file, dependencies = {}) {
   const { outputText } = ts.transpileModule(await readFile(new URL(file, import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
   const exports = {};
-  new Function("require", "exports", outputText)(() => ({}), exports);
+  new Function("require", "exports", outputText)((name) => dependencies[name] ?? {}, exports);
   return exports;
 }
 
 const DAY = 86_400_000;
 
 test("cards say how long ago a posting was published and omit unknown dates", async () => {
-  const { postedLabel, opportunitySummary } = await load("../src/lib/opportunities.ts");
+  const { postedLabel, opportunitySummary } = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
   const now = Date.parse("2026-12-06T12:00:00Z");
   assert.equal(postedLabel("2026-12-06T08:00:00Z", now), "Posted today");
   assert.equal(postedLabel("2026-12-05T08:00:00Z", now), "Posted yesterday");
@@ -29,7 +29,7 @@ test("cards say how long ago a posting was published and omit unknown dates", as
 });
 
 test("postings older than about six months read Hiring all year round", async () => {
-  const { postedLabel, hiringAllYearLabel, opportunitySummary, HIRING_ALL_YEAR_AFTER_DAYS } = await load("../src/lib/opportunities.ts");
+  const { postedLabel, hiringAllYearLabel, opportunitySummary, HIRING_ALL_YEAR_AFTER_DAYS } = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
   assert.equal(HIRING_ALL_YEAR_AFTER_DAYS, 183);
   const now = Date.parse("2026-12-06T12:00:00Z");
   const daysAgo = (days) => new Date(now - days * DAY).toISOString();

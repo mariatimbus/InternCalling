@@ -188,8 +188,8 @@ test("one session check: Companies takes only completed accounts, the public pag
 
 test("the landing hero: Create a free account for visitors, See your matches to /jobs for a signed-in student, Finish your profile for an unfinished one", async () => {
   const { LandingHero } = await load("../src/components/landing/landing-hero.tsx", {
-    "react/jsx-runtime": runtime, "next/link": link, "@/components/ui/icon": { Icon: "Icon" },
-    "@/lib/landing-map": await load("../src/lib/landing-map.ts", { "./opportunities": await load("../src/lib/opportunities.ts") }), "./hero-map": { HeroMap: "HeroMap" }, "./hero-stats": { HeroStats: "HeroStats" },
+    "react/jsx-runtime": runtime, "next/link": link, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
+    "@/lib/landing-map": await load("../src/lib/landing-map.ts", { "./opportunities": await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) }) }), "./hero-map": { HeroMap: "HeroMap" }, "./hero-stats": { HeroStats: "HeroStats" },
   });
   const buttons = (viewer) => nodes(LandingHero({ counts: null, latest: null, openTotal: null, viewer })).filter((node) => node.type === "Link" && !node.props.href.startsWith("/explore"));
   assert.deepEqual(buttons(null).map((node) => [text(node), node.props.href]), [["Create a free account", "/sign-up"]]);

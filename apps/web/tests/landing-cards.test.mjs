@@ -78,7 +78,7 @@ test("View all shows the real total next to the heading and links to /explore", 
   const header = tree.find((node) => node.type === "div" && nodes(node).some((child) => child.props?.id === "opportunities-heading"));
   assert.equal(nodes(header).find((node) => node.type === "ViewAllLink").props.total, 255);
 
-  const { ViewAllLink } = await load("../src/components/landing/view-all-link.tsx", { "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true }, "@/components/ui/icon": { Icon: "Icon" } });
+  const { ViewAllLink } = await load("../src/components/landing/view-all-link.tsx", { "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" } });
   const link = ViewAllLink({ total: 255 });
   assert.equal(link.type, "Link");
   assert.equal(link.props.href, "/explore");
@@ -97,8 +97,8 @@ test("View all shows the real total next to the heading and links to /explore", 
 const cardModule = async () => load("../src/components/jobs/public-opportunity-card.tsx", {
   "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true },
   "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "default-card" },
-  "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" },
-  "@/lib/opportunities": await load("../src/lib/opportunities.ts"),
+  "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
+  "@/lib/opportunities": await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) }),
   "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null },
 });
 const hoverClasses = ["hover:border-primary", "motion-safe:transition-[translate,border-color]", "motion-safe:duration-200", "motion-safe:hover:-translate-y-1"];

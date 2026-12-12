@@ -23,7 +23,7 @@ const runtime = { jsx, jsxs: jsx, Fragment: "Fragment" };
 const nodes = (tree) => !tree || typeof tree !== "object" ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const text = (tree) => [tree?.props?.children].flat(Infinity).map((child) => typeof child === "string" || typeof child === "number" ? String(child) : child && typeof child === "object" ? text(child) : "").join("");
 
-const opportunities = await load("../src/lib/opportunities.ts");
+const opportunities = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
 const job = (extra = {}) => ({ id: "job-1", title: "Role", organization: "Company", location: "Berlin", opportunity_type: "internship", posted_at: null, deadline: null, source: "x", skills: [], ...extra });
 
 test("one shared label for a missing deadline", () => {
@@ -34,7 +34,7 @@ async function publicCard(opportunity, compact = false) {
   const { PublicOpportunityCard } = await load("../src/components/jobs/public-opportunity-card.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link", __esModule: true },
     "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "card" },
-    "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" },
+    "./company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
     "@/lib/opportunities": opportunities, "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null },
   });
   return PublicOpportunityCard({ opportunity, compact });
@@ -61,7 +61,7 @@ test("the landing tile reads the same shared label", async () => {
 
 test("Jobs card metadata mutes a stated absence and keeps other values in the foreground", async () => {
   const { JobCard } = await load("../src/components/jobs/job-card.tsx", {
-    "react/jsx-runtime": runtime, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "react/jsx-runtime": runtime, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" },
     "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "card" },
   });
   const card = JobCard({ job: { id: "job-1", title: "Role", company: "Company" }, density: "compact", onSelect() {},
@@ -74,7 +74,7 @@ test("Jobs card metadata mutes a stated absence and keeps other values in the fo
 
 test("the detail brief footer states a missing deadline instead of staying empty", async () => {
   const { DetailPanel } = await load("../src/components/jobs/detail-panel.tsx", {
-    "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/lib/opportunities": opportunities,
+    "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/opportunities": opportunities,
     "./match-score": { MatchScore: "MatchScore" }, "./company-mark": { CompanyMark: "CompanyMark" }, "./eligibility-badge": { EligibilityBadge: "EligibilityBadge" },
   });
   const brief = (deadlineLabel) => {

@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SEARCH_BAR_HEIGHT, SearchBar } from "@/components/ui/search-bar";
+import { locationText, locationValue, type LocationSuggestion } from "@/lib/location";
+import { LocationCombobox } from "./location-combobox";
 
 type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible?: string };
 
@@ -46,7 +47,8 @@ const fieldOptions = [["software", "Software engineering"], ["data", "Data, AI &
 const optionLabel = (name: string, value: string) => (name === "field" ? fieldOptions : choiceGroups.find((group) => group.name === name)?.options ?? [])
   .find(([option]) => option === value)?.[1] ?? value;
 
-export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" }: { search: string; applied: Filters; navigationKey: string; basePath?: string }) {
+/** `locations`: the catalog's cities and countries for the Location filter (lib/location), built on the server. */
+export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs", locations = [] }: { search: string; applied: Filters; navigationKey: string; basePath?: string; locations?: readonly LocationSuggestion[] }) {
   const router = useRouter();
   const listId = useId();
   const drawerId = useId();
@@ -80,6 +82,7 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
   const extraChips = (["work_model", "schedule", "field", "posted_within"] as const).filter((name) => applied[name])
     .map((name) => ({ name, label: optionLabel(name, applied[name]) }));
   if (applied.no_experience) extraChips.push({ name: "no_experience" as never, label: "No experience required" });
+  const appliedPlace = locationText(locations, applied.location);
   const filterCount = Number(Boolean(applied.location)) + Number(Boolean(studyLabel)) + extraChips.length;
 
   function navigate(query: string, filters: Filters) {
@@ -140,16 +143,17 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
             className={`cursor-pointer rounded-control px-3 py-2 hover:bg-elevated ${activeIndex === index ? "bg-elevated" : ""}`}>{label}</li>)}
         </ul>}
       </SearchBar>
+      {/* The drawer's Location field shows the applied place's English label (lib/location). */}
       <Button variant="secondary" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={filtersOpen} className={`shrink-0 rounded-full! px-5 ${SEARCH_BAR_HEIGHT}`}
-        onClick={() => { setDraft(applied); setFiltersOpen(true); }}>
+        onClick={() => { setDraft({ ...applied, location: appliedPlace }); setFiltersOpen(true); }}>
         <Icon name="sliders" className="size-4" /> Filters{filterCount > 0 && ` (${filterCount})`}
       </Button>
     </div>
     {filterCount > 0 && <div aria-label="Applied filters" className="flex flex-wrap items-center gap-2 text-sm">
       {applied.location && <Button variant="secondary" size="sm" className="max-w-full text-left"
-        aria-label={`Remove location filter: ${applied.location}`}
+        aria-label={`Remove location filter: ${appliedPlace}`}
         onClick={() => navigate(search, { ...applied, location: "" })}>
-        <span className="min-w-0 [overflow-wrap:anywhere]">Location: {applied.location}</span><span aria-hidden="true">×</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">Location: {appliedPlace}</span><span aria-hidden="true">×</span>
       </Button>}
       {studyLabel && <Button variant="secondary" size="sm" className="max-w-full text-left"
         aria-label={`Remove education filter: ${studyLabel}`}
@@ -168,9 +172,9 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
         <Button type="submit" form={formId}>Apply filters</Button>
       </div>}>
       <form id={formId} className="min-h-0 space-y-4 overflow-y-auto px-5 pb-5"
-        onSubmit={(event) => { event.preventDefault(); setFiltersOpen(false); setKeyword(search); navigate(search, draft); }}>
-        <Input label="Location" maxLength={255} value={draft.location}
-          onChange={(event) => setDraft({ ...draft, location: event.target.value })} />
+        // The field shows a place's English label; what is sent is the text the API's location filter matches.
+        onSubmit={(event) => { event.preventDefault(); setFiltersOpen(false); setKeyword(search); navigate(search, { ...draft, location: locationValue(locations, draft.location) }); }}>
+        <LocationCombobox suggestions={locations} value={draft.location} onChange={(location) => setDraft({ ...draft, location })} />
         <Select label="Study year" value={draftStudy} onChange={(event) => {
           const [degree_level, study_year] = event.target.value.split(":");
           setDraft({ ...draft, degree_level, study_year });

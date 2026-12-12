@@ -8,7 +8,9 @@ import { ApplicationControls } from "@/components/applications/application-contr
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { PlaceIcon } from "@/components/ui/flag";
 import { NO_DEADLINE_LABEL, hiringAllYearLabel, opportunityTypeLabel } from "@/lib/opportunities";
+import { locationFlag, locationLabel } from "@/lib/location";
 import { companyLogoUrl as logoFor } from "@/lib/company-logo";
 import { companyHref } from "@/lib/company-slug";
 import { structureDescription } from "@/lib/job-description";
@@ -308,8 +310,8 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
             <Heading className={standalone ? "text-2xl font-semibold leading-tight tracking-tight text-foreground @lg:text-3xl" : "section-title"}>{job.title}</Heading>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
               <span>{opportunityTypeLabel(job.opportunity_type)}</span>
-              {listing?.location && <span className="inline-flex min-w-0 items-start gap-1.5 [overflow-wrap:anywhere]">
-                <Icon name="location" className="size-4" />{listing.location}
+              {listing && locationLabel(listing, "") && <span className="inline-flex min-w-0 items-start gap-1.5 [overflow-wrap:anywhere]">
+                <PlaceIcon flag={locationFlag(listing)} />{locationLabel(listing, "")}
               </span>}
             </div>
           </div>
