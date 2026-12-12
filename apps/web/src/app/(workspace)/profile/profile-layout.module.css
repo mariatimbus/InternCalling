@@ -1,6 +1,16 @@
-/* The sticky tabs: a 2.75rem link row, whose active underline covers the 1px line. Sections stop 1rem under them; the right column sticks 1.5rem under them. */
-.workspace {
+/* The sticky tabs: a 2.75rem link row, whose active underline covers the 1px line. The right column sticks 1.5rem under them. */
+.workspace,
+:global(#main-content):has(.workspace) {
   --profile-tabs-height: 2.75rem;
+}
+
+/*
+ * The profile scrolls inside the workspace <main>. Whatever it brings into view (a tab's section, a focused control,
+ * scrollIntoView, an anchor) stops 1rem under the sticky tabs, never behind them (WCAG 2.4.11 Focus Not Obscured).
+ * The sections set no scroll-margin-top of their own, so the two never add up.
+ */
+:global(#main-content):has(.workspace) {
+  scroll-padding-top: calc(var(--profile-tabs-height) + 1rem);
 }
 
 /* A tab click focuses its section (as a native anchor would) without drawing an outline around it. */
@@ -16,7 +26,6 @@
   border-radius: 0;
   background: transparent;
   padding: 1.75rem 0;
-  scroll-margin-top: calc(var(--profile-tabs-height) + 1rem);
 }
 
 .workspace [data-profile-document] > section:first-child {
@@ -71,9 +80,6 @@
   line-height: 1.5;
 }
 
-.workspace [data-profile-group] {
-  scroll-margin-top: calc(var(--profile-tabs-height) + 1rem);
-}
 .workspace [data-profile-document] {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);

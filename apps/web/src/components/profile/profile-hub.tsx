@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { createProfileServices } from "@/lib/profile-services";
 import type { Profile, Skill } from "@/lib/api/types";
 import { completionItems, isProfileFieldComplete } from "@/lib/profile-completion";
@@ -18,6 +18,7 @@ import { CertificatesSection } from "./certificates-section";
 import { ProjectsSection } from "./projects-section";
 import { ExperienceSection } from "./experience-section";
 import { ProfileSectionTabs, ProfileStickyAside } from "./profile-section-nav";
+import { PROFILE_GROUPS, type ProfileGroupId } from "@/lib/profile-scroll";
 
 export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = false, contactEmail, socialLinks }: {
   initialProfile: Profile; initialSkills: Skill[] | null; insightsEnabled?: boolean; contactEmail?: string; socialLinks: SocialLinks;
@@ -52,18 +53,22 @@ export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = fa
     (item) => item.key !== "skills" && !isProfileFieldComplete(profile, item.key),
   ) : [];
   const addSkills = insightsEnabled && skillsKnown && skills?.length === 0;
+  // One entry per section after the editor's own, keyed by the ids in PROFILE_SECTIONS (which also builds the tabs).
+  const groups: Record<ProfileGroupId, ReactNode> = {
+    "profile-experience": <ExperienceSection service={services.experience} />,
+    "profile-skills": <ProfileSkills initialSkills={initialSkills} persistedSkills={skills} onConfirmed={(saved) => { revision.current++; setSkills(saved); setSkillsKnown(true); }} onUnavailable={() => { revision.current++; setSkillsKnown(false); }} />,
+    "profile-projects": <ProjectsSection service={services.projects} />,
+    "profile-certificates": <CertificatesSection service={services.certificates} />,
+    "profile-honours": <HonoursSection service={services.honours} />,
+    "profile-languages": <LanguagesSection service={services.languages} />,
+    "profile-publications": <PublicationsSection service={services.publications} />,
+  };
   return <>
     <ProfileSectionTabs />
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-12">
     <div data-profile-document className="min-w-0">
       <ProfileEditor ref={editor} initialProfile={initialProfile} persistedProfile={profile} contactEmail={contactEmail} onConfirmed={(saved) => { revision.current++; setProfile(saved); setProfileKnown(true); }} onUnavailable={() => { revision.current++; setProfileKnown(false); }} />
-      <div id="profile-experience" data-profile-group><ExperienceSection service={services.experience} /></div>
-      <div id="profile-skills" data-profile-group ref={skillsSection}><ProfileSkills initialSkills={initialSkills} persistedSkills={skills} onConfirmed={(saved) => { revision.current++; setSkills(saved); setSkillsKnown(true); }} onUnavailable={() => { revision.current++; setSkillsKnown(false); }} /></div>
-      <ProjectsSection service={services.projects} />
-      <CertificatesSection service={services.certificates} />
-      <HonoursSection service={services.honours} />
-      <LanguagesSection service={services.languages} />
-      <PublicationsSection service={services.publications} />
+      {PROFILE_GROUPS.map((id) => <div key={id} id={id} data-profile-group ref={id === "profile-skills" ? skillsSection : undefined}>{groups[id]}</div>)}
     </div>
     <ProfileStickyAside aria-label="Profile completion" data-profile-sidebar className="min-w-0 space-y-5">
       <ProfileCompletion profile={profileKnown ? profile : null} skills={skillsKnown ? skills : null} pending={pending} onRetry={() => { void retry(); }} />
