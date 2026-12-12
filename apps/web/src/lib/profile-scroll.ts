@@ -1,11 +1,37 @@
-/** The /profile tabs, in document order: each links to the section with this id. */
+/**
+ * Every /profile section, in page order, with its stable id and tab label. The single source for the tabs,
+ * the observer that marks the active tab, and the section groups ProfileHub renders (a typed record keyed by
+ * these ids), so a section added here without content, or rendered without an entry here, fails the typecheck.
+ */
 export const PROFILE_SECTIONS = [
   ["profile-overview", "Overview"],
   ["profile-education", "Education"],
   ["profile-experience", "Experience"],
   ["profile-skills", "Skills"],
+  ["profile-projects", "Projects"],
+  ["profile-certificates", "Certificates"],
+  ["profile-honours", "Honours & Awards"],
+  ["profile-languages", "Languages"],
+  ["profile-publications", "Publications"],
 ] as const;
 export type ProfileSectionId = (typeof PROFILE_SECTIONS)[number][0];
+
+/** Sections that ProfileEditor renders itself (its own <section id>); every other section is a group in ProfileHub. */
+export const EDITOR_SECTIONS = ["profile-overview", "profile-education"] as const;
+export type ProfileGroupId = Exclude<ProfileSectionId, (typeof EDITOR_SECTIONS)[number]>;
+export const PROFILE_GROUPS = PROFILE_SECTIONS.map(([id]) => id)
+  .filter((id): id is ProfileGroupId => !(EDITOR_SECTIONS as readonly string[]).includes(id));
+
+/**
+ * Where the tab row should scroll so the active tab is fully visible (keeping `padding` beside it), or null when
+ * it already is. Horizontal only: `start` is the tab's left edge inside the row's scrolled content.
+ */
+export function inlineScrollTarget(row: { scrollLeft: number; clientWidth: number }, tab: { start: number; width: number }, padding = 16): number | null {
+  const target = tab.start - padding < row.scrollLeft ? Math.max(0, tab.start - padding)
+    : tab.start + tab.width + padding > row.scrollLeft + row.clientWidth ? tab.start + tab.width + padding - row.clientWidth
+    : row.scrollLeft;
+  return Math.abs(target - row.scrollLeft) < 1 ? null : target;
+}
 
 /**
  * The element that scrolls `element`: the nearest ancestor whose overflow-y scrolls (the workspace <main>),
@@ -24,6 +50,20 @@ export function scrollContainer(element: Element | null, style: (node: Element) 
  */
 export function pickActiveSection<Id extends string>(order: readonly Id[], visible: ReadonlySet<string>, previous: Id): Id {
   return order.find((id) => visible.has(id)) ?? previous;
+}
+
+/** Whether the scroll area has been scrolled to its end (within a pixel of rounding). A page that does not scroll never is. */
+export function atScrollEnd({ scrollTop, clientHeight, scrollHeight }: { scrollTop: number; clientHeight: number; scrollHeight: number }) {
+  return scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - 1;
+}
+
+/**
+ * The tab to mark once the scroll area is at its end, where the last sections can never rise into the reading band.
+ * A clicked section that is still on screen stays marked; otherwise the last section visible under the tabs is.
+ */
+export function endOfScrollSection<Id extends string>(order: readonly Id[], onScreen: ReadonlySet<string>, clicked: Id | null, previous: Id): Id {
+  if (clicked && onScreen.has(clicked)) return clicked;
+  return order.findLast((id) => onScreen.has(id)) ?? previous;
 }
 
 /**

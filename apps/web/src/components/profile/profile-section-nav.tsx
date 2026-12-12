@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
-import { PROFILE_SECTIONS, fitsSticky, pickActiveSection, readingBand, scrollContainer, type ProfileSectionId } from "@/lib/profile-scroll";
+import { PROFILE_SECTIONS, atScrollEnd, endOfScrollSection, fitsSticky, inlineScrollTarget, pickActiveSection, readingBand, scrollContainer, type ProfileSectionId } from "@/lib/profile-scroll";
 
 /** How long a click keeps its tab marked while the smooth scroll passes other sections (released earlier on scrollend). */
 export const CLICK_LOCK_MS = 1000;
@@ -11,13 +11,16 @@ export const CLICK_LOCK_MS = 1000;
  * background with a thin line under them. The tab of the section in the reading band is marked with
  * aria-current="true", bold text and a blue underline. A click scrolls its section under the tabs (the
  * sections' scroll-margin-top), smoothly only when motion is allowed. Without JavaScript they stay plain anchors.
- * Below the width they need, the tabs scroll sideways.
+ * Below the width they need, the tabs scroll sideways. At the end of the scroll area, where the last sections cannot
+ * rise into the reading band, the last section on screen is marked, or the clicked one while it is on screen.
  */
 export function ProfileSectionTabs() {
   const [active, setActive] = useState<ProfileSectionId>(PROFILE_SECTIONS[0][0]);
   const nav = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const locked = useRef<ProfileSectionId | null>(null);
+  // The last clicked section, kept marked at the end of the scroll area while it is on screen.
+  const clicked = useRef<ProfileSectionId | null>(null);
   const refresh = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -28,8 +31,21 @@ export function ProfileSectionTabs() {
     if (!targets.length) return;
     const root = scrollContainer(element);
     const visible = new Set<string>();
-    const update = () => { if (!locked.current) setActive((previous) => pickActiveSection(order, visible, previous)); };
-    refresh.current = () => { locked.current = null; update(); };
+    const scroller: HTMLElement | Window = root ?? window;
+    const metrics = () => root ?? { scrollTop: window.scrollY, clientHeight: window.innerHeight, scrollHeight: document.documentElement.scrollHeight };
+    // Sections with any part on screen under the tabs (the end of the scroll area only).
+    const onScreen = () => {
+      const top = (root ? root.getBoundingClientRect().top : 0) + element.getBoundingClientRect().height;
+      const bottom = root ? root.getBoundingClientRect().bottom : window.innerHeight;
+      return new Set(targets.filter((target) => { const box = target.getBoundingClientRect(); return box.bottom > top && box.top < bottom; }).map((target) => target.id));
+    };
+    const update = () => {
+      if (locked.current) return;
+      if (atScrollEnd(metrics())) { const shown = onScreen(); setActive((previous) => endOfScrollSection(order, shown, clicked.current, previous)); return; }
+      clicked.current = null;
+      setActive((previous) => pickActiveSection(order, visible, previous));
+    };
+    refresh.current = () => { clicked.current = locked.current ?? clicked.current; locked.current = null; update(); };
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) visible.add(entry.target.id); else visible.delete(entry.target.id);
@@ -37,18 +53,25 @@ export function ProfileSectionTabs() {
       update();
     }, { root, rootMargin: readingBand(element.getBoundingClientRect().height) });
     for (const target of targets) observer.observe(target);
-    const scroller: HTMLElement | Window = root ?? window;
     const release = () => refresh.current();
+    // Reaching the end changes no intersection in the band, so the scroll itself is watched too.
+    scroller.addEventListener("scroll", update, { passive: true });
     scroller.addEventListener("scrollend", release);
-    return () => { observer.disconnect(); scroller.removeEventListener("scrollend", release); };
+    return () => { observer.disconnect(); scroller.removeEventListener("scroll", update); scroller.removeEventListener("scrollend", release); };
   }, []);
 
-  // On narrow screens the marked tab is kept in view inside the sideways-scrolling list.
+  // When the tabs do not fit, the marked one is brought into view by scrolling only the tab row sideways
+  // (smoothly only when motion is allowed). Not scrollIntoView: it would also scroll <main> and could cut
+  // short the smooth scroll a tab click has just started.
   useEffect(() => {
     const row = list.current;
     const link = row?.querySelector<HTMLElement>(`[href="#${active}"]`);
     if (!row || !link) return;
-    if (link.offsetLeft < row.scrollLeft || link.offsetLeft + link.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = link.offsetLeft - 16;
+    const box = link.getBoundingClientRect();
+    const left = inlineScrollTarget(row, { start: box.left - row.getBoundingClientRect().left + row.scrollLeft, width: box.width });
+    if (left === null) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    row.scrollTo({ left, behavior: reduce ? "auto" : "smooth" });
   }, [active]);
 
   function go(event: MouseEvent<HTMLAnchorElement>, id: ProfileSectionId) {

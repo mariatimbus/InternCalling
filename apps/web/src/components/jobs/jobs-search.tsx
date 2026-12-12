@@ -10,7 +10,7 @@ import { SEARCH_BAR_HEIGHT, SearchBar } from "@/components/ui/search-bar";
 import { locationText, locationValue, type LocationSuggestion } from "@/lib/location";
 import { LocationCombobox } from "./location-combobox";
 
-type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible?: string };
+type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible: string };
 
 const suggestions = [
   { label: "Software Engineering", query: "software", aliases: ["swe", "software developer", "frontend", "backend"] },
@@ -36,7 +36,7 @@ const degreeOptions = [
   ["both:", "Both degree levels"],
 ] as const;
 const degreeLabels: Record<string, string> = { bachelor: "Undergraduate", master: "Master’s", both: "Both degree levels" };
-const emptyFilters: Filters = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" };
+const emptyFilters: Filters = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
 // One choice per group; "" means any. Values match the API (see lib/jobs-url).
 const choiceGroups = [
   { name: "schedule", label: "Schedule", options: [["full_time", "Full-time"], ["part_time", "Part-time / working student"]] },
@@ -48,12 +48,13 @@ const optionLabel = (name: string, value: string) => (name === "field" ? fieldOp
   .find(([option]) => option === value)?.[1] ?? value;
 
 /** `locations`: the catalog's cities and countries for the Location filter (lib/location), built on the server. */
-export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs", locations = [] }: { search: string; applied: Filters; navigationKey: string; basePath?: string; locations?: readonly LocationSuggestion[] }) {
+export function JobsSearch({ search, applied, sort = "", navigationKey, basePath = "/jobs", locations = [] }: { search: string; applied: Filters; sort?: string; navigationKey: string; basePath?: string; locations?: readonly LocationSuggestion[] }) {
   const router = useRouter();
   const listId = useId();
   const drawerId = useId();
   const formId = useId();
   const searchId = useId();
+  const eligibilityHintId = useId();
   const [keyword, setKeyword] = useState(search);
   const [previousNavigation, setPreviousNavigation] = useState(navigationKey);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -82,6 +83,7 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs",
   const extraChips = (["work_model", "schedule", "field", "posted_within"] as const).filter((name) => applied[name])
     .map((name) => ({ name, label: optionLabel(name, applied[name]) }));
   if (applied.no_experience) extraChips.push({ name: "no_experience" as never, label: "No experience required" });
+  if (applied.include_ineligible) extraChips.push({ name: "include_ineligible" as never, label: "Including roles you're not eligible for" });
   const appliedPlace = locationText(locations, applied.location);
   const filterCount = Number(Boolean(applied.location)) + Number(Boolean(studyLabel)) + extraChips.length;
 
@@ -91,8 +93,8 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs",
     for (const [name, value] of Object.entries(filters)) {
       if (value.trim()) params.set(name, value.trim());
     }
-    // "All opportunities" is a list mode, not a filter: searching or clearing filters keeps it.
-    if (applied.include_ineligible) params.set("include_ineligible", "true");
+    // Sorting is not a filter: searching, applying or clearing filters keeps the chosen order.
+    if (sort) params.set("sort", sort);
     router.push(basePath + (params.size ? "?" + params : ""));
   }
 
@@ -212,6 +214,15 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs",
               onChange={(event) => setDraft({ ...draft, no_experience: event.target.checked ? "true" : "" })} />
             Only postings that don&apos;t ask for prior experience
           </label>
+        </fieldset>
+        <fieldset className="space-y-1 border-t border-border pt-3">
+          <legend className="text-sm font-medium">Eligibility</legend>
+          <label className="inline-flex min-h-10 items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-primary" aria-describedby={eligibilityHintId} checked={draft.include_ineligible === "true"}
+              onChange={(event) => setDraft({ ...draft, include_ineligible: event.target.checked ? "true" : "" })} />
+            Include roles I&apos;m not eligible for
+          </label>
+          <p id={eligibilityHintId} className="text-xs text-muted">Shown last when sorted by best match.</p>
         </fieldset>
       </form>
     </Drawer>

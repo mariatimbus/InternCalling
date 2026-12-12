@@ -193,7 +193,7 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
   const extra = { work_model: "remote", schedule: "part_time", field: "data", posted_within: "7", no_experience: "true" };
   const page = await app.visit({ q: "python", ...live, ...extra, posted_after: "2026-11-01", industry_id: "unknown", work_model_legacy: "x" });
   const search = page.find((node) => node.type === "JobsSearch").props;
-  assert.deepEqual(search.applied, { ...live, ...extra });
+  assert.deepEqual(search.applied, { ...live, ...extra, include_ineligible: "" });
   const request = queryOf(app.calls.find(([path]) => path.includes("opportunities/recommended?"))[0]);
   assert.deepEqual(request, { ...live, ...extra, opportunity_type: "internship", is_active: "true", page: "1", page_size: "12", search: "python" });
   // Sorting travels the same way, and the selector keeps the other parameters.
@@ -207,7 +207,7 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
   // Invalid values never reach the API.
   const bad = await app.visit({ work_model: "office", schedule: "weekends", field: "law", posted_within: "2", no_experience: "yes" });
   assert.deepEqual(bad.find((node) => node.type === "JobsSearch").props.applied,
-    { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" });
+    { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" });
 
   const box = await searchFixture({ ...search, applied: { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" } });
   const trigger = () => box.render().find((node) => node.props["aria-haspopup"] === "dialog");
@@ -228,23 +228,58 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
 });
 
 
-test("All opportunities asks the API for ineligible postings and survives search changes", async () => {
+test("not-eligible roles are a Filters checkbox, not a link beside Sort by; old URLs keep working", async () => {
   const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : { items: [], page_size: 12, total: 0 });
-  const link = (page) => page.find((node) => node.type === "Link" && /^(All opportunities|Only my matches)$/.test(String(node.props.children))).props;
+  const note = (page) => page.find((node) => node.type === "p" && node.props.className === "metadata-text").props.children;
   const off = await app.visit({ q: "python" });
   assert.equal(queryOf(app.calls.at(-1)[0]).include_ineligible, undefined);
-  assert.equal(link(off).children, "All opportunities");
-  assert.equal(new URL(link(off).href, "http://x").searchParams.get("include_ineligible"), "true");
-  const on = await app.visit({ q: "python", include_ineligible: "true" });
+  assert.ok(!off.some((node) => node.type === "Link" && /^(All opportunities|Only my matches)$/.test(String(node.props.children))), "no list-mode link next to Sort by");
+  assert.equal(note(off), "Ranked across all matching opportunities.");
+  // An existing URL still turns it on, and the API still gets the same parameter.
+  const on = await app.visit({ q: "python", include_ineligible: "true", sort: "deadline" });
   assert.equal(queryOf(app.calls.filter(([path]) => path.includes("recommended?")).at(-1)[0]).include_ineligible, "true");
-  assert.equal(link(on).children, "Only my matches");
-  assert.equal(new URL(link(on).href, "http://x").searchParams.get("include_ineligible"), null);
   const search = on.find((node) => node.type === "JobsSearch").props;
-  const box = await searchFixture(search);
-  box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
-  const drawer = box.render().find((node) => node.type === "Drawer").props.children;
-  drawer.props.onSubmit(submit);
-  assert.equal(queryOf(box.history.at(-1)).include_ineligible, "true");
+  assert.equal(search.applied.include_ineligible, "true");
+  assert.equal(search.sort, "deadline");
+  assert.equal(note(on), "Closing soonest first. Includes roles you're not eligible for.", "a chosen sort mixes them in, so it does not say listed last");
+  const ranked = await app.visit({ include_ineligible: "true" });
+  assert.equal(note(ranked), "Includes roles you're not eligible for, listed last.");
+  assert.ok(!ranked.some((node) => node.type === "Link" && /^(All opportunities|Only my matches)$/.test(String(node.props.children))));
+});
+
+test("the eligibility checkbox applies with the search, filters and sort, shows as a removable chip and clears with the rest", async () => {
+  const none = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
+  const box = await searchFixture({ search: "python", sort: "recent", applied: { ...none, work_model: "remote" } });
+  const trigger = () => box.render().find((node) => node.props["aria-haspopup"] === "dialog");
+  const drawer = () => box.render().find((node) => node.type === "Drawer");
+  const label = (node) => [node.props.children].flat(Infinity).filter((part) => typeof part === "string").join("").trim();
+  const checkbox = () => {
+    const holder = nodes(drawer().props.children).find((node) => node.type === "label" && label(node) === "Include roles I'm not eligible for");
+    return nodes(holder).find((node) => node.type === "input").props;
+  };
+  trigger().props.onClick();
+  const hint = nodes(drawer().props.children).find((node) => node.props?.id === checkbox()["aria-describedby"]);
+  assert.equal(hint.props.children, "Shown last when sorted by best match.");
+  assert.equal(checkbox().type, "checkbox");
+  assert.equal(checkbox().checked, false);
+  checkbox().onChange({ target: { checked: true } });
+  drawer().props.children.props.onSubmit(submit);
+  assert.deepEqual(queryOf(box.history.at(-1)), { q: "python", work_model: "remote", include_ineligible: "true", sort: "recent" });
+
+  const chips = await searchFixture({ search: "python", sort: "recent", applied: { ...none, work_model: "remote", include_ineligible: "true" } });
+  const count = chips.render().find((node) => node.props["aria-haspopup"] === "dialog").props.children.flat().join("");
+  assert.ok(count.includes(" (2)"), "counted on the Filters button");
+  chips.render().find((node) => node.props["aria-label"] === "Remove filter: Including roles you're not eligible for").props.onClick();
+  assert.deepEqual(queryOf(chips.history.at(-1)), { q: "python", work_model: "remote", sort: "recent" });
+  // Clear filters drops it with the other filters but keeps the keyword and the order.
+  chips.render().find((node) => node.type === "Button" && node.props.children === "Clear filters").props.onClick();
+  assert.deepEqual(queryOf(chips.history.at(-1)), { q: "python", sort: "recent" });
+  chips.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
+  const footer = nodes(chips.render().find((node) => node.type === "Drawer").props.footer);
+  footer.find((node) => node.type === "Button" && node.props.children === "Clear filters").props.onClick();
+  const reopened = nodes(chips.render().find((node) => node.type === "Drawer").props.children);
+  const box2 = reopened.find((node) => node.type === "input" && node.props["aria-describedby"]);
+  assert.equal(box2.props.checked, false, "the drawer's Clear filters unticks it too");
 });
 
 
@@ -369,7 +404,7 @@ test("Jobs links preserve q/page across views and Recommended ignores legacy typ
     opportunity_type: "internship", is_active: "true", page: "3", page_size: "12", search: "C++ & Python", ...filters,
   });
   const discovery = recommended.find((node) => node.type === "JobsSearch").props;
-  assert.deepEqual(discovery.applied, { ...filters, work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" });
+  assert.deepEqual(discovery.applied, { ...filters, work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" });
   assert.equal(discovery.search, search);
   app.calls.length = 0;
   const savedQuery = queryOf(tab(recommended, "Saved").props.href);
