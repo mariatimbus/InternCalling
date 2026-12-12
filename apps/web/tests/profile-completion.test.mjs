@@ -74,7 +74,7 @@ async function fixture({ profile = empty, skills = [], save = {}, mutate = {}, r
     "@/app/(workspace)/profile/actions": { saveProfile: async (fields) => typeof save === "function" ? save(fields) : save },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/input": { Input: "Input" },
-    "@/components/ui/select": { Select: "Select" }, "@/components/ui/field": { Field: "Field", fieldControl: "" },
+    "@/components/ui/select": { Select: "Select" }, "@/components/ui/graduation-year-select": { GraduationYearSelect: "GraduationYearSelect" }, "@/components/ui/field": { Field: "Field", fieldControl: "" },
     "@/components/ui/error-state": { ErrorState: "ErrorState" },
   });
   const { ProfileSkills } = await load("../src/components/profile/profile-skills.tsx", {

@@ -9,6 +9,7 @@ import { isParsingJob, isParsingResult, reviewSections, type ParsingResult, type
 import { entryFields, entryLabel, manualEntryDraft, newOnboardingEntry, onboardingChanges, onboardingEntries, sectionLabels, type OnboardingEntry } from "@/lib/onboarding-cv";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GraduationYearSelect } from "@/components/ui/graduation-year-select";
 import type { ExperienceDraft } from "@/lib/experience";
 import type { ProjectDraft } from "@/lib/projects";
 import type { CertificateDraft } from "@/lib/certificates";
@@ -148,7 +149,9 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
       <input type="hidden" name="location" value={draft.location} />
       <input type="hidden" name="skills" value={JSON.stringify(draft.skills)} />
       {current === "studies" && <><fieldset><legend className="metadata-text mb-2 font-medium">Degree</legend><div className="flex flex-wrap gap-3">{([["bachelor", "Bachelor's"], ["master", "Master's"]] as const).map(([value, label]) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-4 text-sm ${draft.degree_level === value ? "border-accent bg-primary/15" : "border-border"}`}><input type="radio" value={value} checked={draft.degree_level === value} onChange={() => setDraft({ ...draft, degree_level: value })} className="accent-primary" />{label}</label>)}</div>{state.fields?.degree_level && <p role="alert" className="mt-2 text-sm">{state.fields.degree_level}</p>}</fieldset>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">{textFields.map(([key, label]) => <Input key={key} wrapperClassName={key === "university" || key === "field_of_study" ? "col-span-2 sm:col-span-1" : undefined} label={label} value={draft[key]} required={key !== "location"} maxLength={255} error={state.fields?.[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} {...(key === "graduation_year" ? { type: "number", min: 1900, max: 2100, inputMode: "numeric" as const } : key === "location" ? { autoComplete: "address-level2" } : { autoComplete: "off" })} />)}</div></>}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">{textFields.map(([key, label]) => key === "graduation_year"
+        ? <GraduationYearSelect key={key} label={label} value={draft[key]} required error={state.fields?.[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
+        : <Input key={key} wrapperClassName={key === "university" || key === "field_of_study" ? "col-span-2 sm:col-span-1" : undefined} label={label} value={draft[key]} required={key !== "location"} maxLength={255} error={state.fields?.[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} {...(key === "location" ? { autoComplete: "address-level2" } : { autoComplete: "off" })} />)}</div></>}
       {current === "skills" && <div className="min-w-0 space-y-1.5">
         <label htmlFor={skillId} className="metadata-text block font-medium">Skills</label>
         <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-control border border-border bg-background/60 px-2 py-1.5 focus-within:border-focus">

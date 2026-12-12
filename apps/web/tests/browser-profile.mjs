@@ -21,6 +21,8 @@ async function click(expression) { const point = await evaluate(`(() => { const 
 const button = (text) => `[...document.querySelectorAll('button')].find(element => element.textContent === ${JSON.stringify(text)} && element.getClientRects().length)`;
 async function press(text) { await click(button(text)); }
 async function input(selector, value) { await click(`document.querySelector(${JSON.stringify(selector)})`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: value }); }
+/** Picks a graduation year from its select (found by label); a year outside the list is added first, as a saved out-of-range value would be. */
+async function chooseYear(value) { await evaluate(`(() => { const select = [...document.querySelectorAll("select")].find((node) => node.labels?.[0]?.textContent.trim().startsWith("Graduation year")); if (![...select.options].some((option) => option.value === ${JSON.stringify(value)})) select.add(new Option(${JSON.stringify(value)}, ${JSON.stringify(value)})); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`); }
 async function viewport(width, height = 1000) { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }); }
 const artifacts = path.resolve(".next/b4-browser-review"); await mkdir(artifacts, { recursive: true });
 async function screenshot(name) { const result = await send("Page.captureScreenshot", { format: "png" }); await writeFile(path.join(artifacts, `${name}.png`), Buffer.from(result.data, "base64")); }
@@ -55,11 +57,11 @@ try {
   state = await control(); patches = state.events.filter(x=>x.type === "profile-patch");
   assert.equal(patches.length, before + 1); assert.deepEqual(patches.at(-1).body, { bio: "Retryable bio" });
   console.log("PASS: retry succeeds and duplicate submissions produce only one PATCH");
-  await control({ profileDelay: false }); await press("Edit profile"); await until("document.querySelector('input[name=graduation_year]')");
-  await input("input[name=graduation_year]", "9999"); await press("Save"); await until("document.querySelector('input[name=graduation_year]')?.getAttribute('aria-invalid') === 'true'");
+  await control({ profileDelay: false }); await press("Edit profile"); await until("document.querySelector('select[name=graduation_year]')");
+  await chooseYear("9999"); await press("Save"); await until("document.querySelector('select[name=graduation_year]')?.getAttribute('aria-invalid') === 'true'");
   assert.equal((await control()).events.filter(x=>x.type === "profile-patch").length, patches.length);
   await press("Cancel"); await press("Edit profile"); await until("document.querySelector('textarea[name=bio]')");
-  await input("textarea[name=bio]", ""); await input("input[name=graduation_year]", ""); await press("Save");
+  await input("textarea[name=bio]", ""); await chooseYear(""); await press("Save");
   await until("document.querySelector('[role=status]')?.textContent === 'Profile saved.'");
   state = await control(); assert.deepEqual(state.events.filter(x=>x.type === "profile-patch").at(-1).body, { bio: null, graduation_year: null });
   await navigate("/profile"); await until("document.querySelectorAll('dd').length === 7");
@@ -69,8 +71,8 @@ try {
   await navigate("/applications"); await until("location.pathname === '/onboarding'");
   console.log("PASS: existing completion guards remain on Jobs, Settings and Applications");
   await navigate("/profile"); await until("[...document.querySelectorAll('button')].some(b=>b.textContent === 'Edit profile')");
-  await press("Edit profile"); await until("document.querySelector('input[name=graduation_year]')");
-  await input("input[name=graduation_year]", "2026"); await press("Save"); await until("document.querySelector('[role=status]')?.textContent === 'Profile saved.'");
+  await press("Edit profile"); await until("document.querySelector('select[name=graduation_year]')");
+  await chooseYear("2026"); await press("Save"); await until("document.querySelector('[role=status]')?.textContent === 'Profile saved.'");
   await screenshot("profile-desktop"); await viewport(320, 1000); await press("Edit profile"); await until("document.querySelector('textarea[name=bio]')");
   await check("mobile form fits and keeps original rounded inputs", "document.documentElement.scrollWidth === innerWidth && getComputedStyle(document.querySelector('input[name=headline]')).borderRadius === '24px'");
   await screenshot("profile-edit-mobile"); await press("Cancel");
