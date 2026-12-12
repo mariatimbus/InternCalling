@@ -38,6 +38,23 @@ export function bubbleSize(n: number) {
   return Math.round(22 + Math.sqrt(n) * 6);
 }
 
+/** Map width the bubble pixel sizes are designed for: the desktop map column from 1280px. */
+export const MAP_DESIGN_WIDTH = 640;
+/** Below 1024px the map is at most this wide, which keeps it about 305px tall (aspect 760 / 726). */
+export const COMPACT_MAP_MAX_WIDTH = 320;
+/** Smallest touch target a compact bubble needs to stay a link (WCAG 2.5.5). */
+export const MIN_TOUCH_TARGET = 44;
+/** Bubble size on the compact map at its widest: sizes scale with the map width. */
+export function compactBubbleSize(size: number) {
+  return size * COMPACT_MAP_MAX_WIDTH / MAP_DESIGN_WIDTH;
+}
+/** On the compact map a bubble stays a link only if it is a 44×44px target even at the widest compact map. */
+export function compactBubbleIsLink(size: number) {
+  return compactBubbleSize(size) >= MIN_TOUCH_TARGET;
+}
+/** Compact bubbles below this size (at the widest compact map) leave their number out: it would not be legible. */
+export const COMPACT_NUMBER_MIN_SIZE = 24;
+
 export function bubbleFontSize(size: number) {
   return size < 36 ? 11 : size < 50 ? 13 : 16;
 }
