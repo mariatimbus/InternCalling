@@ -22,7 +22,17 @@ function session(user, lifetime = 3600) {
   return { access_token: token, token_type: "bearer", expires_in: lifetime, expires_at: expires, refresh_token: refresh, user: userBody(user) };
 }
 const skillList = ["python", "typescript", "react", "sql"].map((name, index) => ({ id: `skill-${index}`, name }));
-const jobs = ["Frontend Engineering Intern", "Data Engineering Intern", "Software Engineering Intern"].map((title, index) => ({ id: `00000000-0000-4000-8000-00000000000${index}`, title, organization: "Local Test Company", opportunity_type: "internship", description: "A local integration test opportunity. Build useful tools with a small engineering team.", location: "Berlin, Germany", url: "https://example.test/internship", deadline: "2027-01-01", posted_at: "2026-11-01", is_active: true, skills: skillList.slice(index, index + 2) }));
+const posting = (id, title, organization, extra = {}) => ({ id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`, title, organization, opportunity_type: "internship", description: "A local integration test opportunity. Build useful tools with a small engineering team.", location: "Berlin, Germany", country: "DE", city: "Berlin", is_remote: false, source: "local-test", url: "https://example.test/internship", deadline: "2027-01-01", posted_at: "2026-11-01", is_active: true, skills: [], ...extra });
+// Three Local Test Company roles (scores 84, 72, 65; one without a deadline), then twelve Second Test Company roles so
+// Jobs needs a second page (12 a page) and loads it on scroll. The last one is not_eligible: hidden unless include_ineligible.
+const jobs = [
+  ...["Frontend Engineering Intern", "Data Engineering Intern", "Software Engineering Intern"].map((title, index) => posting(index, title, "Local Test Company", { deadline: index === 1 ? null : "2027-01-01", skills: skillList.slice(index, index + 2), score: [84, 72, 65][index], eligibility: "possibly_eligible" })),
+  ...Array.from({ length: 12 }, (_, index) => posting(index + 3, `Platform Intern ${index + 1}`, "Second Test Company", { deadline: null, posted_at: "2026-10-15", score: 60 - index * 3, eligibility: index === 11 ? "not_eligible" : "review" })),
+];
+/** The public posting (no match fields), as the catalog sends it. */
+const publicJob = (job) => { const copy = { ...job }; delete copy.score; delete copy.eligibility; return copy; };
+function page(url, items) { const size = Math.min(100, Number(url.searchParams.get("page_size") ?? 12) || 12), number = Math.max(1, Number(url.searchParams.get("page") ?? 1) || 1); return { items: items.slice((number - 1) * size, number * size), page: number, page_size: size, total: items.length }; }
+function searched(url) { const search = (url.searchParams.get("search") ?? "").toLowerCase(), type = url.searchParams.get("opportunity_type"), country = url.searchParams.get("country"); return jobs.filter((job) => (!search || `${job.title} ${job.organization}`.toLowerCase().includes(search)) && (!type || job.opportunity_type === type) && (!country || job.country === country) && (url.searchParams.get("remote") !== "true" || job.is_remote)); }
 async function body(request) { let value = ""; for await (const chunk of request) value += chunk; return value ? JSON.parse(value) : {}; }
 function reply(response, status, value) { response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); response.end(JSON.stringify(value)); }
 const error = (response, status, code) => reply(response, status, { code, error_code: code, msg: code, error: { code, message: code, details: [] } });
@@ -102,6 +112,15 @@ async function handler(request, response) {
     reply(response, 200, userBody(user)); return;
   }
   if (url.pathname === "/auth/v1/logout") { if (user) for (const [token, owner] of tokens) if (owner === user) tokens.delete(token); reply(response, 200, {}); return; }
+  // The public catalog answers without a session, as the real API does (Explore, Companies, the landing page).
+  if (request.method === "GET" && /^\/api\/v1\/opportunities(\/counts|\/[0-9a-f-]{36})?$/.test(url.pathname)) {
+    if (mode.apiOffline) return error(response, 503, "unavailable");
+    if (url.pathname === "/api/v1/opportunities") { reply(response, 200, page(url, searched(url).map(publicJob))); return; }
+    if (url.pathname.endsWith("/counts")) { reply(response, 200, { types: { internship: jobs.length }, countries: { DE: jobs.length }, remote: 0 }); return; }
+    const job = jobs.find((item) => item.id === url.pathname.split("/").at(-1));
+    if (!job) return error(response, 404, "not_found");
+    reply(response, 200, publicJob(job)); return;
+  }
   if (!user) return error(response, 401, "unauthorized");
   events.push({ type: request.method, path: url.pathname, user: user.id });
   if (mode.apiOffline) return error(response, 503, "unavailable");
@@ -136,7 +155,13 @@ async function handler(request, response) {
     if (mode.catalogOffline) return error(response, 503, "unavailable");
     reply(response, 200, [...skillList].sort((a, b) => a.name.localeCompare(b.name))); return;
   }
-  if (url.pathname === "/api/v1/opportunities") { const items = jobs.filter((job) => job.title.toLowerCase().includes((url.searchParams.get("search") ?? "").toLowerCase())); reply(response, 200, { items, page: 1, page_size: 12, total: items.length }); return; }
+  if (url.pathname === "/api/v1/opportunities/recommended") {
+    if (mode.failMatch) return error(response, 503, "unavailable");
+    const ranked = searched(url).filter((job) => url.searchParams.get("include_ineligible") === "true" || job.eligibility !== "not_eligible").sort((a, b) => b.score - a.score)
+      .map((job) => ({ opportunity: publicJob(job), match: { score: job.score, eligibility: job.eligibility === "review" ? "unknown" : job.eligibility, components: { skills: 80, field_fit: 90 }, reasons: ["Your study field matches this internship."] }, eligibility: { status: job.eligibility, reasons: [] } }));
+    reply(response, 200, page(url, ranked)); return;
+  }
+  if (url.pathname === "/api/v1/saved-searches" && request.method === "GET") { reply(response, 200, { items: [] }); return; }
   if (url.pathname.endsWith("/match")) { if (mode.failMatch) return error(response, 503, "unavailable"); reply(response, 200, { score: 84, eligibility: "possibly_eligible", components: { skills: 80, field_fit: 90, interests: 0, location: 60, ai: 0 }, reasons: ["Your study field matches this internship."] }); return; }
   if (url.pathname === "/api/v1/applications") { reply(response, 200, { items: [], total: 0 }); return; }
   error(response, 404, "not_found");
