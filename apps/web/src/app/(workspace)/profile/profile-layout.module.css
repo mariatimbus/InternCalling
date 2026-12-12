@@ -1,3 +1,13 @@
+/* The sticky tabs: a 2.75rem link row, whose active underline covers the 1px line. Sections stop 1rem under them; the right column sticks 1.5rem under them. */
+.workspace {
+  --profile-tabs-height: 2.75rem;
+}
+
+/* A tab click focuses its section (as a native anchor would) without drawing an outline around it. */
+.workspace [data-profile-document] [tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .workspace [data-profile-document] > section,
 .workspace [data-profile-document] > [data-profile-group] > section {
   margin-top: 0;
@@ -6,7 +16,7 @@
   border-radius: 0;
   background: transparent;
   padding: 1.75rem 0;
-  scroll-margin-top: 1rem;
+  scroll-margin-top: calc(var(--profile-tabs-height) + 1rem);
 }
 
 .workspace [data-profile-document] > section:first-child {
@@ -62,7 +72,7 @@
 }
 
 .workspace [data-profile-group] {
-  scroll-margin-top: 1rem;
+  scroll-margin-top: calc(var(--profile-tabs-height) + 1rem);
 }
 .workspace [data-profile-document] {
   border: 1px solid var(--color-line);
