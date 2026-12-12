@@ -176,6 +176,25 @@
   @apply text-[0.8125rem] leading-[1.45] text-muted;
 }
 
+/*
+ * Landing reveal (lib/reveal.ts): a .reveal-group's direct children fade and rise in turn, once.
+ * Only motion-safe, and only after the script marks the group pending: content is never hidden by default.
+ * `backwards` fill: the end state is not held, so the cards' own hover lift (translate) still works.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-group[data-reveal="pending"] > * { opacity: 0; translate: 0 0.75rem; }
+  .reveal-group[data-reveal="shown"] > * { animation: reveal-rise 500ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .reveal-group[data-reveal="shown"] > :nth-child(2) { animation-delay: 90ms; }
+  .reveal-group[data-reveal="shown"] > :nth-child(3) { animation-delay: 180ms; }
+  .reveal-group[data-reveal="shown"] > :nth-child(4) { animation-delay: 270ms; }
+  .reveal-group[data-reveal="shown"] > :nth-child(5) { animation-delay: 360ms; }
+  .reveal-group[data-reveal="shown"] > :nth-child(n + 6) { animation-delay: 450ms; }
+}
+@keyframes reveal-rise {
+  from { opacity: 0; translate: 0 0.75rem; }
+  to { opacity: 1; translate: 0 0; }
+}
+
 /* Workspace rail collapsed by the user (data-sidebar on <html>); only matches inside the desktop rail, never the mobile drawer. */
 @custom-variant sidebar-collapsed (&:where([data-sidebar="collapsed"] [data-sidebar-rail], [data-sidebar="collapsed"] [data-sidebar-rail] *));
 

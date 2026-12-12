@@ -37,6 +37,7 @@ async function landing(result) {
     "@/components/landing/matching-section": { MatchingSection: "MatchingSection" },
     "@/components/landing/how-it-works": { HowItWorks: "HowItWorks" },
     "@/components/landing/view-all-link": { ViewAllLink: "ViewAllLink" },
+    "@/components/landing/reveal": { Reveal: "Reveal" },
     "@/lib/landing-companies": { uniqueCompanies: () => [] },
     "@/lib/api/catalog": {
       getPublicCatalog: async (options) => { calls.push(options); if (result instanceof Error) throw result; return result; },
@@ -52,7 +53,9 @@ test("the grid shows the six newest postings from the hero's 30-item page withou
   const cards = tree.filter((node) => node.type === "Card");
   assert.deepEqual(cards.map((node) => node.props.opportunity.id), page.items.slice(0, 6).map(({ id }) => id));
   assert.ok(cards.every((node) => node.props.compact === true), "landing cards use the compact variant");
-  const grid = tree.find((node) => node.type === "div" && nodes(node).some((child) => child.type === "Card") && /grid/.test(node.props.className ?? ""));
+  const grid = tree.find((node) => node.type === "Reveal");
+  assert.ok(nodes(grid).filter((child) => child.type === "Card").length === 6, "the cards are the reveal group's direct children");
+  assert.equal(grid.props.as, undefined, "a div grid");
   assert.match(grid.props.className, /sm:grid-cols-2/);
   assert.match(grid.props.className, /lg:grid-cols-3/);
   assert.equal(tree.find((node) => node.type === "LandingHero").props.openTotal, 255);
@@ -152,14 +155,17 @@ test("the regular card used by /explore is unchanged", async () => {
 
 test("How InternCalling works lists the three numbered steps from the mockup", async () => {
   const cards = await cardModule();
-  const { HowItWorks, HOW_IT_WORKS_STEPS } = await load("../src/components/landing/how-it-works.tsx", { "react/jsx-runtime": runtime, "@/components/jobs/public-opportunity-card": cards });
+  const { HowItWorks, HOW_IT_WORKS_STEPS } = await load("../src/components/landing/how-it-works.tsx", { "react/jsx-runtime": runtime, "@/components/jobs/public-opportunity-card": cards, "./reveal": { Reveal: "Reveal" } });
   const section = HowItWorks();
   const tree = nodes(section);
   assert.equal(section.props["aria-labelledby"], "how-heading");
   assert.equal(section.props.id, "how-it-works");
   assert.match(section.props.className, /bg-nav-track/);
   assert.equal(text(tree.find((node) => node.type === "h2")), "How InternCalling works");
-  assert.equal(tree.filter((node) => node.type === "ol").length, 1, "an ordered list carries the numbering");
+  const list = tree.filter((node) => node.type === "Reveal");
+  assert.equal(list.length, 1);
+  assert.equal(list[0].props.as, "ol", "an ordered list carries the numbering, revealed step by step");
+  assert.match(list[0].props.className, /mt-8 grid gap-5 md:grid-cols-3/);
   const steps = tree.filter((node) => node.type === "li");
   assert.deepEqual(steps.map((step) => text(nodes(step).find((node) => node.type === "h3"))), ["Upload your CV", "See where you fit", "Apply and track"]);
   assert.deepEqual(steps.map((step) => text(nodes(step).find((node) => node.props?.["aria-hidden"] === "true"))), ["1", "2", "3"]);

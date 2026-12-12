@@ -5,6 +5,7 @@ import { CompanyMarquee } from "@/components/landing/company-marquee";
 import { HowItWorks } from "@/components/landing/how-it-works";
 import { LandingHero } from "@/components/landing/landing-hero";
 import { MatchingSection } from "@/components/landing/matching-section";
+import { Reveal } from "@/components/landing/reveal";
 import { ViewAllLink } from "@/components/landing/view-all-link";
 import { uniqueCompanies } from "@/lib/landing-companies";
 import { getPublicCatalog, getPublicCounts } from "@/lib/api/catalog";
@@ -30,9 +31,9 @@ export default async function Home() {
           <h2 id="opportunities-heading" className="text-[1.75rem] leading-tight font-bold tracking-[-0.03em] text-foreground">Opportunities to explore</h2>
           {latest && <ViewAllLink total={latest.total} />}
         </div>
-        {newest.length > 0 && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {newest.length > 0 && <Reveal className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {newest.map((job) => <PublicOpportunityCard key={job.id} opportunity={job} compact />)}
-        </div>}
+        </Reveal>}
         {!latest && <ErrorState title="Opportunities could not be loaded" description="Please try again shortly." />}
         {latest?.items.length === 0 && <EmptyState title="No opportunities available yet" description="New opportunities will appear here once published." />}
       </section>

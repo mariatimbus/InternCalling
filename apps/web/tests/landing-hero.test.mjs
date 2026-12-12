@@ -247,13 +247,22 @@ test("the hero renders without the map or figures when counts and the catalog fa
 test("the hero wires counts, latest postings and pills; a failed catalog only drops the latest posting", async () => {
   const { LandingHero } = await hero();
   let tree = nodes(LandingHero({ counts, latest: catalog, openTotal: 255 }));
-  const mapNode = tree.find((node) => node.type === "HeroMap");
+  const maps = tree.filter((node) => node.type === "HeroMap");
+  assert.equal(maps.length, 2, "one map per breakpoint, from the same data");
+  const mapNode = maps.find((node) => !node.props.compact);
+  const compactMap = maps.find((node) => node.props.compact);
   assert.equal(mapNode.props.countries.find(({ code }) => code === "DE").latest.where, "QuantumDiamonds · Munich");
   assert.match(mapNode.props.className, /hidden lg:block/);
+  assert.equal(compactMap.props.countries, mapNode.props.countries, "no new data: the same countries");
+  assert.equal(compactMap.props.className, "mt-10 lg:hidden", "below 1024px, in the text column");
   assert.deepEqual(tree.find((node) => node.type === "HeroStats").props.stats, [{ label: "Open opportunities", value: 255 }, { label: "Countries", value: 7 }]);
   assert.match(text(tree.find((node) => node.type === "p" && text(node).includes("job boards"))), /^Open roles in 7 countries/);
   const pillsNode = tree.find((node) => node.type?.name === "CountryPills");
-  assert.match(pillsNode.props.className, /lg:hidden/, "pills replace the map below 1024px");
+  assert.match(pillsNode.props.className, /mt-6 lg:hidden/, "the pills stay the controls below 1024px");
+  const column = tree.find((node) => node.type === "div" && [node.props.children].flat().includes(compactMap));
+  const order = [column.props.children].flat();
+  assert.ok(order.indexOf(compactMap) < order.indexOf(pillsNode), "the map sits above the pills");
+  assert.ok(order.findIndex((node) => node?.type === "HeroStats") < order.indexOf(compactMap), "and below the hero text and figures");
   const pillTree = nodes(pillsNode.type(pillsNode.props));
   const pills = pillTree.filter((node) => node.type === "Link");
   assert.deepEqual(pills.map((node) => text(node)), ["Germany · 62", "France · 55", "United States · 40", "United Kingdom · 33", "Netherlands · 32", "Switzerland · 16", "Austria · 1"],
@@ -277,6 +286,7 @@ test("the landing page asks for counts and one 30-item page, and survives their 
       "@/components/jobs/public-opportunity-card": { PublicOpportunityCard: "Card" },
       "@/components/landing/how-it-works": { HowItWorks: "HowItWorks" },
       "@/components/landing/view-all-link": { ViewAllLink: "ViewAllLink" },
+      "@/components/landing/reveal": { Reveal: "Reveal" },
       "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },
       "@/components/landing/landing-hero": { LandingHero: "LandingHero" },
       "@/components/landing/company-marquee": { CompanyMarquee: "CompanyMarquee" },

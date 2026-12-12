@@ -60,7 +60,9 @@ export function LandingHero({ counts, latest, openTotal }: {
         </Link>
       </div>
       {stats.length > 0 && <HeroStats stats={stats} className={`mt-10 ${rise} [animation-delay:320ms]`} />}
-      {pills.length > 0 && <CountryPills countries={pills} className="mt-10 lg:hidden" />}
+      {/* Below 1024px: the map as a visualisation under the text, then the pills, which are the controls. */}
+      {countries.length > 0 && <HeroMap countries={countries} compact className="mt-10 lg:hidden" />}
+      {pills.length > 0 && <CountryPills countries={pills} className={`${countries.length > 0 ? "mt-6" : "mt-10"} lg:hidden`} />}
     </div>
     {countries.length > 0 && <HeroMap countries={countries} className="hidden lg:block" />}
   </section>;
