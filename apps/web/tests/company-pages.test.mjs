@@ -168,6 +168,7 @@ async function render(tree) {
   return { ...tree, props: { ...tree.props, children: await render(tree.props.children) } };
 }
 
+const searchBar = await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } });
 /** The shared company components, built on a lib over a fake catalog. */
 async function ui(lib) {
   const card = await load("../src/components/companies/company-card.tsx", {
@@ -180,7 +181,7 @@ async function ui(lib) {
     "@/components/ui/icon": { Icon: "Icon" }, "@/lib/companies": lib, "./company-card": card,
   });
   const directory = await load("../src/components/companies/company-directory.tsx", {
-    "react/jsx-runtime": runtime, "next/link": link, "@/components/explore/filter-controls": { Pill: "Pill", SearchInput: "SearchInput" },
+    "react/jsx-runtime": runtime, "next/link": link, "@/components/explore/filter-controls": { Pill: "Pill" }, "@/components/ui/search-bar": searchBar,
     "@/components/landing/reveal": { Reveal: "Reveal" }, "@/components/ui/field": { fieldControl: "control" },
     "@/lib/companies": lib, "./company-card": card,
   });
@@ -243,8 +244,12 @@ test("/companies shows the real count, a GET form, country pills and the company
   const form = nodes(tree).find((node) => node.type === "form");
   assert.equal(form.props.action, "/companies");
   assert.equal(form.props.method, undefined, "GET, works without JavaScript");
-  assert.ok(nodes(form).some((node) => node.type === "SearchInput" && node.props.label === "Search companies"));
-  const sort = nodes(form).find((node) => node.type === "select");
+  assert.equal(form.props.id, "company-search-form");
+  assert.ok(nodes(form).some((node) => node.type === "label" && node.props.htmlFor === "company-search" && text(node) === "Search companies"));
+  assert.ok(!nodes(form).some((node) => node.type === "select"), "no country zone: Companies filters countries with pills");
+  // "Sort by" sits outside the bar and joins its GET form through the form attribute.
+  const sort = nodes(tree).find((node) => node.type === "select");
+  assert.equal(sort.props.form, "company-search-form");
   assert.equal(sort.props.name, "sort");
   assert.deepEqual(nodes(sort).filter((node) => node.type === "option").map(text), ["Most open roles", "Name A–Z", "Posted most recently"]);
   assert.ok(nodes(form).some((node) => node.type === "button" && node.props.type === "submit"));
@@ -269,15 +274,18 @@ test("/companies keeps the country in the form, filters and clears", async () =>
   assert.ok(nodes(failed).some((node) => node.type === "ErrorState"));
 });
 
-test("/companies on mobile: full-width search, then sort, then sideways-scrolling pills", async () => {
+test("/companies on mobile: full-width search bar, then sort, then sideways-scrolling pills", async () => {
   const tree = await companiesPage();
   const form = nodes(tree).find((node) => node.type === "form");
-  assert.match(form.props.className, /flex-col/);
-  assert.match(form.props.className, /lg:flex-row/, "search and sort share a row only from 1024px");
+  const row = nodes(tree).find((node) => node.type === "div" && nodes(node).includes(form) && node.props.className?.includes("lg:flex-row"));
+  assert.match(row.props.className, /flex-col/, "sort under the bar below 1024px, beside it from 1024px");
+  assert.match(form.props.className, /lg:flex-1/, "only the bar grows");
   const pills = nodes(tree).find((node) => node.type === "nav" && node.props["aria-label"] === "Countries");
   for (const name of ["overflow-x-auto", "-mx-6", "px-6", "lg:flex-wrap", "lg:overflow-visible"]) assert.ok(pills.props.className.split(" ").includes(name), name);
-  const sort = nodes(form).find((node) => node.type === "select");
+  const sort = nodes(tree).find((node) => node.type === "select");
   assert.match(sort.props.className, /min-w-0 flex-1/);
+  assert.match(sort.props.className, /sm:min-h-13\.5/, "the same height as the bar (54px)");
+  assert.ok(nodes(row).filter((node) => node.type === "div" && nodes(node).includes(sort)).at(-1).props.className.includes("lg:w-72 lg:shrink-0"), "sort has a fixed width beside the bar");
   assert.ok(nodes(form).some((node) => node.type === "button" && node.props.className.includes("min-h-11")), "44px targets");
   const controls = await readFile(new URL("../src/components/explore/filter-controls.tsx", import.meta.url), "utf8");
   assert.match(controls, /min-h-11 shrink-0 items-center/, "pills are 44px tall and do not shrink");
@@ -531,7 +539,7 @@ test("signed in, /companies sorts by best match and shows best match, open roles
   const tree = await pages.list();
   const form = nodes(tree).find((node) => node.type === "form");
   assert.equal(form.props.action, "/companies");
-  assert.equal(nodes(form).find((node) => node.type === "select").props.defaultValue, "match");
+  assert.equal(nodes(tree).find((node) => node.type === "select").props.defaultValue, "match");
   const cards = nodes(nodes(tree).find((node) => node.type === "Reveal")).filter((node) => node.type === "Link");
   assert.deepEqual(cards.map((node) => node.props.href), ["/companies/akur8", "/companies/sierra"], "best match first");
   assert.ok(text(cards[0]).includes("Best match 91%") && text(cards[0]).includes("1open role") && !text(cards[0]).includes("not eligible"));
