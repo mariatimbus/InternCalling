@@ -181,7 +181,7 @@ The body enables font features `cv11` and `ss01`. Preserve natural sentence case
 
 ## Layout
 
-The public frame centers a maximum `80rem` container with horizontal padding of `1.5rem`, `2.5rem` from `640px`, and `3.5rem` from `1024px`. The header and footer use that container; `<main>` uses the `public-grid` utility, which places each page section in the same column and lets a `full-bleed` child (the landing company band) span the full width without `100vw` or sideways scrolling. Opportunity listings use full-width rows. The workspace occupies the dynamic viewport height, with a fixed frame and independently scrolling main region. Its persistent navigation appears at `1024px`, measuring `14rem`, then `15rem` from `1280px`. The header has a minimum height of `4rem`.
+The public frame centers a maximum `80rem` container with horizontal padding of `1.5rem`, `2.5rem` from `640px`, and `3.5rem` from `1024px`. The header and footer use that container; `<main>` uses the `public-grid` utility, which places each page section in the same column and lets a `full-bleed` child (the landing company band) span the full width without `100vw` or sideways scrolling. Opportunity listings use full-width rows. The workspace occupies the dynamic viewport height, with a fixed frame and independently scrolling main region. Its persistent navigation appears at `1024px`, measuring `14rem`, then `15rem` from `1280px`; the user can collapse it to a `4.5rem` icon rail, and the main region takes the freed width. The header has a minimum height of `4rem`.
 
 Use the quarter-rem spacing rhythm in frontmatter. Cards use `1rem` padding, increasing to `1.25rem` in comfortable layouts at `640px`. Profile content centers within `80rem`; the CV document has `1.5rem` padding, increasing to `2rem` at `640px`. Its sections use separators and `1.75rem` vertical padding rather than nested cards. At `1024px`, profile tools occupy a `19rem` sidebar beside the document; the column gap grows from `2rem` to `3rem` at `1280px`.
 
@@ -221,7 +221,18 @@ Controls use the control radius, lavender border, sixty-percent background fill 
 
 ### Navigation
 
-The desktop sidebar pairs outline icons with sentence-case text. Active destinations use a ten-percent primary tint, royal-blue text and a semibold label. Inactive navigation uses violet; hover uses elevated fill and navy. Use `aria-current="page"` for the active destination. Segmented navigation uses a mixed track, warm-white active surface and a `2.75rem` minimum hit area; its focus outline sits closer to the control (`1px` offset).
+The desktop sidebar pairs outline icons with sentence-case text. Active destinations use a ten-percent primary tint, royal-blue text and a semibold label. Inactive navigation uses violet; hover uses elevated fill and navy. Use `aria-current="page"` for the active destination.
+
+**Collapsible desktop rail.** A toggle at the top of the sidebar collapses it to an icon rail and expands it again. When expanded, the toggle sits at the right of the logo row; when collapsed, it is centred below the logo mark. It is a `2.5rem` ghost icon button with the same `panel-left` icon in both states (a rounded panel with a thin bar near its left edge, drawn in the shared outline icon set). It names its action ("Collapse sidebar" / "Expand sidebar") and reports `aria-expanded` and `aria-controls`; in the rail it also shows the tooltip. In the rail:
+- each destination shows only its icon, centred; the page name stays inside the link as its accessible name and appears as a navy tooltip with warm-white text on hover and keyboard focus;
+- the active destination keeps its tint and `aria-current`;
+- the logo shows only its mark;
+- the account section becomes two rail items with tooltips: the email's initial ("Account", with the email in the tooltip) and an icon-only Sign out (`sign-out` icon, accessible name "Sign out") that runs the same action as the full button and shows its error beside the rail;
+- About InternCalling appears only in the expanded sidebar.
+
+The account mark (`AccountInitial`: the email's initial in a pale-blue circle, or the profile icon when the account has no email address; the server passes `emailAddress: null` then, while the "Your account" label stays where text is shown) is shared. Below `1024px`, the Jobs header also uses it in place of the "Your profile" text link, as a round `2.75rem` link named "Your profile"; from `1024px` the text link remains.
+
+The width changes with a short (`200ms`) transition applied only through `motion-safe:`. The state is remembered in localStorage and mirrored as `data-sidebar="collapsed"` on `<html>`, which the `sidebar-collapsed:` variant styles. An inline script applies it before the first paint, so a collapsed rail never flashes open. The variant only matches inside the desktop rail; the mobile drawer always shows full labels and has no toggle. Segmented navigation uses a mixed track, warm-white active surface and a `2.75rem` minimum hit area; its focus outline sits closer to the control (`1px` offset).
 
 Mobile navigation opens in the existing native dialog drawer, preserving Escape handling and focus restoration. Public navigation retains the logo and essential links, with secondary desktop links hidden on smaller screens.
 

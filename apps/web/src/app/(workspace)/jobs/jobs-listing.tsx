@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireCompletedAccount } from "@/lib/auth/account";
 import { RelocationToggle } from "@/components/profile/relocation-toggle";
+import { AccountInitial } from "@/components/navigation/account-initial";
 import type { Application, RecommendationPage } from "@/lib/api/types";
 import type { RankedOpportunity } from "@/components/workspace/recommended-jobs";
 import { RecommendedFeed } from "@/components/workspace/recommended-feed";
@@ -33,7 +34,7 @@ const copyFor = {
 export async function JobsListing({ searchParams, kind }: { searchParams: Promise<JobsQuery>; kind: JobsKind }) {
   const basePath = jobsPath(kind);
   const early = kind === "early_career";
-  const { api, profile } = await requireCompletedAccount();
+  const { api, profile, user } = await requireCompletedAccount();
   const query = readJobsQuery(await searchParams);
   // Saved and Applied live on Jobs; Early careers is one ranked list.
   const state = early ? { ...query, view: "recommended" as const } : query;
@@ -85,7 +86,9 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         <RelocationToggle initial={profile.open_to_relocation === true} />
-        <Link href="/profile" className="text-sm text-accent underline underline-offset-4">Your profile</Link>
+        {/* Below 1024px: the account mark from the collapsed sidebar rail, in a 44px target. From 1024px: the text link. */}
+        <Link href="/profile" aria-label="Your profile" className="inline-flex size-11 items-center justify-center rounded-full lg:hidden"><AccountInitial email={user?.emailAddress} /></Link>
+        <Link href="/profile" className="hidden text-sm text-accent underline underline-offset-4 lg:inline">Your profile</Link>
       </div>
     </div>
     {view === "recommended" && <div className="mt-6">

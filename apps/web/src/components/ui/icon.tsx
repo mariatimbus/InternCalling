@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef } from "react";
 
-export type IconName = "jobs" | "profile" | "applications" | "settings" | "arrow" | "external-link" | "bookmark" | "location" | "menu" | "search" | "filter" | "sliders" | "check" | "clock" | "globe" | "chevron" | "grid" | "columns" | "wallet" | "calendar" | "resume" | "plus" | "more" | "code" | "x" | "award" | "pencil" | "pause" | "play";
+export type IconName = "jobs" | "profile" | "applications" | "settings" | "arrow" | "external-link" | "bookmark" | "location" | "menu" | "search" | "filter" | "sliders" | "check" | "clock" | "globe" | "chevron" | "grid" | "columns" | "wallet" | "calendar" | "resume" | "plus" | "more" | "code" | "x" | "award" | "pencil" | "pause" | "play" | "panel-left" | "sign-out";
 const paths: Record<IconName, string> = {
   pause: "M9 5v14 M15 5v14",
   play: "M7 4.5v15l12-7.5z",
@@ -30,6 +30,9 @@ const paths: Record<IconName, string> = {
   bookmark: "M6 3h12v18l-6-4-6 4z",
   location: "M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   menu: "M4 6h16 M4 12h16 M4 18h16",
+  // Sidebar toggle: a rounded panel with a thin bar near its left edge.
+  "panel-left": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4v16",
+  "sign-out": "M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3 M14 8l4 4-4 4 M18 12H9",
   search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0 M14 14l6 6",
 };
 

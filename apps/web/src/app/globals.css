@@ -176,6 +176,9 @@
   @apply text-[0.8125rem] leading-[1.45] text-muted;
 }
 
+/* Workspace rail collapsed by the user (data-sidebar on <html>); only matches inside the desktop rail, never the mobile drawer. */
+@custom-variant sidebar-collapsed (&:where([data-sidebar="collapsed"] [data-sidebar-rail], [data-sidebar="collapsed"] [data-sidebar-rail] *));
+
 /*
  * Public pages: children of <main> sit in the same 80rem column as the header (gutters 1.5rem,
  * 2.5rem from 640px, 3.5rem from 1024px). A child with full-bleed spans the whole width instead.
