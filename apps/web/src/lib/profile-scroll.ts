@@ -68,7 +68,7 @@ export function endOfScrollSection<Id extends string>(order: readonly Id[], onSc
 
 /**
  * Where the reading band starts under the tabs, in pixels: past the 1rem a clicked section keeps above it
- * (its scroll-margin-top), so the end of the previous section never counts as visible.
+ * (the scroll area's scroll-padding-top), so the end of the previous section never counts as visible.
  */
 export const READING_BAND_OFFSET = 24;
 

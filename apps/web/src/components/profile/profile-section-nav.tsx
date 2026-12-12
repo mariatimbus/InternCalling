@@ -10,7 +10,7 @@ export const CLICK_LOCK_MS = 1000;
  * The /profile tabs, stuck to the top of the scroll area (the workspace <main>, not the window) on the page
  * background with a thin line under them. The tab of the section in the reading band is marked with
  * aria-current="true", bold text and a blue underline. A click scrolls its section under the tabs (the
- * sections' scroll-margin-top), smoothly only when motion is allowed. Without JavaScript they stay plain anchors.
+ * scroll area's scroll-padding-top), smoothly only when motion is allowed. Without JavaScript they stay plain anchors.
  * Below the width they need, the tabs scroll sideways. At the end of the scroll area, where the last sections cannot
  * rise into the reading band, the last section on screen is marked, or the clicked one while it is on screen.
  */

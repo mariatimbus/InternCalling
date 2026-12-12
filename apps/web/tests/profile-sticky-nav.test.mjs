@@ -163,13 +163,25 @@ test("a click scrolls the section under the tabs, smoothly only when motion is a
   }
 });
 
-test("sections stop under the tabs through scroll-margin-top; the tabs' height is one shared variable", async () => {
-  const css = await readFile(new URL("../src/app/(workspace)/profile/profile-layout.module.css", import.meta.url), "utf8");
-  assert.match(css, /\.workspace \{\s*--profile-tabs-height: 2\.75rem;/, "the 44px link row; the active underline covers the line");
-  const margins = css.match(/scroll-margin-top: [^;]+;/g);
-  assert.deepEqual(margins, ["scroll-margin-top: calc(var(--profile-tabs-height) + 1rem);", "scroll-margin-top: calc(var(--profile-tabs-height) + 1rem);"], "document sections and every section group");
+test("the profile's scroll area keeps anything it brings into view 1rem under the tabs, through scroll-padding-top only", async () => {
+  const raw = await readFile(new URL("../src/app/(workspace)/profile/profile-layout.module.css", import.meta.url), "utf8");
+  const css = raw.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => [selector.trim().replace(/\s+/g, " "), body]);
+  const rule = (selector) => rules.filter(([name]) => name === selector).map(([, body]) => body).join("");
+  // One height for the tabs, readable both on the page and on the <main> that scrolls it.
+  assert.match(rule(".workspace, :global(#main-content):has(.workspace)"), /--profile-tabs-height: 2\.75rem;/, "the 44px link row; the active underline covers the line");
+  assert.equal(css.match(/--profile-tabs-height:/g).length, 1, "defined once");
+  // The scroll container is <main> (app-shell), so the padding goes there, and only while it holds the profile.
+  assert.match(rule(":global(#main-content):has(.workspace)"), /scroll-padding-top: calc\(var\(--profile-tabs-height\) \+ 1rem\);/,
+    "a focused control, scrollIntoView or an anchor stops 1rem under the tabs (WCAG 2.4.11)");
+  assert.equal(css.match(/scroll-padding-top:/g).length, 1);
+  assert.doesNotMatch(css, /scroll-margin/, "no scroll-margin-top on the sections: it would add to the padding and push a clicked section 76px under the tabs");
+  const shell = await readFile(new URL("../src/components/layout/app-shell.tsx", import.meta.url), "utf8");
+  assert.match(shell, /<main id="main-content"[^>]*overflow-y-auto/, "<main> is the element that scrolls");
+  assert.doesNotMatch(shell, /scroll-p[ty]?-|scroll-m[ty]?-/, "other workspace pages keep their scrolling as it was");
+  // The reading band must still start below where a clicked section stops.
+  assert.ok(scroll.READING_BAND_OFFSET > 16);
   assert.match(css, /\[data-profile-document\] > section,\s*\.workspace \[data-profile-document\] > \[data-profile-group\] > section \{/);
-  assert.match(css, /\.workspace \[data-profile-group\] \{\s*scroll-margin-top/);
   assert.match(css, /\[tabindex="-1"\]:focus:not\(:focus-visible\)/, "no outline around a section focused by a click");
   const editor = await readFile(new URL("../src/components/profile/profile-editor.tsx", import.meta.url), "utf8");
   assert.match(editor, /<section id="profile-overview"/);
@@ -277,7 +289,7 @@ test("nothing adds space after the last section: the page ends with its usual pa
   const css = await readFile(new URL("../src/app/(workspace)/profile/profile-layout.module.css", import.meta.url), "utf8");
   // The page, document, groups and sections: nothing below them but their usual padding. (Entries inside a section are free.)
   const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => [selector.trim(), body]).filter(([selector]) => !/\bli\b|@media|h2/.test(selector));
-  assert.ok(rules.some(([selector]) => selector === ".workspace"), "the page rule is checked");
+  assert.ok(rules.some(([selector]) => /^\.workspace,/.test(selector)) && rules.some(([selector]) => selector.startsWith(":global(#main-content)")), "the page and its scroll area are checked");
   for (const [selector, body] of rules) assert.doesNotMatch(body, /padding-bottom|margin-bottom|min-height|(^|[\s;])height\s*:|vh\b/, selector + ": no spacer, bottom padding or minimum height");
   assert.doesNotMatch(css, /::after/, "no generated spacer");
   const hub = await readFile(new URL("../src/components/profile/profile-hub.tsx", import.meta.url), "utf8");
