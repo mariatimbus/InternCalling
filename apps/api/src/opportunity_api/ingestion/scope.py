@@ -18,6 +18,10 @@ ROLE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"\bwerkstudent(innen?)?\b",
         r"\bpraktikant(innen?)?\b",
         r"\bpraktikum\b",
+        # French and Dutch "stage" (internship, also "hbo-stage", "Stage- ..."), but not
+        # a company's phase: "Growth-Stage Fintech", "early stage", "multi-stage". On
+        # 9 Dec 2026 two Senior Product Manager postings were published as internships.
+        r"(?<!\bgrowth[- ])(?<!\bearly[- ])(?<!\blate[- ])(?<!\bseed[- ])(?<!\bmulti-)"
         r"\bstage?s?\b",
         r"\bstagiaire?s?\b",
         r"\bplacement(s)?\b",
