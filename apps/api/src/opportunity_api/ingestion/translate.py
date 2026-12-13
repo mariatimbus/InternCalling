@@ -4,17 +4,22 @@ The employer text stays authoritative: the translation is bound to it by
 translated_hash and shows only while the source is unchanged. Without a model
 (the URL unset or down) nothing changes and the original text keeps showing.
 
+A run stops after --max-minutes so it ends before the workflow step's timeout.
+Postings that failed validation before are retried only after the others.
+
 Run: python -m opportunity_api.ingestion.translate --apply --allow-hosted \
          --ollama-url http://127.0.0.1:11434 --model qwen2.5:7b
 """
 
 import argparse
+import hashlib
 import os
 import re
 import sys
+import time
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from opportunity_api.catalog_presentation import clean_ats_markers, source_hash
 from opportunity_api.models import Opportunity
@@ -46,8 +51,57 @@ WORDS = {
             "ook hebt ons wordt zoek werk dit kan wat niet de"
         ).split()
     ),
+    "Italian": set(
+        (
+            "il lo gli della delle dei degli nel nella nelle con per una è che di da sono "
+            "siamo nostro nostra nostri tuo tua tuoi lavorerai cerchiamo anche più ed alla"
+        ).split()
+    ),
+    "Spanish": set(
+        (
+            "el los las del y con para por una es que de en su sus nuestro nuestra nuestros "
+            "tu tus como al más buscamos equipo serás trabajarás"
+        ).split()
+    ),
+    "Portuguese": set(
+        (
+            "o os as do da dos das e com para por uma um é que de em no na nossa nosso "
+            "nossos você seu sua como ao mais buscamos equipe será"
+        ).split()
+    ),
+    "Romanian": set(
+        (
+            "și cu pentru de la în pe un o este care din echipa echipei noastră nostru vei "
+            "sunt sau ai ale prin într"
+        ).split()
+    ),
+    "Swedish": set(
+        (
+            "och att det som en ett är för med på av till vi du din ditt dina våra vår har "
+            "inom kommer söker"
+        ).split()
+    ),
+    "Polish": set(
+        (
+            "i w na z do się nie jest że oraz dla jak po od przez lub naszego naszej naszym "
+            "będziesz pracy zespołu szukamy"
+        ).split()
+    ),
 }
-CODES = {"English": "en", "German": "de", "French": "fr", "Dutch": "nl"}
+CODES = {
+    "English": "en",
+    "German": "de",
+    "French": "fr",
+    "Dutch": "nl",
+    "Italian": "it",
+    "Spanish": "es",
+    "Portuguese": "pt",
+    "Romanian": "ro",
+    "Swedish": "sv",
+    "Polish": "pl",
+}
+# No known language's words appear: the text is not assumed to be English.
+UNKNOWN = "Unknown"
 
 
 def source_language(title: str, text: str) -> str:
@@ -57,13 +111,27 @@ def source_language(title: str, text: str) -> str:
         for language, vocabulary in WORDS.items()
     }
     language = max(scores, key=scores.get)
-    if language == "English":
+    if not scores[language]:
+        language = UNKNOWN
+    if language in {"English", UNKNOWN}:
         if re.search(r"Werkstudent|Praktik|Elektrotechnik", title, re.I):
             return "German"
         if re.search(r"stagiair|meewerk|afstudeer", title, re.I):
             return "Dutch"
         if re.search(r"\bstage\b|\bstagiaire\b|ingénieur|recherche|développeur", title, re.I):
             return "French"
+        if re.search(r"stagista|tirocini", title, re.I):
+            return "Italian"
+        if re.search(r"prácticas|becari[oa]", title, re.I):
+            return "Spanish"
+        if re.search(r"estágio|estagiári[oa]", title, re.I):
+            return "Portuguese"
+        if re.search(r"practică|stagiar\b", title, re.I):
+            return "Romanian"
+        if re.search(r"praktyk|staż", title, re.I):
+            return "Polish"
+        if re.search(r"examensarbete|sommarjobb", title, re.I):
+            return "Swedish"
     return language
 
 
@@ -107,7 +175,8 @@ def translate(
     translated_urls = {url.rstrip(".,;)") for url in re.findall(r"https?://[^\s<>]+", output)}
     if not urls.issubset(translated_urls):
         raise ValueError("Translation changed a source link")
-    if source_language(title, title) == "English":
+    # A title with no word of any language is a role name already readable in English.
+    if source_language(title, title) in {"English", UNKNOWN}:
         first = title
     if re.search(r"Werkstudent", title, re.I) and not re.search(r"working student", first, re.I):
         if re.search(r"Praktik", title, re.I):
@@ -128,40 +197,77 @@ def translation_source(text: str, language: str) -> str:
         text = re.sub(r"\bKI\b", "AI", text)
     if language == "French":
         text = re.sub(r"\bIA\b", "AI", text)
-    if language in {"French", "Dutch"}:
+    if language in {"French", "Dutch", "Italian"}:
         text = re.sub(r"\bstage\b", "Internship", text, flags=re.I)
     return text
 
 
 DEFAULT_LIMIT = 40
+# Under the workflow step's 15 minutes: the last call may still take up to the
+# client's 300 s timeout after the budget is spent.
+DEFAULT_MAX_MINUTES = 9
 
 
-def translate_postings(session, client: httpx.Client, model: str, *, limit, dry_run=False):
+def failed_marker(digest: str) -> str:
+    """translated_hash for a source the model translated badly. It never equals the
+    source hash, so the original keeps showing; the row is retried after fresh ones."""
+    return hashlib.sha256(("failed\n" + digest).encode()).hexdigest()
+
+
+def translate_postings(
+    session,
+    client: httpx.Client,
+    model: str,
+    *,
+    limit,
+    dry_run=False,
+    max_seconds: float | None = None,
+    clock=time.monotonic,
+):
     """Translate rows whose stored English text is missing or stale (the source changed).
 
-    An English row gets its hash with no English text, so later runs skip it.
+    An English row gets its hash with no English text, so later runs skip it, unless
+    better language detection now finds it is not English. A row with no known
+    language is skipped without a hash. Rows whose translation failed validation are
+    tried after all others, so they cannot use up every run. The run stops before a
+    new model call once max_seconds have passed.
     """
-    counts = {"translated": 0, "english": 0, "failed": 0}
+    started = clock()
+    counts = {"translated": 0, "english": 0, "unknown": 0, "failed": 0}
     session.expire_on_commit = False  # rows keep their values; no reload per row
     rows = session.scalars(
         select(Opportunity)
         .where(Opportunity.is_active)
-        .order_by(Opportunity.posted_at.desc().nullslast())
+        # Postings read from an employer's own board often carry no posted date.
+        .order_by(func.coalesce(Opportunity.posted_at, Opportunity.created_at).desc())
     ).all()
+    fresh, retry = [], []
     for row in rows:
+        digest = source_hash(row.title, row.description)
+        # A row marked English before a language was detectable is looked at again.
+        if row.translated_hash == digest and (
+            row.title_en
+            or source_language(row.title, row.description or "") in {"English", UNKNOWN}
+        ):
+            continue
+        (retry if row.translated_hash == failed_marker(digest) else fresh).append((row, digest))
+    for row, digest in fresh + retry:
         if counts["translated"] + counts["failed"] >= limit:
             break
-        digest = source_hash(row.title, row.description)
-        if row.translated_hash == digest:
-            continue
         text = row.description or ""
         language = source_language(row.title, text)
+        if language == UNKNOWN:
+            counts["unknown"] += 1
+            continue
         if language == "English":
             counts["english"] += 1
             if not dry_run:
                 row.title_en, row.description_en, row.translated_hash = None, None, digest
                 session.commit()
             continue
+        if max_seconds is not None and clock() - started >= max_seconds:
+            print("Time budget spent; the rest waits for the next run.", flush=True)
+            break
         print(f"{language}: {row.title}", flush=True)
         if dry_run:
             counts["translated"] += 1
@@ -174,6 +280,11 @@ def translate_postings(session, client: httpx.Client, model: str, *, limit, dry_
             counts["failed"] += 1
             reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
             print(f"  Failed ({reason}); the original keeps showing.", flush=True)
+            if not isinstance(exc, httpx.HTTPError):
+                # The model answered but the text is unusable: retry it after the others.
+                # A network or server error says nothing about the row, so it keeps its place.
+                row.translated_hash = failed_marker(digest)
+                session.commit()
             continue
         row.title_en, row.description_en, row.translated_hash = title[:255], description, digest
         session.commit()  # per row: a later failure keeps the work already done
@@ -193,6 +304,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--limit", type=int, default=DEFAULT_LIMIT, choices=range(1, 501), metavar="1-500"
     )
+    parser.add_argument(
+        "--max-minutes",
+        type=int,
+        default=DEFAULT_MAX_MINUTES,
+        choices=range(1, 121),
+        metavar="1-120",
+        help="start no new model call after this many minutes",
+    )
     args = parser.parse_args(argv)
     if not args.ollama_url and not args.dry_run:
         print("No model URL (--ollama-url or OLLAMA_API_URL); nothing translated.")
@@ -208,7 +327,12 @@ def main(argv: list[str] | None = None) -> int:
         ) as client,
     ):
         counts = translate_postings(
-            session, client, args.model, limit=args.limit, dry_run=args.dry_run
+            session,
+            client,
+            args.model,
+            limit=args.limit,
+            dry_run=args.dry_run,
+            max_seconds=None if args.dry_run else args.max_minutes * 60,
         )
     print(" ".join(f"{key}={value}" for key, value in counts.items()))
     return 0
