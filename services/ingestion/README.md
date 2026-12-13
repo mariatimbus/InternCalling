@@ -878,7 +878,11 @@ HR, finance, content...) are not STEM unless the title itself is technical. With
 when every source fails. The scheduled job then runs the summary with
 `--fail-on-source-problems`: any failed source or health warning (`source_zero`,
 `source_volume_drop`, ...) turns the job red, with one annotation per problem. Before
-the launch data review a broken board (Cursor) stayed green for 5 days.
+the launch data review a broken board (Cursor) stayed green for 5 days. A board that has
+listed nothing for 7 days (`DORMANT_AFTER_DAYS` in `freshness.py`) is reported as
+`source_dormant`, a note that keeps the job green: it has stopped publishing there
+(Spotify's Lever listing, December 2026) rather than had an outage. Its stored postings
+are left alone, and a source that fails to fetch is still red.
 
 The same commands are used locally and in Actions (from `apps/api`):
 
