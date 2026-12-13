@@ -13,6 +13,12 @@ from .normalize import canonical_url
 from .official_coverage import covered_by_official_source
 from .scope import assess_scope
 
+# A board that has listed nothing for this many days has stopped publishing there
+# (Spotify's Lever API, Dec 2026), it is not an outage. It is still reported, but as a
+# note: it no longer turns every daily run red. Its stored postings are left alone,
+# because they can stay open by direct link.
+DORMANT_AFTER_DAYS = 7
+
 
 class FreshnessTracker:
     def __init__(self, session, *, missing_limit=3, clock=None):
@@ -54,13 +60,26 @@ class FreshnessTracker:
         def alert(code, message):
             report.issue(name, None, "health", code, message, "warning")
 
-        if fetched == 0:
+        # Days since the source last listed anything (its last healthy snapshot).
+        empty_days = (today - state.last_snapshot_on).days if state and fetched == 0 else 0
+        dormant = empty_days >= DORMANT_AFTER_DAYS
+        if dormant:
+            report.issue(
+                name,
+                None,
+                "health",
+                "source_dormant",
+                f"Source has listed nothing for {empty_days} days; check whether the "
+                "employer moved its board, then disable or update it.",
+                "info",
+            )
+        elif fetched == 0:
             alert(
                 "source_zero" if previous else "source_empty",
                 "Source returned no records; missing counters are unchanged.",
             )
         drop = previous >= 10 and fetched < previous * 0.2
-        if drop:
+        if drop and not dormant:
             alert(
                 "source_volume_drop",
                 "Source volume fell below 20% of the previous healthy snapshot.",
