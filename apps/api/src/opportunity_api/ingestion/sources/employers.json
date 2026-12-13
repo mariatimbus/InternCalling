@@ -87,7 +87,7 @@
     "careers_url": "https://jobs.lever.co/spotify",
     "domain": "spotify.com",
     "region": "global",
-    "enabled": true
+    "enabled": false
   },
   {
     "name": "Mistral AI",

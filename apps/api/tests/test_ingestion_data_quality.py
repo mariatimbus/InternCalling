@@ -5,6 +5,8 @@
 2. Arbeitnow republishes postings of companies whose own job boards we read, so
    students saw the same internship twice (once per source).
 3. The Cursor job board was removed; its source is now disabled.
+4. Spotify's public Lever listing has returned no postings since 10 Dec 2026, which
+   turned every daily ingestion run red (source_zero); its source is now disabled.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -172,6 +174,9 @@ def test_the_real_registry_lists_the_companies_seen_twice_in_the_launch_review()
     assert {"databricks", "hellofresh", "doctolib"} <= companies
     # 3. Cursor's job board is gone (HTTP 404 since 30 Nov 2026), so it is disabled.
     assert "cursor" not in companies
+    # 4. Spotify's Lever API lists nothing since 10 Dec 2026 (its postings are only
+    # reachable by direct link), so the board is disabled like Cursor's.
+    assert "spotify" not in companies
     # A legal form at the end does not stop the match (8 Dec 2026: Arbeitnow's
     # "Pennylane SAS" stayed live next to the official Pennylane board).
     assert company_key("Hello Fresh SE") == "hellofresh"
