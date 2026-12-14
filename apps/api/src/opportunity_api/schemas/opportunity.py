@@ -69,3 +69,15 @@ class OpportunityCounts(BaseModel):
     types: dict[str, int]
     countries: dict[str, int]
     remote: int
+
+
+class OrganizationSummary(BaseModel):
+    """One employer with active postings: what a company directory needs, without the postings."""
+
+    name: str
+    roles: int
+    # ISO 3166-1 alpha-2 codes and city names, most postings first.
+    countries: list[str]
+    cities: list[str]
+    latest_posted_at: datetime | None
+    company_domain: str | None

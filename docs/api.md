@@ -171,6 +171,7 @@ Query params (all optional, combined with AND):
 | `location` | string | case-insensitive substring |
 | `country` | ISO alpha-2 | exact derived `country` (case-insensitive); unknown never matches |
 | `remote` | bool | `true`: only remote postings; `false`: only non-remote |
+| `organization` | string (≤ 255) | exactly this employer, trim and case-insensitive (`"databricks"` finds "Databricks", not "Databricks Partners Ltd"); empty is ignored |
 | `is_active` | `true` only | default `true`; hidden postings (inactive or under review) are never listed, and `false` is rejected with 422. A saved posting stays readable by id. |
 | `deadline_after` / `deadline_before` | datetime ISO 8601 | inclusive bounds on `deadline` |
 | `search` | string | case-insensitive substring of `title`, `organization`, or `description` |
@@ -191,6 +192,26 @@ for that one filter. Types and countries with no active posting are left out.
 
 ```json
 { "types": { "internship": 183, "research": 3 }, "countries": { "DE": 51, "NL": 30 }, "remote": 12 }
+```
+
+`GET /api/v1/opportunities/organizations` (public) lists every employer with active
+postings, most open roles first, then by name. Spellings that differ only in spaces or
+case are one employer, shown with the newest posting's spelling. `roles` equals the list
+`total` for `organization=<name>`; `countries` (ISO codes) and `cities` are ordered by how
+many postings name them; `company_domain` is the employer's verified website domain (for its
+logo) or `null`. Postings without an organization are left out.
+
+```json
+[
+  {
+    "name": "Databricks",
+    "roles": 8,
+    "countries": ["NL", "DE"],
+    "cities": ["Amsterdam", "Berlin"],
+    "latest_posted_at": "2026-12-10T00:00:00Z",
+    "company_domain": "databricks.com"
+  }
+]
 ```
 
 Item shape (same as the detail endpoint):
@@ -248,6 +269,8 @@ Besides `location`, `search` and the deadline bounds:
 - `posted_within` (days, 1–365): source publication date within that window.
 - `no_experience=true`: hide postings that ask for prior experience.
 - `include_ineligible=true`: also list postings the student is not eligible for; they score 0 and rank last ("All opportunities" on Jobs).
+- `organization`: one employer's postings, the same exact match as on `/opportunities`
+  (a company page in one request).
 - `sort` = `match` (default) | `recent` (newest `posted_at` first) | `deadline` (closing soonest first) | `company` (A–Z). Ties fall back to the stronger match, then the newer posting.
 
 ### GET /api/v1/opportunities/{id}
