@@ -89,6 +89,29 @@ def test_rejected_values(client, field, value):
     assert client.get(URL, headers=headers).json()[field] is None
 
 
+# The column is varchar(255): the check is on the stored link, after https:// is added.
+@pytest.mark.parametrize(
+    ("field", "prefix"),
+    [
+        ("website_url", "example.com/"),
+        ("website_url", "https://example.com/"),
+        ("linkedin_url", "linkedin.com/in/"),
+        ("linkedin_url", "https://www.linkedin.com/in/"),
+    ],
+)
+def test_links_are_bounded_after_normalization(client, field, prefix):
+    headers = auth_headers(client, "bound@example.invalid")
+    scheme = "" if prefix.startswith("https://") else "https://"
+    fits = prefix + "a" * (255 - len(scheme + prefix))
+    response = client.patch(URL, headers=headers, json={field: fits})
+    assert response.status_code == 200, response.text
+    assert len(response.json()[field]) == 255
+    too_long = fits + "a"
+    response = client.patch(URL, headers=headers, json={field: too_long})
+    assert response.status_code == 422, (field, len(too_long))
+    assert client.get(URL, headers=headers).json()[field] == scheme + fits
+
+
 def test_empty_clears_and_patch_keeps_unsent_fields(client):
     headers = auth_headers(client, "clear@example.invalid")
     client.patch(URL, headers=headers, json={"phone": "0700 000 000", "github_url": "ana"})

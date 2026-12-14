@@ -69,6 +69,13 @@ def _split_link(value: str, name: str):
     return host, parts.path
 
 
+def _bounded(link: str, name: str) -> str:
+    """The stored (normalized) link must fit the varchar(255) column, not only the input."""
+    if len(link) > LINK_MAX:
+        raise ValueError(f"{name} must be a link of at most {LINK_MAX} characters")
+    return link
+
+
 def _validate_linkedin(value: str | None) -> str | None:
     """linkedin.com/in/ana-pop, with or without https:// or www., stored as https."""
     value = _blank_to_none(value)
@@ -77,7 +84,7 @@ def _validate_linkedin(value: str | None) -> str | None:
     host, path = _split_link(value, "linkedin_url")
     if not (host == "linkedin.com" or host.endswith(".linkedin.com")) or path.strip("/") == "":
         raise ValueError("linkedin_url must be a linkedin.com profile link")
-    return f"https://{host}{path}"  # query and fragment (tracking) dropped
+    return _bounded(f"https://{host}{path}", "linkedin_url")  # query, fragment dropped
 
 
 def _validate_github(value: str | None) -> str | None:
@@ -102,7 +109,8 @@ def _validate_website(value: str | None) -> str | None:
         return None
     host, path = _split_link(value, "website_url")
     query = urlsplit(value if "://" in value else "https://" + value).query
-    return f"https://{host}{path}" + (f"?{query}" if query else "")
+    link = f"https://{host}{path}" + (f"?{query}" if query else "")
+    return _bounded(link, "website_url")
 
 
 class ContactLinks(BaseModel):
