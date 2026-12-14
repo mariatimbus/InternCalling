@@ -174,6 +174,7 @@ Query params (all optional, combined with AND):
 | `is_active` | `true` only | default `true`; hidden postings (inactive or under review) are never listed, and `false` is rejected with 422. A saved posting stays readable by id. |
 | `deadline_after` / `deadline_before` | datetime ISO 8601 | inclusive bounds on `deadline` |
 | `search` | string | case-insensitive substring of `title`, `organization`, or `description` |
+| `sort` | `recent` \| `deadline` \| `company` | default `recent` (newest `posted_at` first); `deadline`: closing soonest first, postings without one last; `company`: organization A–Z, case-insensitive. Ties fall back to the newest posting, then the id |
 
 ```json
 // 200
