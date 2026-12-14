@@ -118,6 +118,15 @@ def _apply_filters(
     return stmt
 
 
+# Orders the public catalog offers; ties fall back to the newest posting, then a stable id.
+CatalogSort = Literal["recent", "deadline", "company"]
+_SORTS = {
+    "recent": _ORDER,
+    "deadline": (Opportunity.deadline.asc().nullslast(), *_ORDER),  # closing soonest first
+    "company": (func.lower(func.trim(Opportunity.organization)).asc().nullslast(), *_ORDER),
+}
+
+
 @router.get("", response_model=PaginatedOpportunityResponse)
 def list_opportunities(
     db: Db,
@@ -135,6 +144,7 @@ def list_opportunities(
     deadline_after: datetime | None = None,
     deadline_before: datetime | None = None,
     search: str | None = None,
+    sort: CatalogSort = "recent",
 ) -> PaginatedOpportunityResponse:
     if not is_active:
         raise APIError(
@@ -163,7 +173,7 @@ def list_opportunities(
         # far simpler than a window-function count over the same filter set.
         items = db.scalars(
             stmt.options(selectinload(Opportunity.skills))
-            .order_by(*_ORDER)
+            .order_by(*_SORTS[sort])
             .limit(page_size)
             .offset((page - 1) * page_size)
         ).all()
@@ -174,7 +184,7 @@ def list_opportunities(
         matches = [
             opportunity
             for opportunity in db.scalars(
-                stmt.options(selectinload(Opportunity.skills)).order_by(*_ORDER)
+                stmt.options(selectinload(Opportunity.skills)).order_by(*_SORTS[sort])
             )
             if opportunity.study_year and study_year in opportunity.study_year
         ]
