@@ -53,8 +53,13 @@ _ORDER = (Opportunity.posted_at.desc().nullslast(), Opportunity.id)
 
 
 def _organization_key(name: str) -> str:
-    """How two spellings of one employer compare: spaces collapsed, lower case."""
-    return " ".join(name.split()).lower()
+    """How two spellings of one employer compare: trimmed, lower case.
+
+    The same key as the SQL filter below, so a name from ``/organizations`` always finds
+    its ``roles``. Inner spaces are not collapsed here: ingestion already stores names
+    with single spaces (``clean_company``), and SQLite has no regexp_replace.
+    """
+    return name.strip().lower()
 
 
 def _same_organization(name: str):
@@ -227,7 +232,7 @@ def list_organizations(db: Db) -> list[OrganizationSummary]:
 
     summaries = []
     for postings in groups.values():
-        name = " ".join(postings[0].organization.split())  # the newest posting's spelling
+        name = postings[0].organization.strip()  # the newest posting's spelling
         domain = next(
             (d for row in postings if (d := company_domains().get(row.source.lower()))),
             None,

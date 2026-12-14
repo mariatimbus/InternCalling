@@ -195,8 +195,8 @@ for that one filter. Types and countries with no active posting are left out.
 ```
 
 `GET /api/v1/opportunities/organizations` (public) lists every employer with active
-postings, most open roles first, then by name. Spellings that differ only in spaces or
-case are one employer, shown with the newest posting's spelling. `roles` equals the list
+postings, most open roles first, then by name. Spellings that differ only in case or
+in leading and trailing spaces are one employer, shown with the newest posting's spelling. `roles` equals the list
 `total` for `organization=<name>`; `countries` (ISO codes) and `cities` are ordered by how
 many postings name them; `company_domain` is the employer's verified website domain (for its
 logo) or `null`. Postings without an organization are left out.

@@ -115,3 +115,22 @@ def test_organizations_is_empty_without_postings(client):
 def test_organization_is_bounded(client):
     response = client.get(LIST, params={"organization": "x" * 256})
     assert response.status_code == 422
+
+
+def test_every_listed_name_finds_its_roles_even_with_inner_spaces(client, db_factory):
+    """Bianca's review of #228: the list collapsed inner spaces but the filter did not,
+    so "Foo  Bar" was listed with roles the filter could not find."""
+    seed(
+        db_factory,
+        make_opportunity(title="One", organization="Foo  Bar"),
+        make_opportunity(title="Two", organization="Foo  Bar "),
+        make_opportunity(title="Three", organization="Foo Bar"),
+    )
+    listed = client.get(ORGANIZATIONS).json()
+    assert sorted((entry["name"], entry["roles"]) for entry in listed) == [
+        ("Foo  Bar", 2),
+        ("Foo Bar", 1),
+    ]
+    for entry in listed:
+        found = client.get(LIST, params={"organization": entry["name"]}).json()["total"]
+        assert found == entry["roles"], entry["name"]
