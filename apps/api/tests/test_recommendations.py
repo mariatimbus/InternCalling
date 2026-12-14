@@ -183,3 +183,32 @@ def test_sort_options(client, db_factory, headers):
     assert titles("deadline")[:2] == ["Old", "New"]  # open-ended postings come last
     assert titles("company")[:3] == ["Old", "New", "Python strong"]  # Alpha, Mid, Zeta
     assert client.get(URL, headers=headers, params={"sort": "random"}).status_code == 422
+
+
+def test_country_filter_finds_what_location_text_misses(client, db_factory, headers):
+    """Jobs' Location field searched the text, so "Germany" missed "München" (Dec 2026)."""
+    seed(
+        db_factory,
+        make_opportunity(title="Python intern", location="Berlin, Germany", country="DE"),
+        make_opportunity(title="Data intern", location="München", country="DE"),
+        make_opportunity(title="ML intern", location="Deutschland", country="DE"),
+        make_opportunity(title="Web intern", location="Amsterdam, Nederland", country="NL"),
+        make_opportunity(title="Remote intern", location="Remote", country=None),
+    )
+
+    def titles(**params):
+        result = client.get(URL, headers=headers, params=params).json()
+        assert result["total"] == len(result["items"])
+        return sorted(item["opportunity"]["title"] for item in result["items"])
+
+    assert titles(location="Germany") == ["Python intern"]
+    assert titles(country="DE") == ["Data intern", "ML intern", "Python intern"]
+    assert titles(country="de") == titles(country="DE")
+    assert titles(country="NL") == ["Web intern"]
+    assert titles(country="FR") == []
+    assert titles(country="DE", location="München") == ["Data intern"]
+
+
+@pytest.mark.parametrize("country", ["DEU", "D", "1E", "Germany"])
+def test_country_must_be_a_two_letter_code(client, headers, country):
+    assert client.get(URL, headers=headers, params={"country": country}).status_code == 422

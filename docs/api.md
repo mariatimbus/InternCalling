@@ -239,6 +239,10 @@ countries, have `country: null`.
 
 Besides `location`, `search` and the deadline bounds:
 
+- `country` (ISO alpha-2, case-insensitive): the same exact match on the derived `country` as
+  on `/opportunities`, so `DE` finds "Berlin, Germany", "München" and "Deutschland", which the
+  `location` text search misses. Postings without a known country never match. The country
+  menu can use the `countries` totals from `/opportunities/counts`.
 - `degree_level`, `study_year`: hide only postings that state a *different* degree or year;
   postings that do not state one stay listed (most do not).
 - `work_model` = `remote` | `hybrid` | `onsite` and `schedule` = `full_time` | `part_time`

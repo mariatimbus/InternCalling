@@ -329,6 +329,7 @@ def recommended_opportunities(
     degree_level: OpportunityDegreeLevel | None = None,
     study_year: Annotated[int | None, Query(ge=1, le=6)] = None,
     location: Annotated[str | None, Query(max_length=255)] = None,
+    country: Annotated[str | None, Query(pattern="^[A-Za-z]{2}$")] = None,
     search: Annotated[str | None, Query(max_length=200)] = None,
     deadline_after: datetime | None = None,
     deadline_before: datetime | None = None,
@@ -357,6 +358,9 @@ def recommended_opportunities(
         degree_level=None,  # applied below, keeping postings that do not state one
         location=location,
         is_active=True,
+        # The country the ingestion derived from the location ("Deutschland", "München"
+        # and "Germany" are all DE), so a country menu finds what free text misses.
+        country=country,
         deadline_after=deadline_after,
         deadline_before=deadline_before,
         search=search,
