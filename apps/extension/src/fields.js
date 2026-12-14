@@ -12,8 +12,11 @@
  *    student's own.
  * 2. Never fill a field whose label asks about salary, gender, ethnicity, disability,
  *    citizenship, visa, age or consent, even if another rule would match.
- * 3. Never overwrite a field that already has a value.
- * 4. Never submit. Filling is all this code does.
+ * 3. A label must ask for the value itself ("Phone number", "What is your major?"),
+ *    not merely mention it: "Describe your university project", "Previous phone" or
+ *    "University email" stay empty, even when the ATS marks the field as email/tel.
+ * 4. Never overwrite a field that already has a value.
+ * 5. Never submit. Filling is all this code does.
  */
 (function (root) {
   "use strict";
@@ -38,6 +41,16 @@
   const SENSITIVE =
     /salary|compensation|gehalt|gender|\bsex\b|pronoun|\brace\b|ethnic|disab|veteran|citizenship|nationality|visa|sponsor|legally|work permit|birth|\bage\b|religio|criminal|password|consent|agree|declare|privacy|how did you (hear|learn)|why/i;
 
+  // Questions to answer in the student's own words, however short.
+  const OPEN_ENDED =
+    /\b(describe|explain|tell us|share|example|project|experience|proud|favou?rite|why|which (one|project|repo)|how (do|did|would|will|have|can|much|many)|what (did|do|would|will|have) you)\b/i;
+
+  // An email or phone that belongs to someone or something else than the student's
+  // own contact details: a previous number, a school address, an emergency contact.
+  const QUALIFIED =
+    /\b(previous|former|prior|old|other|alternat\w*|secondary|second|additional|backup|emergency|reference|referee|referr\w*|manager|supervisor|parent|guardian|recruiter|university|school|student|college|academic|work|business|company|office|home)\b/i;
+  const CONTACT_KEYS = new Set(["email", "phone"]);
+
   // Strong signals: attributes the ATS sets itself, checked before any label.
   const BY_ATTRIBUTE = [
     [(f) => f.autocomplete === "given-name" || f.id === "first_name", "firstName"],
@@ -54,22 +67,30 @@
     [(f) => f.id === "_systemfield_name", "fullName"],
   ];
 
-  // Label wording, for custom questions. Only labels up to 120 characters: a longer
-  // label is a question to answer in the student's own words. Lever's real
-  // graduation question is 84 ("... month and year (e.g. December 2026).").
+  // Label wording, for custom questions. Each pattern must match the whole label
+  // once the polite wrapping is removed (see coreLabel), so a label that only
+  // mentions a word ("Describe your university project") matches nothing. Only
+  // labels up to 120 characters; Lever's real graduation question is 84
+  // ("When are you graduating? Please list the full month and year (e.g. December 2026).").
   const BY_LABEL = [
-    [/\bfirst name\b|given name|vorname|prénom/, "firstName"],
-    [/\blast name\b|surname|family name|nachname/, "lastName"],
-    [/^(full )?name$|first (&|and) last name|^your name$/, "fullName"],
-    [/e-?mail/, "email"],
-    [/phone|mobile|telefon/, "phone"],
-    [/linkedin/, "linkedin"],
-    [/github/, "github"],
-    [/portfolio|personal website|^website|homepage/, "website"],
-    [/universit|school|college|hochschule/, "university"],
-    [/\bmajor\b|field of study|studiengang|course of study|what are you studying/, "degree"],
-    [/graduat/, "graduation"],
-    [/current location|^location$|^city$|where are you (based|located)|work location/, "location"],
+    [/^(first|given) name$|^vorname$|^prénom$/, "firstName"],
+    [/^(last|family) name$|^surname$|^nachname$|^nom de famille$/, "lastName"],
+    [/^(full |legal )?name$|^first (&|and) last name$|^name and surname$/, "fullName"],
+    [/^e-?mail( address)?$/, "email"],
+    [/^(phone|telephone|mobile|cell|mobile phone|cell phone)( number| no)?$|^telefon(nummer)?$|^handynummer$/, "phone"],
+    [/^linkedin( profile)?( url| link)?$/, "linkedin"],
+    [/^github( profile)?( url| link)?$/, "github"],
+    [/^(portfolio|personal website|website|homepage|personal homepage|portfolio website)( url| link)?$/, "website"],
+    [
+      /^(university|school|college|hochschule|universität)( name)?$|^name of (the )?(university|school)$|^(which|what) (university|school|college) (are you attending|do you attend|are you enrolled at|are you studying at)$/,
+      "university",
+    ],
+    [/^(major|field of study|studiengang|course of study|study programme?|degree programme?)$|^what are you studying$/, "degree"],
+    [
+      /^(expected |anticipated )?graduation( date| year| month| month and year)?$|^when (are|will|do) you (expect to )?graduat(e|ing)\b/,
+      "graduation",
+    ],
+    [/^(current )?(location|city)$|^city of residence$|^where are you (currently )?(based|located)$|^work location$/, "location"],
   ];
   const MAX_LABEL = 120;
 
@@ -83,6 +104,18 @@
       .toLowerCase();
   }
 
+  /** The label without its polite wrapping: "What is your major (optional)" -> "major". */
+  function coreLabel(label) {
+    return label
+      .replace(/\((optional|required)\)/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^(please )?(enter|provide|add|list|share) /, "")
+      .replace(/^(what is|what's) /, "")
+      .replace(/^your /, "")
+      .trim();
+  }
+
   /** The profile key a field asks for, or null when it must be left alone. */
   function fieldFor(field) {
     const tag = (field.tag || "input").toLowerCase();
@@ -91,13 +124,15 @@
     if (tag === "input" && !FILLABLE_TYPES.has(type)) return null;
     if (tag !== "input" && tag !== "select") return null;
     const label = cleanLabel(field.label);
-    if (SENSITIVE.test(label)) return null;
+    if (SENSITIVE.test(label) || OPEN_ENDED.test(label)) return null;
+    const allowed = (key) => !(CONTACT_KEYS.has(key) && QUALIFIED.test(label));
     for (const [test, key] of BY_ATTRIBUTE) {
-      if (test(field)) return key;
+      if (test(field)) return allowed(key) ? key : null;
     }
     if (!label || label.length > MAX_LABEL) return null;
+    const core = coreLabel(label);
     for (const [pattern, key] of BY_LABEL) {
-      if (pattern.test(label)) return key;
+      if (pattern.test(core)) return allowed(key) ? key : null;
     }
     return null;
   }
@@ -139,7 +174,7 @@
     return steps;
   }
 
-  const api = { PROFILE_KEYS, cleanLabel, fieldFor, valueFor, plan };
+  const api = { PROFILE_KEYS, cleanLabel, coreLabel, fieldFor, valueFor, plan };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InternCallingFields = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

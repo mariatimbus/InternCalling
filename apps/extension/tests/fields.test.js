@@ -2,7 +2,7 @@
 // Woven by Toyota on Lever, Harmattan AI and Keyrock on Ashby). Run: npm test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fieldFor, plan, cleanLabel, valueFor } = require("../src/fields.js");
+const { fieldFor, plan, cleanLabel, coreLabel, valueFor } = require("../src/fields.js");
 
 const PROFILE = {
   firstName: "Ana",
@@ -159,7 +159,73 @@ test("labels in German and French", () => {
   assert.equal(fieldFor(input({ label: "Telefonnummer" })), "phone");
 });
 
+// Review on PR #230: a label that only mentions a profile word is a question, and
+// an email or phone that is not the student's own contact stays empty.
+test("short open-ended questions stay empty", () => {
+  for (const label of [
+    "Describe your university project",
+    "University project",
+    "Tell us about your GitHub",
+    "Which GitHub project are you proudest of?",
+    "Share your portfolio highlights",
+    "What did you study at university?",
+    "LinkedIn post you liked",
+    "School activities",
+    "Graduation project title",
+    "Phone interview availability",
+    "Name of your best project",
+    "How many hours a week can you work?",
+  ]) {
+    assert.equal(fieldFor(input({ label })), null, label);
+    assert.deepEqual(plan([input({ label })], PROFILE), [], label);
+  }
+  assert.deepEqual(
+    plan([input({ label: "Describe your university project" })], { university: "University of Bucharest" }),
+    []
+  );
+});
+
+test("another person's or another address's email and phone stay empty", () => {
+  for (const field of [
+    input({ label: "Previous phone number" }),
+    input({ type: "tel", label: "Emergency contact phone" }),
+    input({ type: "tel", autocomplete: "tel", label: "Work phone" }),
+    input({ type: "email", label: "University email" }),
+    input({ type: "email", autocomplete: "email", label: "Student email address" }),
+    input({ label: "School e-mail" }),
+    input({ type: "email", label: "Reference email" }),
+    input({ label: "Alternative email" }),
+  ]) {
+    assert.equal(fieldFor(field), null, field.label);
+  }
+});
+
+test("labels that ask for the value itself are still filled", () => {
+  const cases = {
+    "Phone number": "phone",
+    "Mobile": "phone",
+    "Your email": "email",
+    "Email address": "email",
+    "LinkedIn URL (optional)": "linkedin",
+    "GitHub profile": "github",
+    "Personal website": "website",
+    "Please enter your university": "university",
+    "Which university do you attend?": "university",
+    "What are you studying?": "degree",
+    "Field of study": "degree",
+    "Expected graduation date": "graduation",
+    "When do you expect to graduate?": "graduation",
+    "Where are you based?": "location",
+    "City": "location",
+    "Full name": "fullName",
+  };
+  for (const [label, key] of Object.entries(cases)) {
+    assert.equal(fieldFor(input({ label })), key, label);
+  }
+});
+
 test("label cleanup and full name", () => {
   assert.equal(cleanLabel("  What is your major? ✱ "), "what is your major");
+  assert.equal(coreLabel("what is your major (optional)"), "major");
   assert.equal(valueFor("fullName", { firstName: " Ana ", lastName: "" }), "Ana");
 });
