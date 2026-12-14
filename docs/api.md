@@ -84,6 +84,7 @@ occurs here — the resource always exists for an authenticated user.
   "id": "3fa8…", "user_id": "9f1c…", "full_name": "Ada Lovelace",
   "headline": null, "bio": null, "location": null, "resume_url": null,
   "degree_level": null, "field_of_study": null, "university": null, "graduation_year": null,
+  "phone": null, "linkedin_url": null, "github_url": null, "website_url": null,
   "created_at": "2026-10-07T12:00:00Z", "updated_at": "2026-10-07T12:00:00Z"
 }
 ```
@@ -118,6 +119,24 @@ stored on the user row, so no migration is involved.
 // request
 {"graduation_year": 2028}
 ```
+
+#### Phone and links (for application forms)
+
+`phone`, `linkedin_url`, `github_url` and `website_url` are optional in the API (`null`
+until set; `""` or spaces clear them). Which ones a student must fill in is decided by
+the web form. Values are checked and stored in one form, so clients can use them as
+they are; an invalid value is `422 validation_error`.
+
+| Field | Accepted | Stored as |
+| --- | --- | --- |
+| `phone` | 6–15 digits, optional `+`, spaces, `-`, `.`, `( )` | trimmed, single spaces: `"+40 (700) 000-000"` |
+| `linkedin_url` | a `linkedin.com` (or `ro.linkedin.com`, …) link, with or without `https://` | `https://…`, query and fragment dropped |
+| `github_url` | `ana-pop`, `github.com/ana-pop` or the full link; a profile, not a repository | `https://github.com/ana-pop` |
+| `website_url` | any website, with or without `https://`; `http://`, other schemes and user:password links are rejected | `https://…` |
+
+Links are always `https`, so a stored link is never a `javascript:` URL. The database
+enforces the same (migration `20261214120000_profile_contact_links.sql`), and the
+owner-only RLS policies on `profiles` cover the new columns.
 
 ## Skills & interests 🔒
 
