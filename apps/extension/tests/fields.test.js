@@ -1,0 +1,165 @@
+// Field rules on the real forms read on 9 Dec 2026 (Isar Aerospace on Greenhouse,
+// Woven by Toyota on Lever, Harmattan AI and Keyrock on Ashby). Run: npm test
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { fieldFor, plan, cleanLabel, valueFor } = require("../src/fields.js");
+
+const PROFILE = {
+  firstName: "Ana",
+  lastName: "Pop",
+  email: "ana.pop@example.com",
+  phone: "+40 700 000 000",
+  location: "Bucharest, Romania",
+  linkedin: "https://linkedin.com/in/ana-pop-example",
+  github: "https://github.com/ana-pop-example",
+  website: "",
+  university: "University of Bucharest",
+  degree: "Computer Science",
+  graduation: "June 2027",
+};
+
+const input = (fields) => ({ tag: "INPUT", type: "text", ...fields });
+
+const GREENHOUSE = [
+  input({ id: "first_name", autocomplete: "given-name", label: "First Name*" }),
+  input({ id: "last_name", autocomplete: "family-name", label: "Last Name*" }),
+  input({ id: "email", autocomplete: "email", label: "Email*" }),
+  input({ id: "country", autocomplete: "off", role: "combobox", label: "Country*" }),
+  input({ id: "phone", type: "tel", autocomplete: "off", label: "Phone*" }),
+  input({ id: "resume", type: "file", label: "Attach" }),
+  input({ id: "question_10238472101", label: "LinkedIn Profile" }),
+  input({ id: "question_10238473101[]", role: "combobox", label: "How did you hear about us?*" }),
+  input({ id: "question_10238477101", label: "Earliest Starting Date:*" }),
+  input({ id: "question_10238479101", label: "Salary expectation (gross/monthly in EUR)*" }),
+  input({ id: "gdpr_retention_consent_given_1", type: "checkbox", label: "By checking this box, I agree" }),
+];
+
+const LEVER = [
+  input({ type: "file", id: "resume-upload-input", name: "resume", label: "Resume/CV ✱" }),
+  input({ name: "name", label: "Full name ✱" }),
+  input({ id: "customPronounsTextField", name: "pronouns", label: "Custom" }),
+  input({ type: "email", name: "email", label: "Email ✱" }),
+  input({ name: "phone", label: "Phone ✱" }),
+  input({ id: "location-input", name: "location", label: "Current location" }),
+  input({ name: "org", label: "Current company ✱" }),
+  input({ name: "urls[LinkedIn]", label: "LinkedIn URL" }),
+  input({ name: "urls[X]", label: "X URL" }),
+  input({ name: "urls[GitHub]", label: "GitHub URL" }),
+  input({ name: "urls[Portfolio]", label: "Portfolio URL" }),
+  {
+    tag: "SELECT",
+    type: "",
+    name: "cards[49e5][field0]",
+    label: "What University are you attending? ✱",
+    options: [
+      { text: "Select a university or ...", value: "" },
+      { text: "University of Bucharest", value: "ub" },
+      { text: "Politehnica University of Bucharest", value: "upb" },
+    ],
+  },
+  input({ name: "cards[49e5][field1]", label: "When are you graduating? Please list the full month and year (e.g. December 2026). ✱" }),
+  input({ name: "cards[49e5][field4]", label: "What is your major? ✱" }),
+  { tag: "TEXTAREA", name: "cards[49e5][field8]", label: "If applicable, please describe your thesis, research area" },
+];
+
+const ASHBY = [
+  input({ type: "file", label: "" }),
+  input({ id: "_systemfield_name", name: "_systemfield_name", label: "First & Last Name" }),
+  input({ type: "email", id: "_systemfield_email", name: "_systemfield_email", label: "Email" }),
+  input({ id: "786f2307", label: "Work Location" }),
+  input({ id: "4091cf66", label: "Why are you interested in Harmattan AI?" }),
+  input({ id: "ff7bf299", label: "How did you hear about us?" }),
+  input({ id: "30c1afa4", label: "What are your salary expectations?" }),
+  input({ id: "0b51247a", label: "When can you start?" }),
+  input({ type: "radio", id: "16d55c1b", label: "Male" }),
+  input({ id: "526936a7", label: "Are you willing to relocate to Paris?" }),
+  { tag: "TEXTAREA", id: "5a8b0e76", label: "Tell us briefly why you want to join Keyrock." },
+  { tag: "TEXTAREA", id: "g-recaptcha-response", label: "" },
+];
+
+const filled = (fields) => Object.fromEntries(plan(fields, PROFILE).map((s) => [s.index, s.value]));
+
+test("Greenhouse: name, email, phone and LinkedIn; never country, salary, consent or CV", () => {
+  assert.deepEqual(filled(GREENHOUSE), {
+    0: "Ana",
+    1: "Pop",
+    2: "ana.pop@example.com",
+    4: "+40 700 000 000",
+    6: "https://linkedin.com/in/ana-pop-example",
+  });
+});
+
+test("Lever: standard fields, the university option and the study questions", () => {
+  assert.deepEqual(filled(LEVER), {
+    1: "Ana Pop",
+    3: "ana.pop@example.com",
+    4: "+40 700 000 000",
+    5: "Bucharest, Romania",
+    7: "https://linkedin.com/in/ana-pop-example",
+    9: "https://github.com/ana-pop-example",
+    11: "ub",
+    12: "June 2027",
+    13: "Computer Science",
+  });
+});
+
+test("Ashby: name, email and work location; every own-words question stays empty", () => {
+  assert.deepEqual(filled(ASHBY), {
+    1: "Ana Pop",
+    2: "ana.pop@example.com",
+    3: "Bucharest, Romania",
+  });
+});
+
+test("a field that already has a value is never overwritten", () => {
+  const fields = [input({ id: "email", autocomplete: "email", label: "Email", value: "other@example.com" })];
+  assert.deepEqual(plan(fields, PROFILE), []);
+});
+
+test("an empty profile value fills nothing", () => {
+  assert.deepEqual(plan([input({ name: "urls[Portfolio]", label: "Portfolio URL" })], PROFILE), []);
+  assert.deepEqual(plan(GREENHOUSE, {}), []);
+});
+
+test("a select is filled only with an option that matches exactly", () => {
+  const select = { ...LEVER[11], options: [{ text: "Other", value: "x" }] };
+  assert.deepEqual(plan([select], PROFILE), []);
+});
+
+test("sensitive questions win over every other rule", () => {
+  for (const label of [
+    "Gender",
+    "Are you legally entitled to work in the country you are applying in?",
+    "Select your citizenship(s)",
+    "Country of birth",
+    "Do you require visa sponsorship?",
+    "Are you severely disabled or equivalent to a severely disabled person?",
+    "Salary expectation",
+    "Email me about future jobs - I consent",
+  ]) {
+    assert.equal(fieldFor(input({ label })), null, label);
+  }
+  // Even a field the ATS marks as email is skipped when its label asks for consent.
+  assert.equal(fieldFor(input({ type: "email", label: "I agree to receive emails" })), null);
+});
+
+test("long labels are questions, not fields", () => {
+  const label =
+    "Tell us which university course taught you the most, what you built during it, " +
+    "and what it changed in the way you work today";
+  assert.ok(cleanLabel(label).length > 120);
+  assert.equal(fieldFor(input({ label })), null);
+  assert.equal(fieldFor(input({ label: "University" })), "university");
+});
+
+test("labels in German and French", () => {
+  assert.equal(fieldFor(input({ label: "Vorname" })), "firstName");
+  assert.equal(fieldFor(input({ label: "Nachname" })), "lastName");
+  assert.equal(fieldFor(input({ label: "Prénom" })), "firstName");
+  assert.equal(fieldFor(input({ label: "Telefonnummer" })), "phone");
+});
+
+test("label cleanup and full name", () => {
+  assert.equal(cleanLabel("  What is your major? ✱ "), "what is your major");
+  assert.equal(valueFor("fullName", { firstName: " Ana ", lastName: "" }), "Ana");
+});

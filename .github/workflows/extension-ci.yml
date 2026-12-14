@@ -1,0 +1,32 @@
+name: Extension CI
+
+on:
+  push:
+    branches: [develop, main]
+    paths: ["apps/extension/**", ".github/workflows/extension-ci.yml"]
+  pull_request:
+    branches: [develop, main]
+    paths: ["apps/extension/**", ".github/workflows/extension-ci.yml"]
+  workflow_dispatch:
+
+# Least-privilege token: this workflow only needs to read the repo.
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/extension
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      # No dependencies: the tests use Node's built-in test runner.
+      - name: Field-matching tests
+        run: npm test
+      - name: Manifest is valid JSON with only the storage permission
+        run: node -e 'const m=require("./manifest.json"); if (m.manifest_version!==3 || JSON.stringify(m.permissions)!==JSON.stringify(["storage"]) || m.host_permissions) process.exit(1)'
