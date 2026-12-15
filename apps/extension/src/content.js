@@ -2,7 +2,8 @@
  * Runs on Greenhouse, Lever and Ashby job pages. Adds one button; on click it fills
  * the empty fields it recognises from the profile saved in the popup, outlines them
  * and tells the student to check the form. It never submits and sends nothing
- * anywhere: the profile stays in this browser (chrome.storage.local).
+ * anywhere: it only reads the details saved in this browser (chrome.storage.local),
+ * typed in the popup or read from InternCalling.
  */
 (function () {
   "use strict";
@@ -89,7 +90,7 @@
   async function fill() {
     const { profile } = await chrome.storage.local.get("profile");
     if (!profile || !profile.email) {
-      toast("Open the InternCalling extension and save your details first.");
+      toast("Connect the extension in InternCalling, or save your details in its popup first.");
       return;
     }
     const elements = [...document.querySelectorAll("input, select, textarea")].filter(visible);

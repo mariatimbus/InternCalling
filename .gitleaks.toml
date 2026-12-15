@@ -1,0 +1,10 @@
+# gitleaks: the default rules, plus one narrow exception. The single [allowlist]
+# table works with old and new gitleaks versions (the CI action pins its own).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Chrome extension public key (apps/extension/manifest.json): not a secret, it only fixes the extension ID"
+regexTarget = "line"
+# Only a "key" line holding a 2048-bit RSA public key (SPKI DER, base64).
+regexes = ['''^\s*"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[A-Za-z0-9+/]+=*",?$''']

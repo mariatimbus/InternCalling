@@ -25,8 +25,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-      # No dependencies: the tests use Node's built-in test runner.
-      - name: Field-matching tests
+      # No dependencies: the tests use Node's built-in test runner. They include
+      # tests/manifest.test.js, which fails on any new permission, host or site.
+      - name: Field matching, InternCalling sync and manifest permission tests
         run: npm test
-      - name: Manifest is valid JSON with only the storage permission
-        run: node -e 'const m=require("./manifest.json"); if (m.manifest_version!==3 || JSON.stringify(m.permissions)!==JSON.stringify(["storage"]) || m.host_permissions) process.exit(1)'
