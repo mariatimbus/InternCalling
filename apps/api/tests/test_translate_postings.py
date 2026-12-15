@@ -1,17 +1,80 @@
 """Non-English postings get stored English text, bound to the exact source."""
 
+import json
 from datetime import UTC, datetime
 
 import httpx
+import pytest
 
 from opportunity_api.catalog_presentation import source_hash
-from opportunity_api.ingestion.translate import failed_marker, source_language, translate_postings
+from opportunity_api.ingestion import translate as translation
+from opportunity_api.ingestion.translate import (
+    failed_marker,
+    source_language,
+    translate,
+    translate_postings,
+)
 from opportunity_api.models import Opportunity
 from opportunity_api.schemas.opportunity import OpportunityResponse
 from tests.test_opportunities import make_opportunity
 
 GERMAN = "Du studierst und willst mit uns echte Werkzeuge bauen. Wir sind ein Team für dich."
 ENGLISH = "You will build tools with our team and learn from engineers in the company."
+
+
+def test_translation_disables_thinking_and_uses_selected_model():
+    def answer(request):
+        payload = json.loads(request.content)
+        assert request.url.path == "/api/chat"
+        assert payload["model"] == "qwen3.5:4b"
+        assert payload["stream"] is False
+        assert payload["think"] is False
+        return httpx.Response(
+            200,
+            json={
+                "done": True,
+                "message": {"content": "Working Student\n" + ENGLISH},
+            },
+        )
+
+    with httpx.Client(
+        base_url="http://model.test", transport=httpx.MockTransport(answer)
+    ) as client:
+        title, text = translate(client, "qwen3.5:4b", "Werkstudent", GERMAN, "German")
+    assert title == "Working Student"
+    assert text == ENGLISH
+
+
+@pytest.mark.parametrize("status", [200, 401, 503])
+def test_model_preflight_uses_environment_without_database(monkeypatch, capsys, status):
+    monkeypatch.setenv("OLLAMA_API_URL", "https://synthetic.example.invalid")
+    monkeypatch.setenv("OLLAMA_API_KEY", "synthetic-test-key")
+    monkeypatch.setenv("TRANSLATE_MODEL", "qwen3.5:4b")
+
+    def forbidden_database():
+        pytest.fail("Model preflight must not access the database")
+
+    monkeypatch.setattr(translation, "explicit_database_url", forbidden_database)
+
+    def answer(request):
+        assert request.headers["Authorization"] == "Bearer synthetic-test-key"
+        assert json.loads(request.content)["model"] == "qwen3.5:4b"
+        return httpx.Response(
+            status,
+            json={
+                "done": True,
+                "message": {"content": "Software Development Internship\n" + ENGLISH},
+            },
+        )
+
+    original_client = httpx.Client
+    monkeypatch.setattr(
+        translation.httpx,
+        "Client",
+        lambda **kwargs: original_client(**kwargs, transport=httpx.MockTransport(answer)),
+    )
+    assert translation.main(["--check-model"]) == (0 if status == 200 else 1)
+    assert "synthetic-test-key" not in capsys.readouterr().out
 
 
 def model(calls):

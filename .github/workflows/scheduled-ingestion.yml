@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Read-only preview or approved persistence
+        description: Read-only preview, model-only connection check, or approved persistence
         type: choice
-        options: [dry-run, apply]
+        options: [dry-run, model-check, apply]
         default: dry-run
 permissions:
   contents: read
@@ -33,7 +33,10 @@ jobs:
   configured-sources:
     needs: fixture-smoke
     # A repository owner must approve migrations/target/secrets before enabling.
-    if: vars.INGESTION_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    if: >-
+      vars.INGESTION_ENABLED == 'true' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'model-check'))
     environment: ingestion-production
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -48,6 +51,7 @@ jobs:
           python-version: "3.13"
       - run: uv sync --project apps/api --locked
       - name: Fetch, normalize, dedupe, validate, persist, assess freshness and report
+        if: env.RUN_MODE != 'model-check'
         working-directory: apps/api
         shell: bash
         run: |
@@ -59,16 +63,30 @@ jobs:
       - name: Translate new non-English postings to English
         # Optional: needs OLLAMA_API_URL (and OLLAMA_API_KEY) in this environment. When the
         # model is unset or down the original text keeps showing; ingestion stays green.
-        if: env.RUN_MODE == 'apply'
-        continue-on-error: true
+        if: env.RUN_MODE == 'apply' || env.RUN_MODE == 'model-check'
+        continue-on-error: ${{ env.RUN_MODE != 'model-check' }}
         timeout-minutes: 15
         working-directory: apps/api
+        shell: bash
         env:
           OLLAMA_API_URL: ${{ secrets.OLLAMA_API_URL }}
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
-        run: uv run python -m opportunity_api.ingestion.translate --apply --allow-hosted --limit 40 | tee -a "$GITHUB_STEP_SUMMARY"
+          TRANSLATE_MODEL: ${{ vars.TRANSLATE_MODEL || 'qwen2.5:7b' }}
+        run: |
+          if [ -z "$OLLAMA_API_URL" ]; then
+            echo "No model URL; translation disabled." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$RUN_MODE" = model-check ]; then
+              exit 1
+            fi
+            exit 0
+          fi
+          uv run python -m opportunity_api.ingestion.translate --check-model | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$RUN_MODE" = model-check ]; then
+            exit 0
+          fi
+          uv run python -m opportunity_api.ingestion.translate --apply --allow-hosted --limit 40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Human-readable quality summary
-        if: always()
+        if: always() && env.RUN_MODE != 'model-check'
         working-directory: apps/api
         shell: bash
         run: |
@@ -80,7 +98,7 @@ jobs:
             echo "No usable ingestion report was produced; inspect the failed setup/execution step." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.RUN_MODE != 'model-check'
         with:
           name: ingestion-${{ github.run_id }}-${{ github.run_attempt }}
           path: ingestion-*.json
