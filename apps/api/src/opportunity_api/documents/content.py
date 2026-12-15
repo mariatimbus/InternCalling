@@ -206,13 +206,15 @@ def load_candidate(db: Session, user: User) -> Candidate:
         graduation=f"Expected {profile.graduation_year}" if profile.graduation_year else "",
         skills=[skill.name for skill in user.skills],
     )
-    # LinkedIn and GitHub are saved in Supabase user metadata, which the verified token carries.
+    # LinkedIn and GitHub live on the profile (validated by the API). Links saved before
+    # that, in Supabase user metadata (carried by the verified token), are the fallback.
     metadata = getattr(user, "token_metadata", None) or {}
-    for label, key, host in (
-        ("LinkedIn", "profile_linkedin_url", "linkedin.com"),
-        ("GitHub", "profile_github_url", "github.com"),
+    for label, column, key, host in (
+        ("LinkedIn", "linkedin_url", "profile_linkedin_url", "linkedin.com"),
+        ("GitHub", "github_url", "profile_github_url", "github.com"),
     ):
-        url = https_url(metadata.get(key) if isinstance(metadata.get(key), str) else "")
+        saved = getattr(profile, column, None) or metadata.get(key)
+        url = https_url(saved if isinstance(saved, str) else "")
         if url and (urlsplit(url).hostname or "").removeprefix("www.").endswith(host):
             candidate.links.append((label, url))
     rows = db.scalars(

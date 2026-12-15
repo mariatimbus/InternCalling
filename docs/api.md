@@ -138,6 +138,13 @@ Links are always `https`, so a stored link is never a `javascript:` URL. The dat
 enforces the same (migration `20261214120000_profile_contact_links.sql`), and the
 owner-only RLS policies on `profiles` cover the new columns.
 
+These columns are the one place for LinkedIn and GitHub: clients save them with
+`PATCH /api/v1/profile`, not in Supabase user metadata. Links saved earlier in user
+metadata (`profile_linkedin_url`, `profile_github_url`) are copied into empty columns
+by migration `20261215120000_profile_links_from_metadata.sql` (normalized as above;
+a link the checks reject is skipped and stays in the metadata). Generated CVs use the
+profile's links and fall back to the metadata while a column is empty.
+
 ## Skills & interests 🔒
 
 Skills on a profile double as the user's interests. Names are trimmed, lowercased,

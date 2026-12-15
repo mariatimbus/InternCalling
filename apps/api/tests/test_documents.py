@@ -441,6 +441,34 @@ def test_profile_links_come_from_the_verified_token(client, db_factory, monkeypa
     assert "linkedin.com/in/ana" in sources[0] and "evil.example" not in sources[0]
 
 
+def test_profile_links_win_over_older_token_metadata(client, db_factory, monkeypatch):
+    from tests.conftest import mint_token
+
+    job = make_opportunity(title="Python Intern", description="Python.")
+    seed(db_factory, job)
+    token = mint_token(
+        email="profile-links@example.invalid",
+        user_metadata={
+            "full_name": "Ana Pop",
+            "profile_linkedin_url": "https://www.linkedin.com/in/old-ana",
+            "profile_github_url": "https://github.com/old-ana",
+        },
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    saved = client.patch(
+        "/api/v1/profile", headers=headers, json={"linkedin_url": "linkedin.com/in/new-ana"}
+    )
+    assert saved.status_code == 200, saved.text
+    sources = []
+    monkeypatch.setattr(content, "_writer", lambda: None)
+    monkeypatch.setattr(latex, "compile_pdf", lambda s: sources.append(s) or b"%PDF-1.7")
+    response = client.post(f"{BASE}/documents/{job.id}/resume", headers=headers, json={})
+    assert response.status_code == 200, response.text
+    # The profile's LinkedIn wins; GitHub, empty on the profile, falls back to metadata.
+    assert "linkedin.com/in/new-ana" in sources[0] and "in/old-ana" not in sources[0]
+    assert "github.com/old-ana" in sources[0]
+
+
 def test_model_bullets_must_restate_the_entrys_own_facts(monkeypatch):
     class Writer:
         def generate_json(self, model, system, prompt, schema, temperature=0):
