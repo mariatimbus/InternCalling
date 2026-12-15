@@ -25,6 +25,7 @@
     disconnect: "interncalling:disconnect",
     status: "interncalling:status",
     sync: "interncalling:sync",
+    erase: "interncalling:erase",
   };
   const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/;
   const MAX_TOKEN = 8192;
@@ -139,6 +140,13 @@
     }
   }
 
+  /** The popup's "Delete my details": everything, typed or synced, and no sync may restore it. */
+  async function erase(deps) {
+    generation += 1; // before any await, as in forget
+    await deps.session.remove("token");
+    await deps.local.remove(["profile", "profileSource", "syncedAt"]);
+  }
+
   async function status(deps) {
     const { profileSource, syncedAt } = await deps.local.get(["profileSource", "syncedAt"]);
     const connected = profileSource === "interncalling";
@@ -188,6 +196,10 @@
       }
       if (message && message.type === TYPES.disconnect) {
         await forget(deps);
+        return { ok: true };
+      }
+      if (message && message.type === TYPES.erase) {
+        await erase(deps);
         return { ok: true };
       }
     } catch (error) {

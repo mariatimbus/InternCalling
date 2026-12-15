@@ -68,10 +68,11 @@
     say("Saved.");
   });
 
+  // Deleting goes through the service worker, which also cancels a sync in flight:
+  // removing the storage here would let that sync write the details back.
   document.getElementById("clear").addEventListener("click", async () => {
-    await chrome.storage.session.remove("token");
-    await chrome.storage.local.remove(["profile", "profileSource", "syncedAt"]);
+    const reply = await chrome.runtime.sendMessage({ type: "interncalling:erase" });
     await load();
-    say("Your details were deleted from this browser.");
+    say(reply?.ok ? "Your details were deleted from this browser." : "Could not delete. Try again.");
   });
 })();
