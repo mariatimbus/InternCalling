@@ -2,8 +2,8 @@
 
 After "Apply on official site", a student types the same name, email, phone and
 links into every application form. This extension fills those fields on
-Greenhouse, Lever and Ashby pages. **It never submits**: the student checks the
-form, adds the CV and presses Submit.
+Greenhouse, Lever and Ashby pages and attaches the student's CV from InternCalling.
+**It never submits**: the student checks the form and the CV and presses Submit.
 
 ## What it does
 
@@ -12,8 +12,17 @@ form, adds the CV and presses Submit.
    profile once the site connects the extension (see below). Without a connection
    the student types them in the popup. Either way they are stored only in this
    browser (`chrome.storage.local`); "Delete my details" removes them.
-2. On an application page a "Fill with InternCalling" button appears. A click
-   fills the empty fields it recognises and outlines them in blue.
+2. On an application page a "Fill with InternCalling" button appears (bottom left,
+   away from the reCAPTCHA badge). A click fills the empty fields it recognises and
+   outlines them in blue.
+3. When the extension is connected, it also attaches the student's CV: the active
+   PDF on their InternCalling profile, downloaded at sync time and named
+   `First_Last_CV.pdf`. Only into the empty CV/resume field (`resumeIndex` in
+   `src/fields.js`), never a cover letter, transcript or other file field.
+4. On Greenhouse's education section it searches the School list for the student's
+   university and picks it only when an option has exactly that name; otherwise the
+   list stays empty. Degree, discipline, dates and every other searchable list are
+   left to the student.
 
 Supported pages: `job-boards(.eu).greenhouse.io`, `boards.greenhouse.io`,
 `jobs(.eu).lever.co`, `jobs.ashbyhq.com`. They cover the official boards the
@@ -23,12 +32,16 @@ so they are not supported.
 
 ## What it never does
 
-- submit a form, upload a file or tick a checkbox or radio button (consent, yes/no);
+- submit a form, tick a checkbox or radio button (consent, yes/no), or put any file
+  other than the student's own CV into any field other than the CV field;
 - answer questions about salary, gender, ethnicity, disability, citizenship, visa,
   age or "how did you hear about us", or any free-text question;
+- pick from a searchable list, apart from the School list above, or guess an
+  option that is not exactly the student's value;
 - overwrite a field that already has a value;
-- send the student's details anywhere. Its only network requests are two GETs to
-  the InternCalling API (below), never to a job board or anyone else.
+- send the student's details or CV anywhere. Its only network requests are GETs to
+  the InternCalling API (below), never to a job board or anyone else. The CV reaches
+  the employer only when the student submits the form.
 - keep a password or a refresh token. The access token lives in memory only.
 
 Permissions (checked by `tests/manifest.test.js` in CI): `storage`, network access
@@ -39,7 +52,12 @@ to `https://interncalling-api.vercel.app/*` only, and messages from
 
 The site hands the extension the signed-in student's Supabase **access token**. The
 extension reads `GET /api/v1/auth/me` (email, name) and `GET /api/v1/profile` (phone,
-links, city, studies) with it and saves the details for the fill button.
+links, city, studies) with it and saves the details for the fill button. Then it
+reads the active profile CV: `GET /api/v1/workspace/resume` (id, revision, size) and
+`GET /api/v1/workspace/resume/{id}/file?revision=N`. It keeps the CV only if it is a
+PDF (starts with `%PDF-`) of at most 5 MiB, the API's upload limit; otherwise, or if
+the CV cannot be read, the details still sync without it. No CV on the profile
+deletes the saved one; "Disconnect" and "Delete my details" delete it too.
 
 - Only `https://interncalling.vercel.app` can send messages (`externally_connectable`,
   and the sender's origin is checked again in code).
@@ -50,6 +68,13 @@ links, city, studies) with it and saves the details for the fill button.
 - Access tokens last about an hour. The popup's "Sync from InternCalling" works while
   it lasts; after that the saved details keep working and the site syncs them again
   on the next connect. "Disconnect" deletes the token and the synced details.
+- InternCalling decides every detail it has. A detail typed in the popup (one that
+  differs from the last sync) fills only a field InternCalling leaves empty, and is
+  dropped once the site has its own value. A value that only came from an earlier
+  sync is never kept: a link cleared on the site stays cleared.
+- The saved details and CV belong to one account (its user id). When another student
+  connects in the same browser, the previous student's typed details and CV are
+  dropped, even if the new CV cannot be downloaded.
 
 **For the web app (step 3).** The extension ID is fixed by the public `key` in
 `manifest.json`: `gkejioepnnmmolgiibdpllflhphidbcb`. From a page on our domain:
@@ -64,7 +89,7 @@ chrome.runtime.sendMessage(
   EXTENSION_ID,
   { type: "interncalling:connect", accessToken: session.access_token },
   (reply) => {
-    // { ok: true, filled: 10 } or { ok: false, error }, error being one of:
+    // { ok: true, filled: 10, cv: true } or { ok: false, error }, error being one of:
     // "bad_request", "expired", "unauthorized", "unavailable", "forbidden",
     // "cancelled" (Disconnect or a newer connect came first: nothing was saved)
   }
@@ -97,6 +122,7 @@ value through the native setter and fires `input`/`change` events, as typing wou
 2. Click the extension icon, fill in your details, Save. (Until the site's Connect
    button exists, a connection can be tried from the browser console on
    `https://interncalling.vercel.app` while signed in, with the `connect` message above.)
+   After reloading the extension, reload any open application page too.
 3. Open an internship from InternCalling that links to Greenhouse, Lever or Ashby
    (for Ashby, open the "Application" tab), press "Fill with InternCalling".
 4. Check the fields outlined in blue. Do not submit a test application.
@@ -125,7 +151,8 @@ Each in its own PR:
 2. Web app: a "Connect the extension" button in Settings that sends the `connect`
    message above (Bianca).
 3. Done (this PR): the extension reads the details from the API with that token.
-4. Extension: attach the student's CV from `GET /api/v1/cv/{id}/file` to the form.
+4. Done (this PR): attach the student's active profile CV
+   (`GET /api/v1/workspace/resume/{id}/file`, the PDF shown on the profile page).
 
 Steps 1, 3 and 4 get a security review from Maria. The "never" list above still holds,
-except that step 4 attaches the student's own CV.
+with the one exception above: the student's own CV goes into the CV field.
