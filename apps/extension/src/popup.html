@@ -8,6 +8,13 @@
   <body>
     <main>
       <h1>Your application details</h1>
+      <section id="account" class="account" aria-live="polite">
+        <p id="account-status" class="muted"></p>
+        <div class="actions" id="account-actions" hidden>
+          <button type="button" id="sync">Sync from InternCalling</button>
+          <button type="button" id="disconnect" class="secondary">Disconnect</button>
+        </div>
+      </section>
       <p class="muted">
         Saved only in this browser. On Greenhouse, Lever and Ashby, press
         “Fill with InternCalling”, check the form, add your CV and submit it yourself.

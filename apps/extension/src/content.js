@@ -2,7 +2,8 @@
  * Runs on Greenhouse, Lever and Ashby job pages. Adds one button; on click it fills
  * the empty fields it recognises from the profile saved in the popup, outlines them
  * and tells the student to check the form. It never submits and sends nothing
- * anywhere: the profile stays in this browser (chrome.storage.local).
+ * anywhere: it only reads the details saved in this browser (chrome.storage.local),
+ * typed in the popup or read from InternCalling.
  */
 (function () {
   "use strict";
@@ -71,7 +72,7 @@
     note.textContent = text;
     Object.assign(note.style, {
       position: "fixed",
-      right: "16px",
+      left: "16px",
       bottom: "64px",
       maxWidth: "320px",
       padding: "10px 14px",
@@ -87,9 +88,17 @@
   }
 
   async function fill() {
-    const { profile } = await chrome.storage.local.get("profile");
+    // After the extension is reloaded or updated, a button left on an open page
+    // belongs to the old version and can no longer read the saved details.
+    let profile;
+    try {
+      ({ profile } = await chrome.storage.local.get("profile"));
+    } catch {
+      toast("InternCalling Autofill was updated. Reload this page, then press the button again.");
+      return;
+    }
     if (!profile || !profile.email) {
-      toast("Open the InternCalling extension and save your details first.");
+      toast("Connect the extension in InternCalling, or save your details in its popup first.");
       return;
     }
     const elements = [...document.querySelectorAll("input, select, textarea")].filter(visible);
@@ -109,9 +118,10 @@
     button.id = BUTTON_ID;
     button.type = "button";
     button.textContent = "Fill with InternCalling";
+    // Bottom left: Greenhouse and others put the reCAPTCHA badge bottom right.
     Object.assign(button.style, {
       position: "fixed",
-      right: "16px",
+      left: "16px",
       bottom: "16px",
       padding: "10px 16px",
       background: "#2862CF",
