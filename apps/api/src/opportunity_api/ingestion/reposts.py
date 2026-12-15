@@ -6,7 +6,8 @@ old and the new copy are both live and students see it twice (OctoGate's
 text). Their ids and URLs differ, so the normal duplicate check cannot match them.
 
 Two live postings from the same aggregator are the same job when the company, the
-title, the place and the description length are all equal. The newest copy stays;
+title, the place and the whole description text are all equal. A missing description
+is never evidence: such rows are left alone. The newest copy stays;
 the others are hidden with ``inactive_reason = "reposted"``. Ingestion never shows
 a row with that reason again (``OpportunityStore._republishable``).
 
@@ -28,7 +29,9 @@ from .official_coverage import company_key
 def hide_reposts(session: Session, now: datetime | None = None) -> int:
     """Hide the older copies of reposted aggregator jobs; return how many were hidden.
 
-    Reads only short columns and the description's length, never its text (egress).
+    Egress: the first query reads short columns and the description's length. Only the
+    few rows that already share company, title, place and length have their text read,
+    and the texts must be equal: an equal length alone is not evidence (review on #236).
     Never deletes. Running it again changes nothing. The caller commits.
     """
     now = now or datetime.now(UTC)
@@ -44,18 +47,36 @@ def hide_reposts(session: Session, now: datetime | None = None) -> int:
             func.length(Opportunity.description).label("text_length"),
         ).where(Opportunity.is_active.is_(True))
     ).all()
-    jobs: dict[tuple, list] = {}
+    candidates: dict[tuple, list] = {}
     for row in rows:
         company = company_key(row.organization)
         if not (is_aggregator_source(row.source) and company and row.title and row.location):
             continue
+        if not row.text_length:
+            continue  # no description to compare
         key = (row.source, company, row.title.casefold(), row.location.casefold(), row.text_length)
-        jobs.setdefault(key, []).append(row)
+        candidates.setdefault(key, []).append(row)
+    pairs = [row.id for group in candidates.values() if len(group) > 1 for row in group]
+    texts = (
+        dict(
+            session.execute(
+                select(Opportunity.id, Opportunity.description).where(Opportunity.id.in_(pairs))
+            ).all()
+        )
+        if pairs
+        else {}
+    )
     older = []
-    for copies in jobs.values():
-        # Newest first; the source id breaks a tie so every run keeps the same row.
-        copies.sort(key=lambda row: (row.created_at, row.source_id or ""), reverse=True)
-        older.extend(row.id for row in copies[1:])
+    for group in candidates.values():
+        if len(group) < 2:
+            continue
+        jobs: dict[str, list] = {}
+        for row in group:
+            jobs.setdefault(texts[row.id], []).append(row)
+        for copies in jobs.values():
+            # Newest first; the source id breaks a tie so every run keeps the same row.
+            copies.sort(key=lambda row: (row.created_at, row.source_id or ""), reverse=True)
+            older.extend(row.id for row in copies[1:])
     if older:
         session.execute(
             update(Opportunity)

@@ -75,6 +75,36 @@ def test_copies_posted_at_the_same_time_keep_the_same_one_every_run(db_factory):
     assert states(db_factory, first, second) == [(False, "reposted"), (True, None)]
 
 
+def test_different_texts_of_the_same_length_both_stay(db_factory):
+    # Review on #236: an equal length is not evidence that the texts match.
+    data = octogate("job-1", 11, description="Build the data platform.")
+    game = octogate("job-2", 15, description="Build the game platform.")
+    assert len(data.description) == len(game.description)
+    store(db_factory, data, game)
+
+    assert hide(db_factory) == 0
+    assert states(db_factory, data, game) == [(True, None), (True, None)]
+
+
+def test_only_the_copies_with_the_same_text_are_hidden(db_factory):
+    old = octogate("job-1", 3, description="Build the data platform.")
+    other = octogate("job-2", 11, description="Build the game platform.")
+    new = octogate("job-3", 15, description="Build the data platform.")
+    store(db_factory, old, other, new)
+
+    assert hide(db_factory) == 1
+    assert states(db_factory, old, other, new) == [(False, "reposted"), (True, None), (True, None)]
+
+
+@pytest.mark.parametrize("text", [None, ""])
+def test_rows_without_a_description_are_left_alone(db_factory, text):
+    rows = [octogate(f"job-{day}", day, description=text) for day in (11, 15)]
+    store(db_factory, *rows)
+
+    assert hide(db_factory) == 0
+    assert states(db_factory, *rows) == [(True, None)] * 2
+
+
 def test_case_and_legal_form_do_not_hide_a_repost(db_factory):
     old = octogate("job-1", 11, organization="octogate it security systems", title=TITLE.upper())
     new = octogate("job-2", 15)
