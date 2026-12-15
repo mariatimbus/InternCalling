@@ -7,9 +7,10 @@
  * written from real application forms on Greenhouse, Lever and Ashby (9 Dec 2026).
  *
  * Safety rules, in this order:
- * 1. Never touch files, checkboxes, radios, comboboxes, textareas or hidden fields:
- *    CV uploads, consent boxes, yes/no questions and free-text answers are the
- *    student's own.
+ * 1. Never touch checkboxes, radios, comboboxes, textareas or hidden fields: consent
+ *    boxes, yes/no questions and free-text answers are the student's own. The only
+ *    file field touched is the CV/resume one (resumeIndex), with the student's own
+ *    CV from InternCalling; never a cover letter, transcript or any other file.
  * 2. Never fill a field whose label asks about salary, gender, ethnicity, disability,
  *    citizenship, visa, age or consent, even if another rule would match.
  * 3. A label must ask for the value itself ("Phone number", "What is your major?"),
@@ -137,6 +138,29 @@
     return null;
   }
 
+  // The CV field: the ATS's own resume input, or a file field labelled as the CV.
+  const RESUME_ATTRIBUTE = (f) =>
+    f.id === "resume" || f.name === "resume" || f.id === "resume-upload-input" ||
+    f.id === "_systemfield_resume" || f.name === "_systemfield_resume";
+  const RESUME_LABEL = /^(resume|résumé|cv|resume\/cv|cv\/resume|curriculum vitae|lebenslauf)( \(pdf\))?$/;
+  const NOT_RESUME =
+    /cover|letter|anschreiben|motivation|transcript|zeugnis|certificat|portfolio|sample|photo|picture|image|other|additional/i;
+
+  /**
+   * The index of the empty CV/resume file field, or -1. Only one field, the first
+   * that is clearly the CV; a field that already holds a file is left alone.
+   */
+  function resumeIndex(fields) {
+    return fields.findIndex((field) => {
+      if ((field.tag || "input").toLowerCase() !== "input") return false;
+      if ((field.type || "").toLowerCase() !== "file") return false;
+      if (field.files > 0) return false;
+      const label = cleanLabel(field.label);
+      if (NOT_RESUME.test(`${field.id || ""} ${field.name || ""} ${label}`)) return false;
+      return RESUME_ATTRIBUTE(field) || RESUME_LABEL.test(coreLabel(label));
+    });
+  }
+
   /** The value for a key; "fullName" is built from first and last name. */
   function valueFor(key, profile) {
     if (key === "fullName") {
@@ -174,7 +198,7 @@
     return steps;
   }
 
-  const api = { PROFILE_KEYS, cleanLabel, coreLabel, fieldFor, valueFor, plan };
+  const api = { PROFILE_KEYS, cleanLabel, coreLabel, fieldFor, valueFor, plan, resumeIndex };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InternCallingFields = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

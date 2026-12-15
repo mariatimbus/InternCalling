@@ -5,7 +5,9 @@
  * hands the extension the signed-in student's Supabase access token. The extension
  * then reads GET /api/v1/auth/me and GET /api/v1/profile from the InternCalling API
  * and saves the details the forms ask for in chrome.storage.local, where the fill
- * button reads them.
+ * button reads them. It also downloads the student's active CV (the PDF on their
+ * InternCalling profile, GET /api/v1/workspace/resume) so the fill button can
+ * attach it to the CV field.
  *
  * Token rules:
  * - Only the short-lived access token, never a refresh token or a password.
@@ -32,6 +34,10 @@
   const MAX_TOKEN = 8192;
   const EXPIRY_MARGIN_SECONDS = 30;
   const TIMEOUT_MS = 10000;
+  const CV_TIMEOUT_MS = 30000;
+  const MAX_CV_BYTES = 5 * 1024 * 1024; // the API's upload limit
+  const PDF = "application/pdf";
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   /** The token's expiry (seconds since 1970) from its payload, or null if unreadable. */
   function tokenExpiry(token) {
@@ -80,29 +86,92 @@
     }
   }
 
-  async function getJson(path, token, fetchImpl) {
+  async function request(path, token, fetchImpl, { accept, timeout, read }) {
     const controller = typeof AbortController === "function" ? new AbortController() : null;
-    const timer = controller && setTimeout(() => controller.abort(), TIMEOUT_MS);
-    let response;
+    const timer = controller && setTimeout(() => controller.abort(), timeout);
     try {
-      response = await fetchImpl(API_BASE + path, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-        credentials: "omit",
-        signal: controller ? controller.signal : undefined,
-      });
-    } catch {
-      throw new SyncError("unavailable");
+      let response;
+      try {
+        response = await fetchImpl(API_BASE + path, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}`, Accept: accept },
+          credentials: "omit",
+          signal: controller ? controller.signal : undefined,
+        });
+      } catch {
+        throw new SyncError("unavailable");
+      }
+      if (response.status === 401 || response.status === 403) throw new SyncError("unauthorized");
+      if (!response.ok) throw new SyncError("unavailable");
+      try {
+        return await read(response);
+      } catch {
+        throw new SyncError("unavailable");
+      }
     } finally {
       if (timer) clearTimeout(timer);
     }
-    if (response.status === 401 || response.status === 403) throw new SyncError("unauthorized");
-    if (!response.ok) throw new SyncError("unavailable");
-    try {
-      return await response.json();
-    } catch {
+  }
+
+  function getJson(path, token, fetchImpl) {
+    return request(path, token, fetchImpl, {
+      accept: "application/json",
+      timeout: TIMEOUT_MS,
+      read: (response) => response.json(),
+    });
+  }
+
+  function toBase64(bytes) {
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+  }
+
+  /** "Ana Maria Pop" -> "Ana_Maria_Pop_CV.pdf"; letters, digits, - and _ only. */
+  function cvFileName(details) {
+    const name = [details.firstName, details.lastName]
+      .join(" ")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    return `${name || "CV"}${name ? "_CV" : ""}.pdf`;
+  }
+
+  /**
+   * The active profile CV as { name, type, size, data (base64), uploadedAt }, or null
+   * when the student has none. Only a PDF of at most 5 MiB that starts like a PDF.
+   */
+  async function fetchCv(token, details, fetchImpl) {
+    const meta = await getJson("/api/v1/workspace/resume", token, fetchImpl);
+    if (meta === null) return null;
+    if (
+      !meta ||
+      !UUID.test(String(meta.id)) ||
+      !Number.isInteger(meta.revision) ||
+      meta.revision < 1 ||
+      (meta.contentType && meta.contentType !== PDF) ||
+      !(meta.sizeBytes > 0 && meta.sizeBytes <= MAX_CV_BYTES)
+    ) {
       throw new SyncError("unavailable");
     }
+    const bytes = await request(
+      `/api/v1/workspace/resume/${meta.id}/file?revision=${meta.revision}`,
+      token,
+      fetchImpl,
+      { accept: PDF, timeout: CV_TIMEOUT_MS, read: async (r) => new Uint8Array(await r.arrayBuffer()) }
+    );
+    const isPdf = bytes.length > 4 && String.fromCharCode(...bytes.subarray(0, 5)) === "%PDF-";
+    if (!isPdf || bytes.length > MAX_CV_BYTES) throw new SyncError("unavailable");
+    return {
+      name: cvFileName(details),
+      type: PDF,
+      size: bytes.length,
+      data: toBase64(bytes),
+      uploadedAt: typeof meta.uploadedAt === "string" ? meta.uploadedAt : null,
+    };
   }
 
   /** Read both endpoints with the token and save the details; the token goes to session. */
@@ -121,15 +190,33 @@
     const profile = await getJson("/api/v1/profile", token, deps.fetch);
     const details = profileFromApi(user, profile);
     if (!details.email) throw new SyncError("unavailable");
+    // The CV is a bonus: when it cannot be read, the details still sync and the CV
+    // saved last time (if any) stays. No CV on the profile removes the saved one.
+    let cv;
+    try {
+      cv = await fetchCv(token, details, deps.fetch);
+    } catch {
+      cv = undefined;
+    }
     stillCurrent();
     await deps.local.set({
       profile: details,
       profileSource: "interncalling",
       syncedAt: new Date(deps.now()).toISOString(),
     });
+    if (cv) {
+      stillCurrent();
+      try {
+        await deps.local.set({ cv });
+      } catch {
+        cv = undefined; // storage full: the details are saved, the CV is not
+      }
+    }
+    stillCurrent();
+    if (cv === null) await deps.local.remove("cv");
     stillCurrent();
     await deps.session.set({ token });
-    return { ok: true, filled: Object.values(details).filter(Boolean).length };
+    return { ok: true, filled: Object.values(details).filter(Boolean).length, cv: Boolean(cv) };
   }
 
   async function forget(deps) {
@@ -137,7 +224,7 @@
     await deps.session.remove("token");
     const { profileSource } = await deps.local.get("profileSource");
     if (profileSource === "interncalling") {
-      await deps.local.remove(["profile", "profileSource", "syncedAt"]);
+      await deps.local.remove(["profile", "profileSource", "syncedAt", "cv"]);
     }
   }
 
@@ -159,7 +246,7 @@
   async function erase(deps) {
     generation += 1; // before any await, as in forget
     await deps.session.remove("token");
-    await deps.local.remove(["profile", "profileSource", "syncedAt"]);
+    await deps.local.remove(["profile", "profileSource", "syncedAt", "cv"]);
   }
 
   async function status(deps) {
@@ -231,8 +318,10 @@
     API_BASE,
     SITE_ORIGINS,
     TYPES,
+    MAX_CV_BYTES,
     tokenExpiry,
     splitName,
+    cvFileName,
     profileFromApi,
     handleExternal,
     handleInternal,

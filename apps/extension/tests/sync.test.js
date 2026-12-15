@@ -42,30 +42,45 @@ function storage(initial = {}) {
   };
 }
 
-function api({ status = 200, user = USER, profile = PROFILE, fail = false } = {}) {
+const CV_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+const PDF_BYTES = Buffer.from("%PDF-1.7\n% fake CV for tests\n%%EOF\n");
+const RESUME = { id: CV_ID, revision: 2, fileName: "resume.pdf", sizeBytes: PDF_BYTES.length, contentType: "application/pdf", uploadedAt: "2026-12-10T09:00:00Z" };
+
+function api({ status = 200, user = USER, profile = PROFILE, resume = null, file = PDF_BYTES, cvStatus = 200, fail = false } = {}) {
   const calls = [];
   const fetch = async (url, init) => {
     calls.push({ url, init });
     if (fail) throw new TypeError("network down");
-    const body = url.endsWith("/auth/me") ? user : profile;
+    const path = new URL(url).pathname;
+    if (path.startsWith("/api/v1/workspace/resume")) {
+      const isFile = path.endsWith("/file");
+      return {
+        ok: cvStatus < 400,
+        status: cvStatus,
+        json: async () => resume,
+        arrayBuffer: async () => (isFile ? Uint8Array.from(file).buffer : new ArrayBuffer(0)),
+      };
+    }
+    const body = path.endsWith("/auth/me") ? user : profile;
     return { ok: status < 400, status, json: async () => body };
   };
   return { fetch, calls };
 }
 
 function deps(over = {}) {
-  return { fetch: api().fetch, local: storage(), session: storage(), now: () => NOW, version: "0.2.0", ...over };
+  return { fetch: api().fetch, local: storage(), session: storage(), now: () => NOW, version: "0.3.0", ...over };
 }
 
 test("connect reads both endpoints with the token and saves the details", async () => {
   const server = api();
   const d = deps({ fetch: server.fetch });
   const reply = await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
-  assert.deepEqual(reply, { ok: true, filled: 10 });
-  assert.deepEqual(
-    server.calls.map((c) => c.url),
-    ["https://interncalling-api.vercel.app/api/v1/auth/me", "https://interncalling-api.vercel.app/api/v1/profile"]
-  );
+  assert.deepEqual(reply, { ok: true, filled: 10, cv: false });
+  assert.deepEqual(server.calls.map((c) => c.url), [
+    "https://interncalling-api.vercel.app/api/v1/auth/me",
+    "https://interncalling-api.vercel.app/api/v1/profile",
+    "https://interncalling-api.vercel.app/api/v1/workspace/resume",
+  ]);
   for (const { init } of server.calls) {
     assert.equal(init.method, "GET");
     assert.equal(init.headers.Authorization, `Bearer ${VALID}`);
@@ -161,7 +176,7 @@ test("status tells the site whether the extension is connected", async () => {
   assert.deepEqual(await sync.handleExternal({ type: "interncalling:status" }, SITE, d), {
     ok: true,
     installed: true,
-    version: "0.2.0",
+    version: "0.3.0",
     connected: false,
     syncedAt: null,
   });
@@ -186,8 +201,8 @@ test("disconnect forgets the token and the synced details, not details typed by 
 test("the popup syncs again with the session token while it lasts", async () => {
   const server = api();
   const d = deps({ fetch: server.fetch, session: storage({ token: VALID }) });
-  assert.deepEqual(await sync.handleInternal({ type: "interncalling:sync" }, d), { ok: true, filled: 10 });
-  assert.equal(server.calls.length, 2);
+  assert.deepEqual(await sync.handleInternal({ type: "interncalling:sync" }, d), { ok: true, filled: 10, cv: false });
+  assert.equal(server.calls.length, 3);
 
   const none = deps();
   assert.deepEqual(await sync.handleInternal({ type: "interncalling:sync" }, none), { ok: false, error: "expired" });
@@ -274,4 +289,81 @@ test("an older connection finishing last does not replace a newer one", async ()
   await server.releaseAll();
   assert.deepEqual(await older, { ok: false, error: "cancelled" });
   assert.equal(d.session.data.token, OTHER);
+});
+
+test("sync downloads the active profile CV and names it after the student", async () => {
+  const server = api({ resume: RESUME });
+  const d = deps({ fetch: server.fetch });
+  const reply = await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+  assert.deepEqual(reply, { ok: true, filled: 10, cv: true });
+  const last = server.calls.at(-1);
+  assert.equal(last.url, `https://interncalling-api.vercel.app/api/v1/workspace/resume/${CV_ID}/file?revision=2`);
+  assert.equal(last.init.headers.Authorization, `Bearer ${VALID}`);
+  assert.equal(last.init.credentials, "omit");
+  assert.deepEqual(d.local.data.cv, {
+    name: "Ana_Maria_Pop_CV.pdf",
+    type: "application/pdf",
+    size: PDF_BYTES.length,
+    data: PDF_BYTES.toString("base64"),
+    uploadedAt: "2026-12-10T09:00:00Z",
+  });
+});
+
+test("a CV that is not a small PDF is never saved, and the details still sync", async () => {
+  for (const [resume, file] of [
+    [{ ...RESUME, contentType: "application/msword" }, PDF_BYTES],
+    [{ ...RESUME, sizeBytes: sync.MAX_CV_BYTES + 1 }, PDF_BYTES],
+    [{ ...RESUME, id: "../../auth/me" }, PDF_BYTES],
+    [{ ...RESUME, revision: "2" }, PDF_BYTES],
+    [RESUME, Buffer.from("<html>not a pdf</html>")],
+    [RESUME, Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(sync.MAX_CV_BYTES)])],
+  ]) {
+    const server = api({ resume, file });
+    const d = deps({ fetch: server.fetch });
+    const reply = await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+    assert.deepEqual(reply, { ok: true, filled: 10, cv: false });
+    assert.equal(d.local.data.cv, undefined);
+    assert.equal(d.local.data.profile.email, "ana.pop@example.invalid");
+    // The traversal id never reaches a file URL.
+    assert.ok(server.calls.every((c) => !c.url.includes("..")));
+  }
+});
+
+test("a CV that cannot be read keeps the last one; no CV on the profile removes it", async () => {
+  const saved = { name: "Old_CV.pdf", type: "application/pdf", size: 9, data: "JVBERi0xLjQ=", uploadedAt: null };
+  const failing = deps({ fetch: api({ resume: RESUME, cvStatus: 500 }).fetch, local: storage({ cv: saved }) });
+  assert.equal((await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, failing)).cv, false);
+  assert.deepEqual(failing.local.data.cv, saved);
+
+  const none = deps({ fetch: api({ resume: null }).fetch, local: storage({ cv: saved }) });
+  await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, none);
+  assert.equal(none.local.data.cv, undefined);
+});
+
+test("disconnect deletes the synced CV too", async () => {
+  const d = deps({ fetch: api({ resume: RESUME }).fetch });
+  await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+  assert.ok(d.local.data.cv);
+  await sync.handleExternal({ type: "interncalling:disconnect" }, SITE, d);
+  assert.deepEqual(d.local.data, {});
+});
+
+test("CV file names keep to safe characters", () => {
+  assert.equal(sync.cvFileName({ firstName: "Ștefan", lastName: "Mărgărit-Pop" }), "Stefan_Margarit-Pop_CV.pdf");
+  assert.equal(sync.cvFileName({ firstName: "../../x", lastName: "" }), "x_CV.pdf");
+  assert.equal(sync.cvFileName({ firstName: "", lastName: "" }), "CV.pdf");
+});
+
+test("a CV too big for the browser's storage still saves the details", async () => {
+  const local = storage();
+  const set = local.set;
+  local.set = async (values) => {
+    if ("cv" in values) throw new Error("QUOTA_BYTES quota exceeded");
+    return set(values);
+  };
+  const d = deps({ fetch: api({ resume: RESUME }).fetch, local });
+  const reply = await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+  assert.deepEqual(reply, { ok: true, filled: 10, cv: false });
+  assert.equal(local.data.profile.email, "ana.pop@example.invalid");
+  assert.equal(local.data.cv, undefined);
 });

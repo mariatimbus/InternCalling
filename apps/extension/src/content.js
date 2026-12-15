@@ -1,13 +1,14 @@
 /*
  * Runs on Greenhouse, Lever and Ashby job pages. Adds one button; on click it fills
- * the empty fields it recognises from the profile saved in the popup, outlines them
+ * the empty fields it recognises from the profile saved in the popup, attaches the
+ * student's CV from InternCalling to the CV field when one was synced, outlines them
  * and tells the student to check the form. It never submits and sends nothing
  * anywhere: it only reads the details saved in this browser (chrome.storage.local),
  * typed in the popup or read from InternCalling.
  */
 (function () {
   "use strict";
-  const { plan } = globalThis.InternCallingFields;
+  const { plan, resumeIndex } = globalThis.InternCallingFields;
   const BUTTON_ID = "interncalling-fill";
 
   function labelOf(el) {
@@ -40,7 +41,8 @@
       autocomplete: el.getAttribute("autocomplete") || "",
       role: el.getAttribute("role") || "",
       label: labelOf(el).slice(0, 200),
-      value: el.value,
+      value: el.type === "file" ? "" : el.value,
+      files: el.type === "file" ? el.files.length : undefined,
       options:
         el.tagName === "SELECT"
           ? [...el.options].map((o) => ({ text: o.text, value: o.value }))
@@ -60,6 +62,23 @@
     el.dispatchEvent(new Event("blur", { bubbles: true }));
     el.style.outline = "2px solid #2862CF";
     el.style.outlineOffset = "1px";
+  }
+
+  /** Put the saved CV into the CV field, as choosing the file by hand would. */
+  function attachCv(cv) {
+    if (!cv || cv.type !== "application/pdf" || !cv.data) return false;
+    // CV inputs are often visually hidden behind an "Attach" button: no visibility filter.
+    const inputs = [...document.querySelectorAll('input[type="file"]')];
+    const index = resumeIndex(inputs.map(describe));
+    if (index < 0) return false;
+    const bytes = Uint8Array.from(atob(cv.data), (c) => c.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], cv.name || "CV.pdf", { type: "application/pdf" }));
+    const input = inputs[index];
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
   }
 
   function visible(el) {
@@ -90,9 +109,9 @@
   async function fill() {
     // After the extension is reloaded or updated, a button left on an open page
     // belongs to the old version and can no longer read the saved details.
-    let profile;
+    let profile, cv;
     try {
-      ({ profile } = await chrome.storage.local.get("profile"));
+      ({ profile, cv } = await chrome.storage.local.get(["profile", "cv"]));
     } catch {
       toast("InternCalling Autofill was updated. Reload this page, then press the button again.");
       return;
@@ -104,10 +123,13 @@
     const elements = [...document.querySelectorAll("input, select, textarea")].filter(visible);
     const steps = plan(elements.map(describe), profile);
     for (const { index, value } of steps) setValue(elements[index], value);
+    const attached = attachCv(cv);
+    const parts = [];
+    if (steps.length) parts.push(`Filled ${steps.length} field${steps.length === 1 ? "" : "s"} (outlined in blue).`);
+    if (attached) parts.push(`Attached your CV (${cv.name}).`);
     toast(
-      steps.length
-        ? `Filled ${steps.length} field${steps.length === 1 ? "" : "s"} (outlined in blue). ` +
-            "Check every answer, add your CV, then submit it yourself."
+      parts.length
+        ? `${parts.join(" ")} Check every answer${attached ? " and the CV" : ", add your CV"}, then submit it yourself.`
         : "No empty fields this extension can fill on this page."
     );
   }

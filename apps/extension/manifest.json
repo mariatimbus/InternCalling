@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "InternCalling Autofill",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Fills your name, contact details and studies from InternCalling into Greenhouse, Lever and Ashby applications. You check and submit.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwG+RdO39J7yp0bc9Nc1QucN0ACXsl98ceHFdgtyR4CG6bDSnFCu85VkxtUf1GOiWKT+NvHz9thwHqgFBVYzpEl+F+qfqgE003h1ARQWgeOH6k18INqHPymHvSiXOdMnIKs3LcGnncYjJ+YmRhy81zCFpRmKiwLywg4nFp5P5HttZtJqqiHsEypSL6+Znp8K//XpX60uv2j16w1QouK7pV9h1v54qB1Zs8kvUlV9JxNoaEo1TfCrpC+OagKpv0AajGNWPbpWibHFRgF+zlbCjuIrdwPMf6hemmC2Su7aOpup6pcCmAMMtgSMou53BZgaAIzrLZmeoO4xWi/+/ykGClQIDAQAB",
   "permissions": [

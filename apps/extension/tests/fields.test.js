@@ -2,7 +2,7 @@
 // Woven by Toyota on Lever, Harmattan AI and Keyrock on Ashby). Run: npm test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fieldFor, plan, cleanLabel, coreLabel, valueFor } = require("../src/fields.js");
+const { fieldFor, plan, cleanLabel, coreLabel, valueFor, resumeIndex } = require("../src/fields.js");
 
 const PROFILE = {
   firstName: "Ana",
@@ -228,4 +228,30 @@ test("label cleanup and full name", () => {
   assert.equal(cleanLabel("  What is your major? ✱ "), "what is your major");
   assert.equal(coreLabel("what is your major (optional)"), "major");
   assert.equal(valueFor("fullName", { firstName: " Ana ", lastName: "" }), "Ana");
+});
+
+test("the CV goes only into the empty CV/resume field", () => {
+  assert.equal(resumeIndex(GREENHOUSE), 5); // id="resume", label "Attach"
+  assert.equal(resumeIndex(LEVER), 0); // name="resume", "Resume/CV"
+  const ashby = [input({ type: "file", id: "_systemfield_resume", name: "_systemfield_resume", label: "Resume" })];
+  assert.equal(resumeIndex(ashby), 0);
+  assert.equal(resumeIndex([input({ type: "file", label: "CV (PDF)" })]), 0);
+  assert.equal(resumeIndex([input({ type: "file", label: "Lebenslauf" })]), 0);
+  // Never another file, never a field that already holds one, never a text field.
+  for (const field of [
+    input({ type: "file", id: "cover_letter", label: "Cover Letter" }),
+    input({ type: "file", label: "Upload your cover letter or CV" }),
+    input({ type: "file", label: "Transcript" }),
+    input({ type: "file", label: "Other documents" }),
+    input({ type: "file", name: "resume_additional", label: "Additional resume" }),
+    input({ type: "file", label: "" }),
+    // Even the ATS's resume id loses when the label says it is another document.
+    input({ type: "file", id: "resume", label: "Cover letter" }),
+    input({ type: "file", id: "resume", label: "Resume", files: 1 }),
+    input({ type: "text", id: "resume", label: "Resume" }),
+  ]) {
+    assert.equal(resumeIndex([field]), -1, `${field.id || field.name || ""} ${field.label}`);
+  }
+  // With a cover letter field first, the CV still goes to the CV field.
+  assert.equal(resumeIndex([input({ type: "file", id: "cover_letter", label: "Cover Letter" }), GREENHOUSE[5]]), 1);
 });
