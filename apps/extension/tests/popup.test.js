@@ -77,7 +77,11 @@ function openPopup(deps) {
     runtime: { sendMessage: (message) => sync.handleInternal(message, deps) },
   };
   vm.runInNewContext(POPUP, { document, chrome, globalThis: { InternCallingFields: fields }, Date });
-  return { click: (id) => listeners[`${id}:click`](), page };
+  return {
+    click: (id) => listeners[`${id}:click`](),
+    submit: () => listeners["profile:submit"]({ preventDefault() {} }),
+    page,
+  };
 }
 
 test("Delete my details in the popup cancels a connect still in flight", async () => {
@@ -108,4 +112,42 @@ test("only the popup can erase: a web page cannot", async () => {
   const reply = await sync.handleExternal({ type: "interncalling:erase" }, SITE, deps);
   assert.deepEqual(reply, { ok: false, error: "bad_request" });
   assert.equal(deps.local.data.profile.email, "typed@example.invalid");
+});
+
+test("Save in the popup wins over a connect still in flight", async () => {
+  const server = pausedFetch();
+  const deps = { fetch: server.fetch, local: storage(), session: storage(), now: () => NOW, version: "0.2.0" };
+  const popup = openPopup(deps);
+  const connecting = sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, deps);
+  await tick();
+  popup.page.profile.elements.email.value = " edited@example.invalid ";
+  popup.page.profile.elements.phone.value = "+40 711 111 111";
+  await popup.submit();
+  assert.equal(popup.page.status.textContent, "Saved.");
+  await releaseAll(server.waiting);
+  assert.deepEqual(await connecting, { ok: false, error: "cancelled" });
+  assert.equal(deps.local.data.profile.email, "edited@example.invalid");
+  assert.equal(deps.local.data.profile.phone, "+40 711 111 111");
+  assert.equal(deps.session.data.token, undefined);
+});
+
+test("save keeps only known details, as text, and needs an email", async () => {
+  const deps = { local: storage(), session: storage() };
+  const reply = await sync.handleInternal(
+    { type: "interncalling:save", profile: { email: "a@example.invalid", phone: 42, extra: "x" } },
+    deps
+  );
+  assert.deepEqual(reply, { ok: true });
+  assert.equal(deps.local.data.profile.phone, "");
+  assert.equal("extra" in deps.local.data.profile, false);
+  for (const profile of [null, "x", { phone: "+40" }]) {
+    assert.deepEqual(await sync.handleInternal({ type: "interncalling:save", profile }, deps), {
+      ok: false,
+      error: "bad_request",
+    });
+  }
+  assert.deepEqual(await sync.handleExternal({ type: "interncalling:save", profile: {} }, SITE, deps), {
+    ok: false,
+    error: "bad_request",
+  });
 });

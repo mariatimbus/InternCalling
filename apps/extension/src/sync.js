@@ -26,6 +26,7 @@
     status: "interncalling:status",
     sync: "interncalling:sync",
     erase: "interncalling:erase",
+    save: "interncalling:save",
   };
   const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/;
   const MAX_TOKEN = 8192;
@@ -140,6 +141,20 @@
     }
   }
 
+  // The details a form can use, the same keys a sync saves.
+  const DETAIL_KEYS = Object.keys(profileFromApi(null, null));
+
+  /** The popup's "Save": the student's own edit wins over a sync still in flight. */
+  async function save(deps, input) {
+    if (!input || typeof input !== "object") throw new SyncError("bad_request");
+    const details = Object.fromEntries(
+      DETAIL_KEYS.map((key) => [key, typeof input[key] === "string" ? input[key].trim().slice(0, 255) : ""])
+    );
+    if (!details.email) throw new SyncError("bad_request");
+    generation += 1; // before any await, as in forget
+    await deps.local.set({ profile: details });
+  }
+
   /** The popup's "Delete my details": everything, typed or synced, and no sync may restore it. */
   async function erase(deps) {
     generation += 1; // before any await, as in forget
@@ -196,6 +211,10 @@
       }
       if (message && message.type === TYPES.disconnect) {
         await forget(deps);
+        return { ok: true };
+      }
+      if (message && message.type === TYPES.save) {
+        await save(deps, message.profile);
         return { ok: true };
       }
       if (message && message.type === TYPES.erase) {

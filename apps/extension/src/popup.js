@@ -63,9 +63,10 @@
       form.elements.email.focus();
       return;
     }
-    // An edit here stays until the next sync from InternCalling.
-    await chrome.storage.local.set({ profile });
-    say("Saved.");
+    // An edit here stays until the next sync from InternCalling. It goes through the
+    // service worker so that a sync already in flight cannot overwrite it.
+    const reply = await chrome.runtime.sendMessage({ type: "interncalling:save", profile });
+    say(reply?.ok ? "Saved." : "Could not save. Try again.");
   });
 
   // Deleting goes through the service worker, which also cancels a sync in flight:
