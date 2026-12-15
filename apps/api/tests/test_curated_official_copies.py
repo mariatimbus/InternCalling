@@ -176,3 +176,76 @@ def test_postings_from_feeds_are_never_hidden_by_this_rule(db_factory):
 def test_empty_catalogue(db_factory):
     with db_factory() as session:
         assert hide_curated_copies(session, NOW) == 0
+
+
+# Curated rows without a job id (Dec 2026 live case): Optiver's "Software Engineer
+# Internship (2027 Start)" in Amsterdam was curated from optiver.com on 19 Oct and is
+# also published by the greenhouse.optiverus board, so it was listed twice.
+OPTIVER = "Software Engineer Internship (2027 Start)"
+
+
+def optiver(source, source_id, city, **fields):
+    values = dict(organization="Optiver", title=OPTIVER, city=city) | fields
+    return make_opportunity(source=source, source_id=source_id, **values)
+
+
+def test_a_curated_row_without_an_id_is_hidden_by_the_same_job_in_the_same_city(db_factory):
+    curated = optiver("official_review_2026_10_19", "d370c20a27f90b857098fa87", "Amsterdam")
+    amsterdam = optiver("greenhouse.optiverus", "8713409002", "Amsterdam")
+    london = optiver("greenhouse.optiverus", "8713435002", "London")
+    store(db_factory, curated, amsterdam, london)
+
+    with db_factory() as session:
+        assert hide_curated_copies(session, NOW) == 1
+        session.commit()
+
+    assert states(db_factory, curated, amsterdam, london) == [
+        (False, "official_copy"),
+        (True, None),
+        (True, None),
+    ]
+    with db_factory() as session:
+        assert hide_curated_copies(session, NOW) == 0  # a second run changes nothing
+
+
+@pytest.mark.parametrize(
+    ("official", "why"),
+    [
+        (optiver("greenhouse.optiverus", "1", "London"), "another city"),
+        (optiver("greenhouse.optiverus", "1", None), "no city"),
+        (optiver("greenhouse.optiverus", "1", "Amsterdam", title="Quant Intern"), "another job"),
+        (optiver("greenhouse.imc", "1", "Amsterdam", organization="IMC"), "another company"),
+        (optiver("arbeitnow.board", "1", "Amsterdam"), "an aggregator is not official"),
+        (optiver(CURATED, "1", "Amsterdam"), "another curated row is not official"),
+        (optiver("greenhouse.optiverus", "1", "Amsterdam", is_active=False), "closed"),
+    ],
+)
+def test_a_curated_row_stays_unless_a_live_official_row_matches_all_three(
+    db_factory, official, why
+):
+    curated = optiver("official_review_2026_10_19", "d370c20a27f90b857098fa87", "Amsterdam")
+    store(db_factory, curated, official)
+
+    with db_factory() as session:
+        assert hide_curated_copies(session, NOW) == 0, why
+
+    assert states(db_factory, curated) == [(True, None)]
+
+
+def test_a_curated_row_without_a_city_is_never_matched_by_title(db_factory):
+    curated = optiver(CURATED, "0123456789abcdef01234567", None)
+    store(db_factory, curated, optiver("greenhouse.optiverus", "8713409002", None))
+
+    with db_factory() as session:
+        assert hide_curated_copies(session, NOW) == 0
+
+    assert states(db_factory, curated) == [(True, None)]
+
+
+def test_company_names_are_compared_loosely(db_factory):
+    curated = optiver(CURATED, "0123456789abcdef01234567", "Amsterdam", organization="optiver")
+    official = optiver("greenhouse.optiverus", "8713409002", "amsterdam")
+    store(db_factory, curated, official)
+
+    with db_factory() as session:
+        assert hide_curated_copies(session, NOW) == 1

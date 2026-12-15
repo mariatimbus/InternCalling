@@ -138,15 +138,27 @@ CITY_COUNTRIES = {
     "stockholm": "SE", "copenhagen": "DK", "oslo": "NO", "helsinki": "FI", "vienna": "AT",
     "madrid": "ES", "barcelona": "ES", "milan": "IT", "rome": "IT", "lisbon": "PT",
     "warsaw": "PL", "prague": "CZ", "brussels": "BE", "belgrade": "RS",
+    # Towns seen without a country on arbeitnow.com and Lever (Dec 2026). Only names that
+    # are not also a well-known place in another country.
+    "frankfurt am main": "DE", "münster": "DE", "oldenburg": "DE", "wiesbaden": "DE",
+    "ettlingen": "DE", "oberhaching": "DE", "gutach im breisgau": "DE", "glatten": "DE",
+    "mannheim": "DE", "heidelberg": "DE", "nuremberg": "DE", "bonn": "DE", "essen": "DE",
+    "freiburg im breisgau": "DE", "augsburg": "DE", "aachen": "DE", "kiel": "DE",
+    "mainz": "DE", "darmstadt": "DE", "ulm": "DE", "regensburg": "DE", "ingolstadt": "DE",
+    "erlangen": "DE", "paderborn": "DE", "göttingen": "DE", "kassel": "DE", "lübeck": "DE",
+    "rostock": "DE", "jena": "DE", "garching": "DE", "walldorf": "DE",
+    "grenoble": "FR", "lille": "FR", "marseille": "FR", "strasbourg": "FR", "rennes": "FR",
+    "montpellier": "FR", "sophia antipolis": "FR",
 }  # fmt: skip
 CITY_SPELLINGS = {
     "münchen": "Munich", "köln": "Cologne", "zürich": "Zurich", "tuebingen": "Tübingen",
     "wien": "Vienna", "praha": "Prague", "den haag": "The Hague", "bucurești": "Bucharest",
     "genève": "Geneva", "hannover": "Hanover", "lisboa": "Lisbon", "milano": "Milan",
     "berlijn": "Berlin", "keulen": "Cologne", "parijs": "Paris", "londen": "London",
-    "brussel": "Brussels", "wenen": "Vienna",
+    "brussel": "Brussels", "wenen": "Vienna", "nürnberg": "Nuremberg",
 }  # fmt: skip
-_REMOTE = re.compile(r"\bremote\b", re.I)
+# "Remote", and the German "Homeoffice" / "Home-Office", which is a way of working, not a city.
+_REMOTE = re.compile(r"\b(?:remote|home[\s-]?office)\b", re.I)
 # "UK Based with Global Travel", "Based in Germany": a country, not a city.
 _BASED = re.compile(r"based in\s+(?P<after>.+)|(?P<before>.+?)\s+based\b.*", re.I)
 # Area words that are not a city ("Europe, Paris").
@@ -157,10 +169,11 @@ BOARD_COUNTRIES = {
     "arbeitnow.ch": "CH", "arbeitnow.co.uk": "GB", "arbeitnow.fr": "FR", "arbeitnow.nl": "NL",
 }  # fmt: skip
 # Labels around a city name: "Paris offices", "Hamburg (hybrid)", "The Hague - hybrid",
-# "Munich HQ".
+# "Munich HQ". The "office" of "Home Office" stays: that is remote work, not a label.
 # A trailing German street and house number ("Stuttgart Schockenriedstr. 17") is not the city.
 _CITY_NOISE = re.compile(
-    r"\s*(?:\(.*?\)|-\s*hybrid\b.*|\b(?:office|offices|hybrid|hq|headquarters)\b)\s*"
+    r"\s*(?:\(.*?\)|-\s*hybrid\b.*"
+    r"|(?<!home-)(?<!home )\b(?:office|offices|hybrid|hq|headquarters)\b)\s*"
     r"|\s+\S*?(?:str(?:aße|asse|\.)?|weg|platz|allee|gasse)\s+\d+\w*\s*$",
     re.I,
 )

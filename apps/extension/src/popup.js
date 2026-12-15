@@ -12,6 +12,7 @@
 
   const accountStatus = document.getElementById("account-status");
   const accountActions = document.getElementById("account-actions");
+  const cvStatus = document.getElementById("cv-status");
   const ERRORS = {
     expired: "Your InternCalling sign-in here has expired. Open InternCalling to sync again.",
     unauthorized: "InternCalling did not accept the sign-in. Open InternCalling and connect again.",
@@ -23,10 +24,11 @@
   }
 
   async function load() {
-    const { profile, profileSource, syncedAt } = await chrome.storage.local.get([
+    const { profile, profileSource, syncedAt, cv } = await chrome.storage.local.get([
       "profile",
       "profileSource",
       "syncedAt",
+      "cv",
     ]);
     for (const key of PROFILE_KEYS) form.elements[key].value = profile?.[key] || "";
     const connected = profileSource === "interncalling";
@@ -34,13 +36,17 @@
     accountStatus.textContent = connected
       ? `Connected to InternCalling. Last synced ${new Date(syncedAt).toLocaleString()}.`
       : "Not connected to InternCalling: type your details below.";
+    cvStatus.hidden = !connected;
+    cvStatus.textContent = cv
+      ? `CV: ${cv.name} (${Math.max(1, Math.round(cv.size / 1024))} KB), attached when you fill a form.`
+      : "No CV yet: upload a PDF on your InternCalling profile, then sync.";
   }
 
   document.getElementById("sync").addEventListener("click", async () => {
     const reply = await chrome.runtime.sendMessage({ type: "interncalling:sync" });
     if (reply?.ok) {
       await load();
-      say("Your details were read again from InternCalling.");
+      say(`Your details${reply.cv ? " and CV" : ""} were read again from InternCalling.`);
     } else {
       say(ERRORS[reply?.error] || ERRORS.unavailable);
     }

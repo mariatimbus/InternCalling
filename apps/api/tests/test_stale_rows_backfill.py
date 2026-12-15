@@ -8,8 +8,9 @@ Two causes:
 - Two place labels the parser did not read: "Munich HQ" (5 QuantumDiamonds
   postings) and a location written in Dutch ("Berlijn, Berlijn, Duitsland").
 
-Unchanged on purpose: a small German town on arbeitnow.com ("Oberhaching") keeps
-no country, because the international site says nothing about the country.
+The international site (arbeitnow.com) says nothing about the country, so a town it
+lists gets one only when the town itself is known (15 Dec: "Oberhaching" is, see
+test_known_towns.py); an unknown town keeps no country.
 """
 
 import pytest
@@ -45,8 +46,8 @@ def test_location_labels(location, expected):
     assert parse_location(location) == expected
 
 
-def test_a_town_on_the_international_site_gets_no_country():
-    assert parse_location("Oberhaching", ARBEITNOW_COM) == (None, "Oberhaching", False)
+def test_an_unknown_town_on_the_international_site_gets_no_country():
+    assert parse_location("Greven", ARBEITNOW_COM) == (None, "Greven", False)
 
 
 def stored(session):

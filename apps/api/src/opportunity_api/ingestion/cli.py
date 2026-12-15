@@ -18,6 +18,7 @@ from .official_coverage import hide_curated_copies
 from .persistence import OpportunityStore
 from .prefetch import prefetch
 from .registry import build_registry
+from .reposts import hide_reposts
 from .runner import IngestionRunner
 
 
@@ -109,9 +110,11 @@ def main(argv: list[str] | None = None) -> int:
                 if args.apply and args.freshness:
                     expired = expire_past_deadlines(session)
                     copies = hide_curated_copies(session)
+                    reposts = hide_reposts(session)
                     session.commit()
                     print(f"Hid {expired} expired postings.", file=sys.stderr)
                     print(f"Hid {copies} curated copies of official postings.", file=sys.stderr)
+                    print(f"Hid {reposts} older copies of reposted jobs.", file=sys.stderr)
                 print(
                     f"Ingested {len(adapters)} sources in {time.monotonic() - started:.0f}s.",
                     file=sys.stderr,

@@ -2,7 +2,16 @@
 // Woven by Toyota on Lever, Harmattan AI and Keyrock on Ashby). Run: npm test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fieldFor, plan, cleanLabel, coreLabel, valueFor } = require("../src/fields.js");
+const {
+  fieldFor,
+  plan,
+  cleanLabel,
+  coreLabel,
+  valueFor,
+  resumeIndex,
+  schoolSearchIndex,
+  exactOption,
+} = require("../src/fields.js");
 
 const PROFILE = {
   firstName: "Ana",
@@ -228,4 +237,54 @@ test("label cleanup and full name", () => {
   assert.equal(cleanLabel("  What is your major? ✱ "), "what is your major");
   assert.equal(coreLabel("what is your major (optional)"), "major");
   assert.equal(valueFor("fullName", { firstName: " Ana ", lastName: "" }), "Ana");
+});
+
+test("the CV goes only into the empty CV/resume field", () => {
+  assert.equal(resumeIndex(GREENHOUSE), 5); // id="resume", label "Attach"
+  assert.equal(resumeIndex(LEVER), 0); // name="resume", "Resume/CV"
+  const ashby = [input({ type: "file", id: "_systemfield_resume", name: "_systemfield_resume", label: "Resume" })];
+  assert.equal(resumeIndex(ashby), 0);
+  assert.equal(resumeIndex([input({ type: "file", label: "CV (PDF)" })]), 0);
+  assert.equal(resumeIndex([input({ type: "file", label: "Lebenslauf" })]), 0);
+  // Never another file, never a field that already holds one, never a text field.
+  for (const field of [
+    input({ type: "file", id: "cover_letter", label: "Cover Letter" }),
+    input({ type: "file", label: "Upload your cover letter or CV" }),
+    input({ type: "file", label: "Transcript" }),
+    input({ type: "file", label: "Other documents" }),
+    input({ type: "file", name: "resume_additional", label: "Additional resume" }),
+    input({ type: "file", label: "" }),
+    // Even the ATS's resume id loses when the label says it is another document.
+    input({ type: "file", id: "resume", label: "Cover letter" }),
+    input({ type: "file", id: "resume", label: "Resume", files: 1 }),
+    input({ type: "text", id: "resume", label: "Resume" }),
+  ]) {
+    assert.equal(resumeIndex([field]), -1, `${field.id || field.name || ""} ${field.label}`);
+  }
+  // With a cover letter field first, the CV still goes to the CV field.
+  assert.equal(resumeIndex([input({ type: "file", id: "cover_letter", label: "Cover Letter" }), GREENHOUSE[5]]), 1);
+});
+
+// Greenhouse's education section, as on the Graphcore board (15 Dec 2026).
+const EDUCATION = [
+  { tag: "INPUT", type: "text", id: "school--0", role: "combobox", label: "School", selected: "" },
+  { tag: "INPUT", type: "text", id: "degree--0", role: "combobox", label: "Degree*", selected: "" },
+  { tag: "INPUT", type: "text", id: "discipline--0", role: "combobox", label: "Discipline*", selected: "" },
+];
+
+test("the school search is the only combobox picked, and only while empty", () => {
+  assert.equal(schoolSearchIndex(EDUCATION), 0);
+  assert.equal(fieldFor(EDUCATION[0]), null); // never typed into like a text field
+  assert.equal(plan(EDUCATION, { university: "University of Bucharest" }).length, 0);
+  assert.equal(schoolSearchIndex([{ ...EDUCATION[0], selected: "Other" }]), -1);
+  assert.equal(schoolSearchIndex([{ ...EDUCATION[0], id: "school--1" }]), -1); // a second school
+  assert.equal(schoolSearchIndex([{ ...EDUCATION[0], label: "Previous school" }]), -1);
+  assert.equal(schoolSearchIndex(EDUCATION.slice(1)), -1);
+});
+
+test("a school option is picked only when its name is exactly the university", () => {
+  const options = ["Polytechnica University of Bucharest", "University of  Bucharest ", "Other"];
+  assert.equal(exactOption(options, "university of bucharest"), 1);
+  assert.equal(exactOption(["Polytechnica University of Bucharest", "Other"], "University of Bucharest"), -1);
+  assert.equal(exactOption(options, ""), -1);
 });
