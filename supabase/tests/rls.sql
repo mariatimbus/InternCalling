@@ -34,6 +34,21 @@ DO $$ BEGIN
   UPDATE public.profiles SET interests = '[123]' WHERE user_id = auth.uid();
   RAISE EXCEPTION 'Invalid preference value accepted';
  EXCEPTION WHEN check_violation THEN NULL; END;
+ UPDATE public.profiles SET phone = '+40 700 000 000',
+ linkedin_url = 'https://www.linkedin.com/in/owner-example',
+ github_url = 'https://github.com/owner-example', website_url = 'https://owner.example.com'
+ WHERE user_id = auth.uid();
+ IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE user_id = auth.uid()
+ AND phone = '+40 700 000 000' AND github_url = 'https://github.com/owner-example')
+ THEN RAISE EXCEPTION 'Profile contact links owner persistence failed'; END IF;
+ BEGIN
+  UPDATE public.profiles SET website_url = 'javascript:alert(1)' WHERE user_id = auth.uid();
+  RAISE EXCEPTION 'Unsafe profile link accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  UPDATE public.profiles SET phone = 'call me' WHERE user_id = auth.uid();
+  RAISE EXCEPTION 'Invalid phone accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
  INSERT INTO public.applications (user_id, opportunity_id) VALUES
  (auth.uid(), 'c1000000-0000-4000-8000-000000000004');
  INSERT INTO public.user_skills VALUES (auth.uid(), 'c1000000-0000-4000-8000-000000000003');
@@ -56,7 +71,7 @@ DO $$ BEGIN
  IF (SELECT count(*) FROM public.users) <> 1 OR (SELECT count(*) FROM public.profiles) <> 1
  OR (SELECT count(*) FROM public.applications) <> 0 OR (SELECT count(*) FROM public.user_skills) <> 0
  THEN RAISE EXCEPTION 'User B isolation failed'; END IF;
- UPDATE public.profiles SET headline = 'Stolen', study_year = 'first', interests = '[]', remote_preferred = false WHERE user_id = 'c1000000-0000-4000-8000-000000000001';
+ UPDATE public.profiles SET headline = 'Stolen', study_year = 'first', interests = '[]', remote_preferred = false, phone = '+1 555 0100', github_url = 'https://github.com/thief' WHERE user_id = 'c1000000-0000-4000-8000-000000000001';
  IF FOUND THEN RAISE EXCEPTION 'Cross-user profile update allowed'; END IF;
  DELETE FROM public.applications;
  IF FOUND THEN RAISE EXCEPTION 'Cross-user delete allowed'; END IF;
