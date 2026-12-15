@@ -77,4 +77,4 @@ starts reading or sending anything new, change this file, the privacy policy and
 > copied from InternCalling. "Delete my details" removes everything it saved.
 > Removing the extension from Chrome deletes all of it.
 >
-> **Contact.** [project contact email, to be filled in by the team]
+> **Contact.** interncalling.team@gmail.com
