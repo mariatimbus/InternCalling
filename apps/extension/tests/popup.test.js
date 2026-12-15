@@ -88,7 +88,10 @@ test("Delete my details in the popup cancels a connect still in flight", async (
   const server = pausedFetch();
   const deps = {
     fetch: server.fetch,
-    local: storage({ profile: { email: "typed@example.invalid", linkedin: "https://linkedin.com/in/typed" } }),
+    local: storage({
+      profile: { email: "typed@example.invalid", linkedin: "https://linkedin.com/in/typed" },
+      cv: { name: "Ana_Pop_CV.pdf", type: "application/pdf", size: 10, data: "JVBERi0=" },
+    }),
     session: storage(),
     now: () => NOW,
     version: "0.2.0",

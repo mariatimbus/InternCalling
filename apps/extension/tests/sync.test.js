@@ -290,9 +290,9 @@ test("names and API fields map onto every field the fill button knows", () => {
 });
 
 // A fetch that waits until the test releases it, to interleave a sync with other messages.
-function pausedApi() {
+function pausedApi(options) {
   const waiting = [];
-  const { fetch } = api();
+  const { fetch } = api(options);
   return {
     waiting,
     fetch: (url, init) => new Promise((resolve) => waiting.push(() => resolve(fetch(url, init)))),
@@ -422,4 +422,23 @@ test("a CV too big for the browser's storage still saves the details", async () 
   assert.deepEqual(reply, { ok: true, filled: 10, cv: false });
   assert.equal(local.data.profile.email, "ana.pop@example.invalid");
   assert.equal(local.data.cv, undefined);
+});
+
+test("Disconnect while the CV is downloading: neither the CV nor the details are saved", async () => {
+  const server = pausedApi({ resume: RESUME });
+  const connected = { profile: { email: "x@example.invalid" }, profileSource: "interncalling", cv: { name: "Old_CV.pdf" } };
+  const d = deps({ fetch: server.fetch, local: storage(connected) });
+  const connecting = sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+  // Let /auth/me, /profile and the CV metadata through; stop at the CV file itself.
+  for (let i = 0; i < 3; i++) {
+    await tick();
+    server.waiting.shift()();
+  }
+  await tick();
+  assert.equal(server.waiting.length, 1); // paused on the CV file
+  assert.deepEqual(await sync.handleInternal({ type: "interncalling:disconnect" }, d), { ok: true });
+  await server.releaseAll();
+  assert.deepEqual(await connecting, { ok: false, error: "cancelled" });
+  assert.deepEqual(d.local.data, {}, "details or CV written back after Disconnect");
+  assert.deepEqual(d.session.data, {}, "token written back after Disconnect");
 });
