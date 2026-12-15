@@ -68,6 +68,13 @@ deletes the saved one; "Disconnect" and "Delete my details" delete it too.
 - Access tokens last about an hour. The popup's "Sync from InternCalling" works while
   it lasts; after that the saved details keep working and the site syncs them again
   on the next connect. "Disconnect" deletes the token and the synced details.
+- InternCalling decides every detail it has. A detail typed in the popup (one that
+  differs from the last sync) fills only a field InternCalling leaves empty, and is
+  dropped once the site has its own value. A value that only came from an earlier
+  sync is never kept: a link cleared on the site stays cleared.
+- The saved details and CV belong to one account (its user id). When another student
+  connects in the same browser, the previous student's typed details and CV are
+  dropped, even if the new CV cannot be downloaded.
 
 **For the web app (step 3).** The extension ID is fixed by the public `key` in
 `manifest.json`: `gkejioepnnmmolgiibdpllflhphidbcb`. From a page on our domain:

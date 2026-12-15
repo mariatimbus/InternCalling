@@ -387,7 +387,7 @@ test("a CV that is not a small PDF is never saved, and the details still sync", 
 
 test("a CV that cannot be read keeps the last one; no CV on the profile removes it", async () => {
   const saved = { name: "Old_CV.pdf", type: "application/pdf", size: 9, data: "JVBERi0xLjQ=", uploadedAt: null };
-  const failing = deps({ fetch: api({ resume: RESUME, cvStatus: 500 }).fetch, local: storage({ cv: saved }) });
+  const failing = deps({ fetch: api({ resume: RESUME, cvStatus: 500 }).fetch, local: storage({ cv: saved, account: "u1" }) });
   assert.equal((await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, failing)).cv, false);
   assert.deepEqual(failing.local.data.cv, saved);
 
@@ -441,4 +441,90 @@ test("Disconnect while the CV is downloading: neither the CV nor the details are
   assert.deepEqual(await connecting, { ok: false, error: "cancelled" });
   assert.deepEqual(d.local.data, {}, "details or CV written back after Disconnect");
   assert.deepEqual(d.session.data, {}, "token written back after Disconnect");
+});
+
+const connect = (d, accessToken = VALID) =>
+  sync.handleExternal({ type: "interncalling:connect", accessToken }, SITE, d);
+
+test("a link cleared on the site stays cleared after the next sync", async () => {
+  // Review on #235: sync -> clear in the API -> sync must not bring the old link back.
+  const d = deps();
+  await connect(d);
+  assert.equal(d.local.data.profile.linkedin, PROFILE.linkedin_url);
+  d.fetch = api({ profile: { ...PROFILE, linkedin_url: null, github_url: "" } }).fetch;
+  assert.equal((await connect(d)).ok, true);
+  assert.equal(d.local.data.profile.linkedin, "");
+  assert.equal(d.local.data.profile.github, "");
+});
+
+test("saving the popup without changes does not turn synced values into typed ones", async () => {
+  const d = deps();
+  await connect(d);
+  const shown = { ...d.local.data.profile }; // what the popup form shows and sends back
+  assert.deepEqual(await sync.handleInternal({ type: "interncalling:save", profile: shown }, d), { ok: true });
+  assert.deepEqual(d.local.data.typed, {});
+  d.fetch = api({ profile: { ...PROFILE, linkedin_url: null } }).fetch;
+  await connect(d);
+  assert.equal(d.local.data.profile.linkedin, "");
+});
+
+test("a link typed in the popup stays until the site has one, then the site decides", async () => {
+  const typedLink = "https://linkedin.com/in/typed-by-hand";
+  const d = deps({ fetch: api({ profile: { ...PROFILE, linkedin_url: null } }).fetch });
+  await connect(d);
+  const edited = { ...d.local.data.profile, linkedin: typedLink };
+  await sync.handleInternal({ type: "interncalling:save", profile: edited }, d);
+  assert.deepEqual(d.local.data.typed, { linkedin: typedLink });
+
+  await connect(d); // the site still has none: the typed link is kept
+  assert.equal(d.local.data.profile.linkedin, typedLink);
+
+  d.fetch = api().fetch; // the site now has one: it wins and the typed one is dropped
+  await connect(d);
+  assert.equal(d.local.data.profile.linkedin, PROFILE.linkedin_url);
+  assert.deepEqual(d.local.data.typed, {});
+
+  d.fetch = api({ profile: { ...PROFILE, linkedin_url: null } }).fetch; // cleared on the site
+  await connect(d);
+  assert.equal(d.local.data.profile.linkedin, "");
+});
+
+test("another account never gets the previous student's CV or typed details", async () => {
+  const saved = { name: "Old_CV.pdf", type: "application/pdf", size: 9, data: "JVBERi0xLjQ=", uploadedAt: null };
+  const other = { ...USER, id: "u2", email: "bob@example.invalid", full_name: "Bob Ionescu" };
+  const d = deps({
+    fetch: api({ user: other, profile: { ...PROFILE, linkedin_url: null }, resume: RESUME, cvStatus: 500 }).fetch,
+    local: storage({
+      cv: saved,
+      account: "u1",
+      profileSource: "interncalling",
+      typed: { linkedin: "https://linkedin.com/in/ana-typed" },
+    }),
+  });
+  const reply = await connect(d);
+  assert.equal(reply.ok, true);
+  assert.equal(reply.cv, false);
+  assert.equal(d.local.data.cv, undefined); // the CV endpoint failed: nothing of Ana's stays
+  assert.equal(d.local.data.account, "u2");
+  assert.equal(d.local.data.profile.email, "bob@example.invalid");
+  assert.equal(d.local.data.profile.linkedin, "");
+});
+
+test("details typed before the first connect are kept as typed", async () => {
+  const d = deps({
+    fetch: api({ profile: { ...PROFILE, phone: null } }).fetch,
+    local: storage({ profile: { email: "ana.pop@example.invalid", phone: "+40 711 111 111" } }),
+  });
+  await connect(d);
+  assert.equal(d.local.data.profile.phone, "+40 711 111 111");
+  assert.deepEqual(d.local.data.typed, { phone: "+40 711 111 111" });
+});
+
+test("Disconnect and Delete remove what a sync remembers about the account", async () => {
+  for (const type of ["interncalling:disconnect", "interncalling:erase"]) {
+    const d = deps();
+    await connect(d);
+    await sync.handleInternal({ type }, d);
+    assert.deepEqual(d.local.data, {}, type);
+  }
 });

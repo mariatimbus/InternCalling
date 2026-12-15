@@ -194,6 +194,11 @@
     };
   }
 
+  // The details a form can use, the same keys a sync saves.
+  const DETAIL_KEYS = Object.keys(profileFromApi(null, null));
+  // Everything a sync writes to chrome.storage.local; Disconnect and Delete remove it.
+  const SYNCED_KEYS = ["profile", "profileSource", "syncedAt", "cv", "typed", "synced", "account"];
+
   /** Read both endpoints with the token and save the details; the token goes to session. */
   // Every connect, sync and disconnect starts a new generation. A sync writes only while
   // its generation is still the latest, checked right before each write: a slow sync
@@ -218,14 +223,27 @@
     const hasColumn = (column) => Boolean(profile) && Object.hasOwn(profile, column);
     if (!hasColumn("linkedin_url")) details.linkedin = linkOn(metadata.profile_linkedin_url, "linkedin.com");
     if (!hasColumn("github_url")) details.github = linkOn(metadata.profile_github_url, "github.com");
-    // A detail InternCalling does not have (yet) keeps what the student typed in the
-    // popup instead of being erased: the site's value wins whenever it has one.
-    const { profile: typed } = await deps.local.get("profile");
-    for (const [key, value] of Object.entries(typed || {})) {
-      if (!details[key] && typeof value === "string" && value.trim()) details[key] = value;
+    // Whose details these are. Another student's typed details and CV never carry over.
+    const account = typeof (user && user.id) === "string" && user.id ? user.id : details.email;
+    const before = await deps.local.get(["profile", "profileSource", "typed", "account"]);
+    const sameAccount = before.account === account;
+    // Details the student typed in the popup (``typed``, see save) fill what InternCalling
+    // does not have (yet). A value only copied from an earlier sync is not typed: when
+    // the site clears it, it stays cleared (review on #235). Before this version a profile
+    // that was never synced was all typed by hand.
+    let typed = before.typed || (before.profileSource !== "interncalling" && before.profile) || {};
+    if (before.account && !sameAccount) typed = {};
+    const synced = { ...details };
+    const keep = {};
+    for (const key of DETAIL_KEYS) {
+      const value = typed[key];
+      if (details[key] || typeof value !== "string" || !value.trim()) continue; // the site wins
+      details[key] = value;
+      keep[key] = value;
     }
     // The CV is a bonus: when it cannot be read, the details still sync and the CV
-    // saved last time (if any) stays. No CV on the profile removes the saved one.
+    // saved last time stays, but only if it is this student's. No CV on the profile
+    // removes the saved one.
     let cv;
     try {
       cv = await fetchCv(token, details, deps.fetch);
@@ -235,6 +253,9 @@
     stillCurrent();
     await deps.local.set({
       profile: details,
+      typed: keep,
+      synced,
+      account,
       profileSource: "interncalling",
       syncedAt: new Date(deps.now()).toISOString(),
     });
@@ -247,7 +268,7 @@
       }
     }
     stillCurrent();
-    if (cv === null) await deps.local.remove("cv");
+    if (cv === null || (cv === undefined && !sameAccount)) await deps.local.remove("cv");
     stillCurrent();
     await deps.session.set({ token });
     return { ok: true, filled: Object.values(details).filter(Boolean).length, cv: Boolean(cv) };
@@ -258,12 +279,10 @@
     await deps.session.remove("token");
     const { profileSource } = await deps.local.get("profileSource");
     if (profileSource === "interncalling") {
-      await deps.local.remove(["profile", "profileSource", "syncedAt", "cv"]);
+      await deps.local.remove(SYNCED_KEYS);
     }
   }
 
-  // The details a form can use, the same keys a sync saves.
-  const DETAIL_KEYS = Object.keys(profileFromApi(null, null));
 
   /** The popup's "Save": the student's own edit wins over a sync still in flight. */
   async function save(deps, input) {
@@ -273,14 +292,20 @@
     );
     if (!details.email) throw new SyncError("bad_request");
     generation += 1; // before any await, as in forget
-    await deps.local.set({ profile: details });
+    // Typed by hand: what differs from the last sync. A value the popup only shows
+    // because a sync saved it is not typed, so clearing it on the site clears it here.
+    const { synced } = await deps.local.get("synced");
+    const typed = Object.fromEntries(
+      DETAIL_KEYS.filter((key) => details[key] && details[key] !== (synced || {})[key]).map((key) => [key, details[key]])
+    );
+    await deps.local.set({ profile: details, typed });
   }
 
   /** The popup's "Delete my details": everything, typed or synced, and no sync may restore it. */
   async function erase(deps) {
     generation += 1; // before any await, as in forget
     await deps.session.remove("token");
-    await deps.local.remove(["profile", "profileSource", "syncedAt", "cv"]);
+    await deps.local.remove(SYNCED_KEYS);
   }
 
   async function status(deps) {
