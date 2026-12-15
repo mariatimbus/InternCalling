@@ -2,7 +2,16 @@
 // Woven by Toyota on Lever, Harmattan AI and Keyrock on Ashby). Run: npm test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { fieldFor, plan, cleanLabel, coreLabel, valueFor, resumeIndex } = require("../src/fields.js");
+const {
+  fieldFor,
+  plan,
+  cleanLabel,
+  coreLabel,
+  valueFor,
+  resumeIndex,
+  schoolSearchIndex,
+  exactOption,
+} = require("../src/fields.js");
 
 const PROFILE = {
   firstName: "Ana",
@@ -254,4 +263,28 @@ test("the CV goes only into the empty CV/resume field", () => {
   }
   // With a cover letter field first, the CV still goes to the CV field.
   assert.equal(resumeIndex([input({ type: "file", id: "cover_letter", label: "Cover Letter" }), GREENHOUSE[5]]), 1);
+});
+
+// Greenhouse's education section, as on the Graphcore board (15 Dec 2026).
+const EDUCATION = [
+  { tag: "INPUT", type: "text", id: "school--0", role: "combobox", label: "School", selected: "" },
+  { tag: "INPUT", type: "text", id: "degree--0", role: "combobox", label: "Degree*", selected: "" },
+  { tag: "INPUT", type: "text", id: "discipline--0", role: "combobox", label: "Discipline*", selected: "" },
+];
+
+test("the school search is the only combobox picked, and only while empty", () => {
+  assert.equal(schoolSearchIndex(EDUCATION), 0);
+  assert.equal(fieldFor(EDUCATION[0]), null); // never typed into like a text field
+  assert.equal(plan(EDUCATION, { university: "University of Bucharest" }).length, 0);
+  assert.equal(schoolSearchIndex([{ ...EDUCATION[0], selected: "Other" }]), -1);
+  assert.equal(schoolSearchIndex([{ ...EDUCATION[0], id: "school--1" }]), -1); // a second school
+  assert.equal(schoolSearchIndex([{ ...EDUCATION[0], label: "Previous school" }]), -1);
+  assert.equal(schoolSearchIndex(EDUCATION.slice(1)), -1);
+});
+
+test("a school option is picked only when its name is exactly the university", () => {
+  const options = ["Polytechnica University of Bucharest", "University of  Bucharest ", "Other"];
+  assert.equal(exactOption(options, "university of bucharest"), 1);
+  assert.equal(exactOption(["Polytechnica University of Bucharest", "Other"], "University of Bucharest"), -1);
+  assert.equal(exactOption(options, ""), -1);
 });

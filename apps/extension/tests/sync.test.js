@@ -8,7 +8,7 @@ const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const SITE = { origin: "https://interncalling.vercel.app", url: "https://interncalling.vercel.app/settings" };
 
 const b64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-const token = (exp) => `${b64url({ alg: "HS256" })}.${b64url({ sub: "u1", exp })}.signature`;
+const token = (exp, extra = {}) => `${b64url({ alg: "HS256" })}.${b64url({ sub: "u1", exp, ...extra })}.signature`;
 const VALID = token(NOW / 1000 + 3600);
 const EXPIRED = token(NOW / 1000 - 1);
 
@@ -184,6 +184,62 @@ test("status tells the site whether the extension is connected", async () => {
   const reply = await sync.handleExternal({ type: "interncalling:status" }, SITE, d);
   assert.equal(reply.connected, true);
   assert.equal(reply.syncedAt, "2026-12-15T12:00:00.000Z");
+});
+
+test("sync keeps a detail typed in the popup that InternCalling does not have", async () => {
+  const typed = { email: "old@example.invalid", linkedin: "https://linkedin.com/in/typed", github: " " };
+  // A profile without these links: the typed ones are kept.
+  const profile = { ...PROFILE, linkedin_url: null, github_url: null };
+  const d = deps({ fetch: api({ profile }).fetch, local: storage({ profile: typed }) });
+  const reply = await sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+  assert.equal(reply.ok, true);
+  const saved = d.local.data.profile;
+  assert.equal(saved.email, "ana.pop@example.invalid"); // the site's value wins
+  assert.equal(saved.linkedin, "https://linkedin.com/in/typed"); // the site has none: kept
+  assert.ok(!saved.github.trim()); // nothing typed: nothing kept
+});
+
+test("links saved in the account metadata fill in what the profile does not have", async () => {
+  const withLinks = token(NOW / 1000 + 3600, {
+    user_metadata: {
+      profile_linkedin_url: "https://www.linkedin.com/in/ana-from-metadata",
+      profile_github_url: "https://github.com/ana-from-metadata",
+    },
+  });
+  // Production before the release: the profile has no link columns at all.
+  const { linkedin_url: _l, github_url: _g, ...profile } = PROFILE;
+  const d = deps({ fetch: api({ profile }).fetch });
+  assert.equal((await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, d)).ok, true);
+  assert.equal(d.local.data.profile.linkedin, "https://www.linkedin.com/in/ana-from-metadata");
+  assert.equal(d.local.data.profile.github, "https://github.com/ana-from-metadata");
+
+  // After the release a link cleared on the profile (null) stays cleared.
+  const cleared = deps({ fetch: api({ profile: { ...PROFILE, linkedin_url: null, github_url: null } }).fetch });
+  await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, cleared);
+  assert.equal(cleared.local.data.profile.linkedin, "");
+  assert.equal(cleared.local.data.profile.github, "");
+
+  // The profile's own link wins over the metadata.
+  const both = deps();
+  await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, both);
+  assert.equal(both.local.data.profile.linkedin, PROFILE.linkedin_url);
+});
+
+test("only https links on LinkedIn and GitHub are taken from the metadata", () => {
+  assert.equal(sync.linkOn("https://linkedin.com/in/a", "linkedin.com"), "https://linkedin.com/in/a");
+  assert.equal(sync.linkOn(" https://ro.linkedin.com/in/a ", "linkedin.com"), "https://ro.linkedin.com/in/a");
+  for (const bad of [
+    "http://linkedin.com/in/a",
+    "javascript:alert(1)//linkedin.com",
+    "https://evil.example/linkedin.com",
+    "https://linkedin.com.evil.example/in/a",
+    "https://user:pw@linkedin.com/in/a",
+    `https://linkedin.com/in/${"a".repeat(260)}`,
+    42,
+    undefined,
+  ]) {
+    assert.equal(sync.linkOn(bad, "linkedin.com"), "", String(bad));
+  }
 });
 
 test("disconnect forgets the token and the synced details, not details typed by hand", async () => {

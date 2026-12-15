@@ -19,6 +19,10 @@ Greenhouse, Lever and Ashby pages and attaches the student's CV from InternCalli
    PDF on their InternCalling profile, downloaded at sync time and named
    `First_Last_CV.pdf`. Only into the empty CV/resume field (`resumeIndex` in
    `src/fields.js`), never a cover letter, transcript or other file field.
+4. On Greenhouse's education section it searches the School list for the student's
+   university and picks it only when an option has exactly that name; otherwise the
+   list stays empty. Degree, discipline, dates and every other searchable list are
+   left to the student.
 
 Supported pages: `job-boards(.eu).greenhouse.io`, `boards.greenhouse.io`,
 `jobs(.eu).lever.co`, `jobs.ashbyhq.com`. They cover the official boards the
@@ -32,6 +36,8 @@ so they are not supported.
   other than the student's own CV into any field other than the CV field;
 - answer questions about salary, gender, ethnicity, disability, citizenship, visa,
   age or "how did you hear about us", or any free-text question;
+- pick from a searchable list, apart from the School list above, or guess an
+  option that is not exactly the student's value;
 - overwrite a field that already has a value;
 - send the student's details or CV anywhere. Its only network requests are GETs to
   the InternCalling API (below), never to a job board or anyone else. The CV reaches

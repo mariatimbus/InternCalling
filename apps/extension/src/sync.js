@@ -40,14 +40,34 @@
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   /** The token's expiry (seconds since 1970) from its payload, or null if unreadable. */
-  function tokenExpiry(token) {
+  function tokenPayload(token) {
     if (typeof token !== "string" || token.length > MAX_TOKEN || !JWT.test(token)) return null;
     try {
       const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
       const payload = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, "=")));
-      return Number.isFinite(payload.exp) ? payload.exp : null;
+      return payload && typeof payload === "object" ? payload : null;
     } catch {
       return null;
+    }
+  }
+
+  function tokenExpiry(token) {
+    const payload = tokenPayload(token);
+    return payload && Number.isFinite(payload.exp) ? payload.exp : null;
+  }
+
+  /** The value when it is a credential-free https link on `host` (or a subdomain), else "". */
+  function linkOn(value, host) {
+    if (typeof value !== "string") return "";
+    const link = value.trim();
+    if (link.length > 255) return "";
+    try {
+      const url = new URL(link);
+      const name = url.hostname.replace(/^www\./, "");
+      const onHost = name === host || name.endsWith(`.${host}`);
+      return url.protocol === "https:" && !url.username && !url.password && onHost ? link : "";
+    } catch {
+      return "";
     }
   }
 
@@ -190,6 +210,20 @@
     const profile = await getJson("/api/v1/profile", token, deps.fetch);
     const details = profileFromApi(user, profile);
     if (!details.email) throw new SyncError("unavailable");
+    // An API without the link columns (production before the release that adds them):
+    // the site saved LinkedIn and GitHub in the Supabase user metadata, which the token
+    // carries (the API has just accepted it). Once the profile has the columns it is the
+    // only source, so a link the student cleared there (null) stays cleared.
+    const metadata = (tokenPayload(token) || {}).user_metadata || {};
+    const hasColumn = (column) => Boolean(profile) && Object.hasOwn(profile, column);
+    if (!hasColumn("linkedin_url")) details.linkedin = linkOn(metadata.profile_linkedin_url, "linkedin.com");
+    if (!hasColumn("github_url")) details.github = linkOn(metadata.profile_github_url, "github.com");
+    // A detail InternCalling does not have (yet) keeps what the student typed in the
+    // popup instead of being erased: the site's value wins whenever it has one.
+    const { profile: typed } = await deps.local.get("profile");
+    for (const [key, value] of Object.entries(typed || {})) {
+      if (!details[key] && typeof value === "string" && value.trim()) details[key] = value;
+    }
     // The CV is a bonus: when it cannot be read, the details still sync and the CV
     // saved last time (if any) stays. No CV on the profile removes the saved one.
     let cv;
@@ -320,6 +354,7 @@
     TYPES,
     MAX_CV_BYTES,
     tokenExpiry,
+    linkOn,
     splitName,
     cvFileName,
     profileFromApi,

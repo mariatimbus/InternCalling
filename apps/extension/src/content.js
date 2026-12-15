@@ -8,7 +8,7 @@
  */
 (function () {
   "use strict";
-  const { plan, resumeIndex } = globalThis.InternCallingFields;
+  const { plan, resumeIndex, schoolSearchIndex, exactOption, valueFor } = globalThis.InternCallingFields;
   const BUTTON_ID = "interncalling-fill";
 
   function labelOf(el) {
@@ -43,6 +43,11 @@
       label: labelOf(el).slice(0, 200),
       value: el.type === "file" ? "" : el.value,
       files: el.type === "file" ? el.files.length : undefined,
+      // A searchable list shows its choice next to the input, not in it.
+      selected:
+        el.getAttribute("role") === "combobox"
+          ? el.closest(".select__control")?.querySelector(".select__single-value")?.textContent || ""
+          : undefined,
       options:
         el.tagName === "SELECT"
           ? [...el.options].map((o) => ({ text: o.text, value: o.value }))
@@ -79,6 +84,48 @@
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
+  }
+
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  /**
+   * Greenhouse's School search: type the university as a person would (the list only
+   * opens on key presses), then pick the option named exactly like it. No exact
+   * option: clear the search and leave the choice to the student.
+   */
+  async function pickSchool(elements, profile) {
+    const wanted = valueFor("university", profile);
+    const index = wanted ? schoolSearchIndex(elements.map(describe)) : -1;
+    if (index < 0) return false;
+    const el = elements[index];
+    const setText = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    el.focus();
+    let typed = "";
+    for (const ch of wanted) {
+      typed += ch;
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
+      setText.call(el, typed);
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: ch }));
+      el.dispatchEvent(new KeyboardEvent("keyup", { key: ch, bubbles: true }));
+      await wait(15);
+    }
+    const listId = el.getAttribute("aria-controls") || `react-select-${el.id}-listbox`;
+    for (let tries = 0; tries < 12; tries++) {
+      await wait(250); // the options load while the student would be typing
+      const options = [...(document.getElementById(listId)?.querySelectorAll('[role="option"]') || [])];
+      const match = exactOption(options.map((option) => option.textContent), wanted);
+      if (match >= 0) {
+        options[match].click();
+        const control = el.closest(".select__control");
+        if (control) control.style.outline = "2px solid #2862CF";
+        return true;
+      }
+    }
+    setText.call(el, "");
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    el.blur();
+    return false;
   }
 
   function visible(el) {
@@ -124,8 +171,9 @@
     const steps = plan(elements.map(describe), profile);
     for (const { index, value } of steps) setValue(elements[index], value);
     const attached = attachCv(cv);
+    const filled = steps.length + ((await pickSchool(elements, profile)) ? 1 : 0);
     const parts = [];
-    if (steps.length) parts.push(`Filled ${steps.length} field${steps.length === 1 ? "" : "s"} (outlined in blue).`);
+    if (filled) parts.push(`Filled ${filled} field${filled === 1 ? "" : "s"} (outlined in blue).`);
     if (attached) parts.push(`Attached your CV (${cv.name}).`);
     toast(
       parts.length
@@ -159,4 +207,9 @@
   }
 
   addButton();
+  // Newer Greenhouse boards render the whole document with React. When React redraws
+  // it (a hydration mismatch, for one) the button is dropped: put it back.
+  new MutationObserver(() => {
+    if (document.body && !document.getElementById(BUTTON_ID)) addButton();
+  }).observe(document.documentElement, { childList: true, subtree: true });
 })();
