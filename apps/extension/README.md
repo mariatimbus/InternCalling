@@ -40,8 +40,10 @@ so they are not supported.
   option that is not exactly the student's value;
 - overwrite a field that already has a value;
 - send the student's details or CV anywhere. Its only network requests are GETs to
-  the InternCalling API (below), never to a job board or anyone else. The CV reaches
-  the employer only when the student submits the form.
+  the InternCalling API (below), never to a job board or anyone else. Filling is
+  different: once the student presses "Fill with InternCalling", the details and CV
+  are in the page's form, and the application site's scripts can read them (and may
+  autosave or upload them) before the student submits, like anything typed by hand.
 - keep a password or a refresh token. The access token lives in memory only.
 
 Permissions (checked by `tests/manifest.test.js` in CI): `storage`, network access

@@ -25,6 +25,8 @@ starts reading or sending anything new, change this file, the privacy policy and
 > You stay in control: the extension never submits a form, never ticks a box, never
 > answers questions about salary, visa, gender or similar, and never overwrites what
 > you typed. Every filled field is outlined so you can check it before you apply.
+> Once filled, your details and CV are visible to the application site, as if you had
+> typed or uploaded them yourself, so fill only applications you mean to send.
 >
 > Connect it from your InternCalling account, or type your details in the popup.
 > "Disconnect" and "Delete my details" remove everything it saved.
@@ -66,12 +68,15 @@ starts reading or sending anything new, change this file, the privacy policy and
 > are stored with Chrome's extension storage. The sign-in token is kept in memory and
 > is gone when the browser closes. Passwords and refresh tokens are never stored.
 >
-> **Who gets it.** Nobody, until you choose to apply. The extension's only network
-> requests go to the InternCalling API to read your own profile. It puts your details
-> into an application form on Greenhouse, Lever or Ashby when you press "Fill with
-> InternCalling"; the employer receives them only if you submit that form yourself.
-> The extension never submits a form, has no analytics or advertising, and never
-> sells or shares your data.
+> **Who gets it.** The extension's only network requests go to the InternCalling API
+> to read your own profile. When you press "Fill with InternCalling" on a Greenhouse,
+> Lever or Ashby application page, the extension puts your details and CV into that
+> page's form. From that moment the application site and its scripts can read them,
+> and the site may save or upload them before you submit, under that site's own
+> privacy policy. Press the button only on applications you want to send your details
+> to. The extension never clicks Submit or submits a form itself, has no analytics or
+> advertising, and never sells your data or gives it to anyone other than the
+> application page you fill.
 >
 > **Deleting it.** "Disconnect" removes the token and the details the extension
 > copied from InternCalling. "Delete my details" removes everything it saved.
