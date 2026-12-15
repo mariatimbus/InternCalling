@@ -17,13 +17,16 @@ stores the employer's own job id, for example ``stripe:8130807``. When the
 employer's official feed publishes that same job (source ``greenhouse.stripe``,
 id ``8130807``), the curated copy is hidden by ``hide_curated_copies``: the
 official copy is checked every day, the curated one is not. See below.
+Some curated rows have no job id, only the employer's own page (Optiver's
+"Software Engineer Internship (2027 Start)" in Amsterdam). For those, the same
+company, the same title and the same city are the shared evidence.
 """
 
 import re
 from datetime import UTC, datetime
 from functools import cache
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from opportunity_api.models import Opportunity
@@ -91,10 +94,29 @@ def is_official_copy(curated: tuple[str, str], source: str, source_id: str) -> b
     return is_official_source(source) and source_id == job and prefix in {platform, employer}
 
 
+def is_same_posting(curated, official) -> bool:
+    """True when two rows show the same job: same company, same title, same city.
+
+    For curated rows without an official job id. All three must be present and equal,
+    so a company's internship in another city (Optiver Amsterdam / Optiver London)
+    is a different posting and stays.
+    """
+    company = company_key(curated.organization)
+    city = (curated.city or "").casefold()
+    return (
+        bool(company and city and curated.title)
+        and company_key(official.organization) == company
+        and (official.city or "").casefold() == city
+        and official.title == curated.title
+    )
+
+
 def hide_curated_copies(session: Session, now: datetime | None = None) -> int:
     """Hide every live curated posting that an official feed also publishes.
 
-    Returns how many were hidden. Only ids and sources are read (no descriptions,
+    The official feed publishes it when it has the curated job id (``is_official_copy``)
+    or, for any curated row, the same company, title and city (``is_same_posting``).
+    Returns how many were hidden. Only short columns are read (no descriptions,
     to keep database egress low). Never deletes: the row, its saved applications
     and its history stay, with ``inactive_reason = "official_copy"``. Running it
     again changes nothing. The caller commits.
@@ -104,24 +126,43 @@ def hide_curated_copies(session: Session, now: datetime | None = None) -> int:
     is closed. Showing the curated copy would advertise a closed internship.
     """
     now = now or datetime.now(UTC)
+    columns = (
+        Opportunity.id,
+        Opportunity.source,
+        Opportunity.source_id,
+        Opportunity.organization,
+        Opportunity.title,
+        Opportunity.city,
+    )
     curated = session.execute(
-        select(Opportunity.id, Opportunity.source_id).where(
+        select(*columns).where(
             Opportunity.is_active.is_(True), Opportunity.source.in_(CURATED_SOURCES)
         )
-    )
-    jobs = {row.id: key for row in curated if (key := curated_job(row.source_id))}
-    if not jobs:
-        return 0
-    official = session.execute(
-        select(Opportunity.source, Opportunity.source_id).where(
-            Opportunity.is_active.is_(True),
-            Opportunity.source_id.in_({job for _, job in jobs.values()}),
-        )
     ).all()
+    if not curated:
+        return 0
+    jobs = {row.id: key for row in curated if (key := curated_job(row.source_id))}
+    official = [
+        row
+        for row in session.execute(
+            select(*columns).where(
+                Opportunity.is_active.is_(True),
+                or_(
+                    Opportunity.source_id.in_({job for _, job in jobs.values()}),
+                    Opportunity.title.in_({row.title for row in curated}),
+                ),
+            )
+        )
+        if is_official_source(row.source)
+    ]
     copies = [
-        row_id
-        for row_id, key in jobs.items()
-        if any(is_official_copy(key, source, source_id) for source, source_id in official)
+        row.id
+        for row in curated
+        if any(
+            (row.id in jobs and is_official_copy(jobs[row.id], other.source, other.source_id))
+            or is_same_posting(row, other)
+            for other in official
+        )
     ]
     if copies:
         session.execute(
