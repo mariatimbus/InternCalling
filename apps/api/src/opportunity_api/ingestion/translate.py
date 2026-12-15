@@ -153,6 +153,7 @@ def translate(
         json={
             "model": model,
             "stream": False,
+            "think": False,
             "messages": [{"role": "user", "content": prompt}],
             "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 8192, "num_thread": 8},
         },
@@ -298,6 +299,11 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="list what would be translated")
     mode.add_argument("--apply", action="store_true", help="translate and store")
+    mode.add_argument(
+        "--check-model",
+        action="store_true",
+        help="test synthetic translation without database access",
+    )
     parser.add_argument("--allow-hosted", action="store_true", help="acknowledge hosted apply")
     parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_API_URL", ""))
     parser.add_argument("--model", default=os.environ.get("TRANSLATE_MODEL", "qwen2.5:7b"))
@@ -314,10 +320,29 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if not args.ollama_url and not args.dry_run:
+        if args.check_model:
+            print("No model URL; translation connection check failed.")
+            return 1
         print("No model URL (--ollama-url or OLLAMA_API_URL); nothing translated.")
         return 0
     key = os.environ.get("OLLAMA_API_KEY", "")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
+    if args.check_model:
+        try:
+            with httpx.Client(base_url=args.ollama_url, headers=headers, timeout=300) as client:
+                translate(
+                    client,
+                    args.model,
+                    "Praktikum Softwareentwicklung",
+                    "Wir suchen einen Studenten für unser Team. Du arbeitest mit Python "
+                    "und lernst von unseren Entwicklern.",
+                    "German",
+                )
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            print(f"Translation connection check failed ({type(exc).__name__}).")
+            return 1
+        print("Model connection and synthetic translation OK; no database accessed.")
+        return 0
     with (
         ingestion_session(
             explicit_database_url(), dry_run=args.dry_run, allow_hosted=args.allow_hosted
