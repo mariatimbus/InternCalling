@@ -217,3 +217,61 @@ test("names and API fields map onto every field the fill button knows", () => {
   assert.equal(sync.tokenExpiry(VALID), NOW / 1000 + 3600);
   assert.equal(sync.tokenExpiry("x.y.z"), null);
 });
+
+// A fetch that waits until the test releases it, to interleave a sync with other messages.
+function pausedApi() {
+  const waiting = [];
+  const { fetch } = api();
+  return {
+    waiting,
+    fetch: (url, init) => new Promise((resolve) => waiting.push(() => resolve(fetch(url, init)))),
+    releaseAll: async () => {
+      while (waiting.length) {
+        waiting.shift()();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    },
+  };
+}
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test("a sync still in flight saves nothing once Disconnect has answered", async () => {
+  for (const disconnect of [
+    (d) => sync.handleInternal({ type: "interncalling:disconnect" }, d),
+    (d) => sync.handleExternal({ type: "interncalling:disconnect" }, SITE, d),
+  ]) {
+    const server = pausedApi();
+    const d = deps({ fetch: server.fetch });
+    const connecting = sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+    await tick();
+    assert.equal(server.waiting.length, 1); // paused on the first request
+    assert.deepEqual(await disconnect(d), { ok: true });
+    await server.releaseAll();
+    assert.deepEqual(await connecting, { ok: false, error: "cancelled" });
+    assert.deepEqual(d.local.data, {}, "details restored after Disconnect");
+    assert.deepEqual(d.session.data, {}, "token restored after Disconnect");
+  }
+});
+
+test("an older connection finishing last does not replace a newer one", async () => {
+  const OTHER = token(NOW / 1000 + 7200);
+  const server = pausedApi();
+  const d = deps({ fetch: server.fetch });
+  const older = sync.handleExternal({ type: "interncalling:connect", accessToken: VALID }, SITE, d);
+  await tick();
+  const newer = sync.handleExternal({ type: "interncalling:connect", accessToken: OTHER }, SITE, d);
+  await tick();
+  // Release the newer connection's requests first, then the older one's.
+  const [olderFirst, newerFirst] = server.waiting.splice(0, 2);
+  newerFirst();
+  await tick();
+  await server.releaseAll();
+  assert.equal((await newer).ok, true);
+  assert.equal(d.session.data.token, OTHER);
+  olderFirst();
+  await tick();
+  await server.releaseAll();
+  assert.deepEqual(await older, { ok: false, error: "cancelled" });
+  assert.equal(d.session.data.token, OTHER);
+});

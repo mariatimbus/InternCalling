@@ -104,22 +104,34 @@
   }
 
   /** Read both endpoints with the token and save the details; the token goes to session. */
+  // Every connect, sync and disconnect starts a new generation. A sync writes only while
+  // its generation is still the latest, checked right before each write: a slow sync
+  // that finishes after Disconnect, or after a newer connection, saves nothing.
+  let generation = 0;
+
   async function syncWith(token, deps) {
+    const mine = ++generation;
+    const stillCurrent = () => {
+      if (mine !== generation) throw new SyncError("cancelled");
+    };
     if (!usable(token, deps.now())) throw new SyncError("expired");
     const user = await getJson("/api/v1/auth/me", token, deps.fetch);
     const profile = await getJson("/api/v1/profile", token, deps.fetch);
     const details = profileFromApi(user, profile);
     if (!details.email) throw new SyncError("unavailable");
+    stillCurrent();
     await deps.local.set({
       profile: details,
       profileSource: "interncalling",
       syncedAt: new Date(deps.now()).toISOString(),
     });
+    stillCurrent();
     await deps.session.set({ token });
     return { ok: true, filled: Object.values(details).filter(Boolean).length };
   }
 
   async function forget(deps) {
+    generation += 1; // before any await: a sync in flight can no longer write
     await deps.session.remove("token");
     const { profileSource } = await deps.local.get("profileSource");
     if (profileSource === "interncalling") {

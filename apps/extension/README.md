@@ -65,7 +65,8 @@ chrome.runtime.sendMessage(
   { type: "interncalling:connect", accessToken: session.access_token },
   (reply) => {
     // { ok: true, filled: 10 } or { ok: false, error }, error being one of:
-    // "bad_request", "expired", "unauthorized", "unavailable", "forbidden"
+    // "bad_request", "expired", "unauthorized", "unavailable", "forbidden",
+    // "cancelled" (Disconnect or a newer connect came first: nothing was saved)
   }
 );
 // "Disconnect": { type: "interncalling:disconnect" } -> { ok: true }
