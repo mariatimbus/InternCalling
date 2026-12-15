@@ -12,7 +12,7 @@ export type TailoringDraft={id:string;revision:string;scope:TailoringScope;block
 export type TailoringGeneration={id:string;scope:TailoringScope;status:"queued"|"running"|"ready"|"failed";draft?:TailoringDraft};
 export type TailoringApproval={id:string;draft:TailoringRef;scope:TailoringScope};
 export type TailoringExport={id:string;approvalId:string;draft:TailoringRef;status:"queued"|"running"|"ready"|"failed"};
-export type TailoringDownload={exportId:string;draft:TailoringRef;access:ResumeAccess;content:"approved-resume"|"fixed-sample"};
+export type TailoringDownload={exportId:string;draft:TailoringRef;access:ResumeAccess;content:"approved-resume"|"fixed-sample";/** The proxy's name for the approved CV. */filename?:string};
 export type TailoringRequest={requestId:string;signal:AbortSignal};
 export interface ResumeTailoringService{
   load(jobId:string,options:{signal:AbortSignal}):Promise<TailoringContext>;

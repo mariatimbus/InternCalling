@@ -4,6 +4,8 @@ export type Profile = {
   study_year?: StudyYear | null; interests?: string[] | null;
   preferred_tech_domains?: string[] | null; preferred_locations?: string[] | null;
   remote_preferred?: boolean | null; open_to_relocation?: boolean;
+  /** The student's name as they want it shown; "" when not given. Older API responses may omit it. */
+  full_name?: string;
   id: string; user_id: string; degree_level: DegreeLevel | null;
   university: string | null; field_of_study: string | null;
   graduation_year: number | null; location: string | null;
@@ -16,6 +18,8 @@ export type Opportunity = {
   location: string | null; url: string; deadline: string | null; posted_at: string | null;
   opportunity_type: string; is_active: boolean; skills: Skill[]; source: string; company_domain?: string | null;
   degree_level?: "bachelor" | "master" | "both" | null; study_year?: number[] | null;
+  /** ISO 3166-1 alpha-2 code, city and remote flag as the API sends them; unknown values are null. */
+  country?: string | null; city?: string | null; is_remote?: boolean;
 };
 export type OpportunityPage = { items: Opportunity[]; page: number; page_size: number; total: number };
 /** Active postings per type and ISO country code; types and countries with none are left out. */
@@ -47,6 +51,7 @@ export function isProfile(value: unknown): value is Profile {
   return typeof p.id === "string" && typeof p.user_id === "string"
     && (p.degree_level === null || p.degree_level === "bachelor" || p.degree_level === "master")
     && ["headline", "bio", "resume_url", "university", "field_of_study", "location"].every((key) => p[key] === null || typeof p[key] === "string")
+    && (p.full_name === undefined || typeof p.full_name === "string")
     && ["created_at", "updated_at"].every((key) => typeof p[key] === "string" && Number.isFinite(Date.parse(p[key] as string)))
     && (p.graduation_year === null || (Number.isInteger(p.graduation_year) && Number(p.graduation_year) >= 1900 && Number(p.graduation_year) <= 2100));
 }

@@ -20,6 +20,9 @@ async function load(file, dependencies = {}) {
 const jsx = (type, props) => ({ type, props });
 const runtime = { jsx, jsxs: jsx };
 const nodes = (tree) => tree?.props ? [tree, ...[tree.props.children].flat(Infinity).flatMap(nodes)] : [];
+/** Renders local function components (the shared SearchBar) so their host elements are in the tree. */
+const expand = (tree) => Array.isArray(tree) ? tree.map(expand) : !tree || typeof tree !== "object" ? tree
+  : typeof tree.type === "function" ? expand(tree.type(tree.props)) : { ...tree, props: { ...tree.props, children: expand(tree.props.children) } };
 const jobs = "../src/app/(workspace)/jobs/";
 const id = "00000000-0000-4000-8000-000000000001";
 const opportunity = { id, title: "Engineering intern", opportunity_type: "internship", url: "https://example.invalid/role" };
@@ -46,20 +49,20 @@ const detailView = await load("../src/components/jobs/opportunity-detail-view.ts
   "@/components/jobs/match-score": { MatchScore: "MatchScore" },
   "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
   "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
-  "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/button": { Button: "Button" },
-  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { opportunityTypeLabel: (type) => type },
+  "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/button": { Button: "Button" },
+  "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) })).hiringAllYearLabel },
   "@/lib/profile-skills": profileSkillsApi,
   "@/lib/opportunity-copilot": copilotModel,
   "@/components/jobs/opportunity-details": detailUi,
 });
 
-async function fixture(request) {
+async function fixture(request, user) {
   const calls = [];
   const invalidated = [];
   const account = { requireCompletedAccount: async () => ({ api: { request: async (path, init) => {
     calls.push([path, init]);
     return request(path, init);
-  } }, profile: { open_to_relocation: false } }) };
+  } }, profile: { open_to_relocation: false }, ...(user && { user }) }) };
   const action = await load(jobs + "save-action.ts", {
     "next/cache": { revalidatePath: (path) => invalidated.push(path) },
     "@/lib/auth/account": account, "@/lib/api/client": { ApiError },
@@ -68,11 +71,13 @@ async function fixture(request) {
     "@/lib/auth/account": account, "@/lib/jobs-url": jobsUrl,
   });
   const { JobsListing } = await load(jobs + "jobs-listing.tsx", {
-    "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account,
+    "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account, "@/lib/account-name": await load("../src/lib/account-name.ts"),
+    "@/lib/catalog-locations": { getCatalogLocations: async (type) => globalThis.__catalogLocations?.(type) ?? [] },
     "@/components/workspace/recommended-feed": { RecommendedFeed: "JobsList" },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
+    "@/components/navigation/account-avatar": { ProfileAvatarLink: "ProfileAvatarLink" },
     "@/components/jobs/jobs-search": { JobsSearch: "JobsSearch" },
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },
     "./save-action": action,
     "./load-more-action": continuation,
@@ -86,9 +91,68 @@ async function fixture(request) {
   return { calls, invalidated, save: action.saveOpportunity, visit: async (query = {}) => nodes(await page({ searchParams: Promise.resolve(query) })) };
 }
 
+test("the Jobs header shows the account avatar as the Your profile link at every width, with no text link", async () => {
+  const empty = async () => ({ items: [], total: 0, page: 1, page_size: 20 });
+  for (const [user, email, imageUrl] of [
+    [{ id: "u1", email: "ana@example.invalid", emailAddress: "ana@example.invalid", avatarUrl: "https://lh3.googleusercontent.com/a/ana" }, "ana@example.invalid", "https://lh3.googleusercontent.com/a/ana"],
+    [{ id: "u2", email: "Your account", emailAddress: null, avatarUrl: null }, null, null], // no address: the avatar shows the profile icon, not "Y"
+    [undefined, undefined, undefined],
+  ]) {
+    const tree = await (await fixture(empty, user)).visit();
+    assert.ok(!tree.some((node) => node.type === "Link" && node.props.href === "/profile"), "no separate text link");
+    const avatars = tree.filter((node) => node.type === "ProfileAvatarLink");
+    assert.equal(avatars.length, 1, "one avatar link, desktop and mobile");
+    assert.deepEqual(avatars[0].props, { email, name: null, imageUrl }, "the profile picture, else the initial, from the verified user (no saved name here)");
+    const row = tree.find((node) => node.type === "div" && [node.props.children].flat().some((child) => child?.type === "RelocationToggle"));
+    assert.ok([row.props.children].flat().includes(avatars[0]), "next to Open to internships abroad");
+  }
+});
+
 const queryOf = (href) => Object.fromEntries(new URL(href, "https://fixture.invalid").searchParams);
 const tab = (tree, label) => tree.find((node) => node.type === "Link" && node.props.children === label);
 const list = (tree) => tree.find((node) => node.type === "JobsList")?.props;
+// Minimal stateful useState: call reset() before each render so hooks keep their slots.
+function selectionState() {
+  const slots = [];
+  let cursor = 0;
+  return {
+    useState(initial) {
+      const slot = cursor++;
+      if (!(slot in slots)) slots[slot] = initial;
+      return [slots[slot], (next) => { slots[slot] = typeof next === "function" ? next(slots[slot]) : next; }];
+    },
+    reset() { cursor = 0; },
+  };
+}
+
+/** Minimal document/window for the Jobs panel: keydown listeners, an open-dialog query and the desktop media query. */
+function installDom(t, { desktop = true } = {}) {
+  const listeners = new Set();
+  const state = { desktop, dialogOpen: false };
+  const previous = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = {
+    addEventListener: (type, listener) => { if (type === "keydown") listeners.add(listener); },
+    removeEventListener: (type, listener) => { if (type === "keydown") listeners.delete(listener); },
+    querySelector: (selector) => selector === "dialog[open]" && state.dialogOpen ? {} : null,
+  };
+  globalThis.window = { matchMedia: (query) => { assert.equal(query, "(min-width: 1280px)"); return { matches: state.desktop }; } };
+  t.after(() => { globalThis.document = previous.document; globalThis.window = previous.window; });
+  return {
+    state,
+    get listeners() { return listeners.size; },
+    keydown(key) {
+      const event = { key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      for (const listener of [...listeners]) listener(event);
+      return event;
+    },
+  };
+}
+
+/** A fake list element whose card buttons record focus. */
+function fakeList(ids, focused) {
+  const buttons = ids.map((opportunityId) => ({ dataset: { opportunityId }, closest: () => null, focus(options) { focused.push({ id: opportunityId, options }); } }));
+  return { querySelectorAll: (selector) => { assert.equal(selector, "[data-opportunity-id]"); return buttons; } };
+}
 
 async function searchFixture(initial) {
   const history = [];
@@ -106,13 +170,14 @@ async function searchFixture(initial) {
     },
     "react/jsx-runtime": runtime, "next/navigation": { useRouter: () => ({ push: (url) => history.push(url) }) },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/drawer": { Drawer: "Drawer" },
-    "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/input": { Input: "Input" },
-    "@/components/ui/select": { Select: "Select" },
+    "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
+    "@/components/ui/select": { Select: "Select" }, "./location-combobox": { LocationCombobox: "LocationCombobox" },
+    "@/components/ui/search-bar": await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } }),
   });
   function render(props = initial) {
     id = 0;
     cursor = 0;
-    return nodes(JobsSearch({ navigationKey: "/jobs", ...props }));
+    return nodes(expand(JobsSearch({ navigationKey: "/jobs", ...props })));
   }
   const input = () => render().find((node) => node.props.role === "combobox").props;
   return { history, render, input };
@@ -128,7 +193,7 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
   const extra = { work_model: "remote", schedule: "part_time", field: "data", posted_within: "7", no_experience: "true" };
   const page = await app.visit({ q: "python", ...live, ...extra, posted_after: "2026-11-01", industry_id: "unknown", work_model_legacy: "x" });
   const search = page.find((node) => node.type === "JobsSearch").props;
-  assert.deepEqual(search.applied, { ...live, ...extra });
+  assert.deepEqual(search.applied, { ...live, ...extra, include_ineligible: "" });
   const request = queryOf(app.calls.find(([path]) => path.includes("opportunities/recommended?"))[0]);
   assert.deepEqual(request, { ...live, ...extra, opportunity_type: "internship", is_active: "true", page: "1", page_size: "12", search: "python" });
   // Sorting travels the same way, and the selector keeps the other parameters.
@@ -142,7 +207,7 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
   // Invalid values never reach the API.
   const bad = await app.visit({ work_model: "office", schedule: "weekends", field: "law", posted_within: "2", no_experience: "yes" });
   assert.deepEqual(bad.find((node) => node.type === "JobsSearch").props.applied,
-    { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" });
+    { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" });
 
   const box = await searchFixture({ ...search, applied: { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" } });
   const trigger = () => box.render().find((node) => node.props["aria-haspopup"] === "dialog");
@@ -163,23 +228,58 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
 });
 
 
-test("All opportunities asks the API for ineligible postings and survives search changes", async () => {
+test("not-eligible roles are a Filters checkbox, not a link beside Sort by; old URLs keep working", async () => {
   const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : { items: [], page_size: 12, total: 0 });
-  const link = (page) => page.find((node) => node.type === "Link" && /^(All opportunities|Only my matches)$/.test(String(node.props.children))).props;
+  const note = (page) => page.find((node) => node.type === "p" && node.props.className === "metadata-text").props.children;
   const off = await app.visit({ q: "python" });
   assert.equal(queryOf(app.calls.at(-1)[0]).include_ineligible, undefined);
-  assert.equal(link(off).children, "All opportunities");
-  assert.equal(new URL(link(off).href, "http://x").searchParams.get("include_ineligible"), "true");
-  const on = await app.visit({ q: "python", include_ineligible: "true" });
+  assert.ok(!off.some((node) => node.type === "Link" && /^(All opportunities|Only my matches)$/.test(String(node.props.children))), "no list-mode link next to Sort by");
+  assert.equal(note(off), "Ranked across all matching opportunities.");
+  // An existing URL still turns it on, and the API still gets the same parameter.
+  const on = await app.visit({ q: "python", include_ineligible: "true", sort: "deadline" });
   assert.equal(queryOf(app.calls.filter(([path]) => path.includes("recommended?")).at(-1)[0]).include_ineligible, "true");
-  assert.equal(link(on).children, "Only my matches");
-  assert.equal(new URL(link(on).href, "http://x").searchParams.get("include_ineligible"), null);
   const search = on.find((node) => node.type === "JobsSearch").props;
-  const box = await searchFixture(search);
-  box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
-  const drawer = box.render().find((node) => node.type === "Drawer").props.children;
-  drawer.props.onSubmit(submit);
-  assert.equal(queryOf(box.history.at(-1)).include_ineligible, "true");
+  assert.equal(search.applied.include_ineligible, "true");
+  assert.equal(search.sort, "deadline");
+  assert.equal(note(on), "Closing soonest first. Includes roles you're not eligible for.", "a chosen sort mixes them in, so it does not say listed last");
+  const ranked = await app.visit({ include_ineligible: "true" });
+  assert.equal(note(ranked), "Includes roles you're not eligible for, listed last.");
+  assert.ok(!ranked.some((node) => node.type === "Link" && /^(All opportunities|Only my matches)$/.test(String(node.props.children))));
+});
+
+test("the eligibility checkbox applies with the search, filters and sort, shows as a removable chip and clears with the rest", async () => {
+  const none = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
+  const box = await searchFixture({ search: "python", sort: "recent", applied: { ...none, work_model: "remote" } });
+  const trigger = () => box.render().find((node) => node.props["aria-haspopup"] === "dialog");
+  const drawer = () => box.render().find((node) => node.type === "Drawer");
+  const label = (node) => [node.props.children].flat(Infinity).filter((part) => typeof part === "string").join("").trim();
+  const checkbox = () => {
+    const holder = nodes(drawer().props.children).find((node) => node.type === "label" && label(node) === "Include roles I'm not eligible for");
+    return nodes(holder).find((node) => node.type === "input").props;
+  };
+  trigger().props.onClick();
+  const hint = nodes(drawer().props.children).find((node) => node.props?.id === checkbox()["aria-describedby"]);
+  assert.equal(hint.props.children, "Shown last when sorted by best match.");
+  assert.equal(checkbox().type, "checkbox");
+  assert.equal(checkbox().checked, false);
+  checkbox().onChange({ target: { checked: true } });
+  drawer().props.children.props.onSubmit(submit);
+  assert.deepEqual(queryOf(box.history.at(-1)), { q: "python", work_model: "remote", include_ineligible: "true", sort: "recent" });
+
+  const chips = await searchFixture({ search: "python", sort: "recent", applied: { ...none, work_model: "remote", include_ineligible: "true" } });
+  const count = chips.render().find((node) => node.props["aria-haspopup"] === "dialog").props.children.flat().join("");
+  assert.ok(count.includes(" (2)"), "counted on the Filters button");
+  chips.render().find((node) => node.props["aria-label"] === "Remove filter: Including roles you're not eligible for").props.onClick();
+  assert.deepEqual(queryOf(chips.history.at(-1)), { q: "python", work_model: "remote", sort: "recent" });
+  // Clear filters drops it with the other filters but keeps the keyword and the order.
+  chips.render().find((node) => node.type === "Button" && node.props.children === "Clear filters").props.onClick();
+  assert.deepEqual(queryOf(chips.history.at(-1)), { q: "python", sort: "recent" });
+  chips.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
+  const footer = nodes(chips.render().find((node) => node.type === "Drawer").props.footer);
+  footer.find((node) => node.type === "Button" && node.props.children === "Clear filters").props.onClick();
+  const reopened = nodes(chips.render().find((node) => node.type === "Drawer").props.children);
+  const box2 = reopened.find((node) => node.type === "input" && node.props["aria-describedby"]);
+  assert.equal(box2.props.checked, false, "the drawer's Clear filters unticks it too");
 });
 
 
@@ -230,12 +330,12 @@ test("drawer drafts are discarded on close and academic selections submit distin
   assert.deepEqual(nodes(study).filter((node) => node.type === "option").slice(1, 7).map((node) => node.props.children), [
     "Undergraduate first year", "Undergraduate second year", "Undergraduate third year", "Undergraduate fourth year", "Master’s first year", "Master’s second year",
   ]);
-  field("Input").props.onChange(change("Paris"));
+  field("LocationCombobox").props.onChange("Paris");
   field("Select").props.onChange(change("master:1"));
   assert.deepEqual(box.history, []);
   drawer().onClose();
   trigger().props.onClick();
-  assert.equal(field("Input").props.value, "Berlin");
+  assert.equal(field("LocationCombobox").props.value, "Berlin");
   assert.equal(field("Select").props.value, "bachelor:1");
   drawer().children.props.onSubmit(submit);
   trigger().props.onClick();
@@ -304,7 +404,7 @@ test("Jobs links preserve q/page across views and Recommended ignores legacy typ
     opportunity_type: "internship", is_active: "true", page: "3", page_size: "12", search: "C++ & Python", ...filters,
   });
   const discovery = recommended.find((node) => node.type === "JobsSearch").props;
-  assert.deepEqual(discovery.applied, { ...filters, work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" });
+  assert.deepEqual(discovery.applied, { ...filters, work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" });
   assert.equal(discovery.search, search);
   app.calls.length = 0;
   const savedQuery = queryOf(tab(recommended, "Saved").props.href);
@@ -427,26 +527,24 @@ test("unconfirmed saves remain retryable, including failed conflict reconciliati
 
 test("the card shows pending, blocks repeated clicks, and only displays the confirmed status", async () => {
   let transition;
-  let states = {};
+  const hooks = selectionState();
   const lock = { current: new Set() };
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
     react: {
       useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
-      useState: (initial) => initial && typeof initial === "object"
-        ? [states, (update) => { states = update(states); }]
-        : [initial, () => {}],
-      useRef: () => lock,
+      useState: hooks.useState,
+      useRef: (initial) => initial instanceof Set ? lock : { current: initial },
       useEffect: () => {},
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: () => ({}), postedAgo: (value) => value === "2026-11-10T00:00:00" ? "26 days ago" : undefined },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: () => ({}), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/jobs/match-score": { MatchScore: "MatchScore" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
     "@/components/jobs/opportunity-details": detailUi, "next/link": { default: "Link" },
     "@/components/jobs/opportunity-detail-view": detailView,
-    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
   });
   let complete;
   let attempts = 0;
@@ -455,8 +553,13 @@ test("the card shows pending, blocks repeated clicks, and only displays the conf
     attempts += 1;
     return new Promise((resolve) => { complete = resolve; });
   };
+  const renderJobs = () => {
+    hooks.reset();
+    return nodes(RecommendedJobs({ items: [{ opportunity, match: null, status: applications[0]?.status }], applications, saveAction }));
+  };
+  renderJobs().find((node) => node.type === "JobCard").props.onSelect();
   const render = (detail = false) => {
-    const tree = nodes(RecommendedJobs({ items: [{ opportunity, match: null, status: applications[0]?.status }], applications, saveAction }));
+    const tree = renderJobs();
     const control = detail
       ? tree.find((node) => node.type === detailView.OpportunityDetailView).props.saveControl
       : tree.find((node) => node.type === "JobCard").props.action;
@@ -504,20 +607,21 @@ test("Recommended preserves API ranking even when a later card has a higher scor
 });
 
 test("cards omit unknown metadata and keep official links, selection and Save independent", async () => {
+  const hooks = selectionState();
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
-    react: { useSyncExternalStore: (_subscribe, snapshot) => snapshot(), useState: (value) => [value, () => {}], useEffect: () => {}, useRef: (current) => ({ current }) },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": {
-      opportunitySummary: (job) => ({ title: job.title, company: "Fixture" }), opportunityTypeLabel: (type) => type,
-      postedAgo: (value) => value === "2026-11-10T00:00:00" ? "26 days ago" : undefined,
+    react: { useSyncExternalStore: (_subscribe, snapshot) => snapshot(), useState: hooks.useState, useEffect: () => {}, useRef: (current) => ({ current }) },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": {
+      NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ title: job.title, company: "Fixture" }), opportunityTypeLabel: (type) => type,
+      postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined,
     },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/jobs/match-score": { MatchScore: "MatchScore" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
     "@/components/jobs/opportunity-details": detailUi, "next/link": { default: "Link" },
     "@/components/jobs/opportunity-detail-view": detailView,
-    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
   });
   const saveAction = () => { throw new Error("Rendering a link must not save"); };
   const listings = [
@@ -527,8 +631,12 @@ test("cards omit unknown metadata and keep official links, selection and Save in
   ];
   const context = "view=applied&q=robotics&location=Berlin&degree_level=master&study_year=1&page=2";
   const logoFixture = "/company-logos/example.png";
-  const trackedTree = nodes(RecommendedJobs({ items: [{ ...listings[2], companyLogoUrl: logoFixture }], detailContext: context,
-    children: jsx("h1", { children: "Search this catalog" }) }));
+  const trackedProps = { items: [{ ...listings[2], companyLogoUrl: logoFixture }], detailContext: context,
+    children: jsx("h1", { children: "Search this catalog" }) };
+  hooks.reset();
+  nodes(RecommendedJobs(trackedProps)).find((node) => node.type === "JobCard").props.onSelect();
+  hooks.reset();
+  const trackedTree = nodes(RecommendedJobs(trackedProps));
   assert.ok(trackedTree.findIndex(node => node.type === "h1") >= 0);
   assert.ok(trackedTree.findIndex(node => node.type === "h1") < trackedTree.findIndex(node => node.type === "JobCard"));
   assert.equal(trackedTree.find((node) => node.type === "JobCard").props.job.companyLogoUrl, logoFixture);
@@ -540,15 +648,16 @@ test("cards omit unknown metadata and keep official links, selection and Save in
     assert.equal(link.props.href, "/opportunities/tracked?" + context);
     assert.deepEqual(brief.find((node) => node.type === "CompanyAvatar").props, { companyName: undefined, initials: "–", logoUrl: logoFixture });
   }
+  hooks.reset();
   const [known, unknown, tracked] = nodes(RecommendedJobs({ items: listings, saveAction }))
     .filter((node) => node.type === "JobCard").map((node) => node.props);
   assert.deepEqual(known.metadata, [
     { label: "Deadline", value: "20/12/2026" },
-    { label: "Posted", value: "26 days ago" },
+    { label: "Published", value: "Posted 26 days ago", hideLabel: true },
     { label: "Degree level", value: "Bachelor’s or master’s" },
     { label: "Study year", value: "2, 3" },
   ]);
-  assert.deepEqual(unknown.metadata, []);
+  assert.deepEqual(unknown.metadata, [{ label: "Deadline", value: "No deadline stated", muted: true }], "a missing deadline is stated, other unknown fields are left out");
   assert.equal(unknown.officialUrl, null);
   assert.equal(tracked.officialUrl, null);
   assert.equal(tracked.job.initials, "–");
@@ -556,7 +665,7 @@ test("cards omit unknown metadata and keep official links, selection and Save in
   assert.equal(typeof known.action.props.onSave, "function");
 
   const { JobCard } = await load("../src/components/jobs/job-card.tsx", {
-    "react/jsx-runtime": runtime, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "react/jsx-runtime": runtime, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "./opportunity-card-content": { OpportunityCardContent: "Content", opportunityCardClasses: () => "group relative" },
   });
   let selections = 0;
@@ -621,8 +730,8 @@ test("company avatars keep a fixed frame, reject unsupported URLs and recover wh
 
 test("compact cards retain long metadata, meaningful eligibility and top-row actions", async () => {
   const { OpportunityCardContent, opportunityCardClasses } = await load("../src/components/jobs/opportunity-card-content.tsx", {
-    "./match-requirements": { MatchChips: "MatchChips" },
-    "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/button": { Button: "Button" },
+    "./match-requirements": { MatchChips: "MatchChips" }, "next/link": { default: "Link" },
+    "react/jsx-runtime": runtime, "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/button": { Button: "Button" },
     "./company-mark": { CompanyMark: "CompanyMark" }, "./company-avatar": { CompanyAvatar: "CompanyAvatar" },
     "./eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "./match-score": { MatchScore: "MatchScore" },
     "@/lib/job-description": await load("../src/lib/job-description.ts"),
@@ -634,7 +743,13 @@ test("compact cards retain long metadata, meaningful eligibility and top-row act
   const compact = nodes(OpportunityCardContent({ job, density: "compact", action }));
   assert.deepEqual(compact.find((node) => node.type === "CompanyAvatar").props,
     { companyName: job.company, initials: "QU", logoUrl: job.companyLogoUrl, size: "sm" });
-  assert.ok(compact.some((node) => node.props.children === job.company));
+  // The company name renders through the CompanyName helper: plain text without a company page, a link with one.
+  const company = compact.find((node) => typeof node.type === "function" && node.props.job === job);
+  assert.equal(company.type(company.props).props.children, job.company);
+  assert.equal(company.type(company.props).type, "span");
+  const linked = company.type({ ...company.props, job: { ...job, companyHref: "/jobs/companies/acme" } });
+  assert.deepEqual([linked.type, linked.props.href, linked.props.children], ["Link", "/jobs/companies/acme", job.company]);
+  assert.match(linked.props.className, /relative z-10/, "above the card's cover button");
   assert.ok(compact.some((node) => node.props.children === location));
   assert.equal(compact.find((node) => node.type === "MatchScore").props.score, 84);
   assert.ok(compact.findIndex((node) => node.type === "TrackerBadge") < compact.findIndex((node) => node.type === "EligibilityBadge"));
@@ -653,7 +768,7 @@ test("compact cards retain long metadata, meaningful eligibility and top-row act
 async function detailPage(requireCompletedAccount) {
   const { default: render } = await load("../src/app/(workspace)/opportunities/[id]/page.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": { requireCompletedAccount },
-    "@/components/jobs/opportunity-detail-view": detailView, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/jobs/opportunity-detail-view": detailView, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/workspace/recommended-jobs": { StandaloneOpportunitySave: "StandaloneOpportunitySave" },
     "@/app/(workspace)/jobs/save-action": { saveOpportunity() {} },
     "@/lib/api/opportunity-assessment": assessmentApi,
@@ -733,6 +848,45 @@ test("detail Save appears in the header while the official link stays in the foo
   assert.ok(!nodes(tree.find((node) => node.type === "footer")).some((node) => node.type === "SaveMarker"));
 });
 
+test("detail Application deadline shows the date as before, or No deadline stated in muted text (Jobs panel and /explore/[id])", () => {
+  const deadlineValue = (props) => {
+    const tree = nodes(detailView.OpportunityDetailView({ assessment: null, ...props }));
+    assert.ok(tree.some((node) => node.props.children === "At a glance"), "the facts section is always shown");
+    const fact = tree.find((node) => node.type === "div" && nodes(node).some((child) => child.type === "dt" && child.props.children === "Application deadline"));
+    return nodes(fact).find((node) => node.type === "dd");
+  };
+  for (const standalone of [false, true]) {
+    const props = standalone ? { standalone, guestActions: jsx("GuestActions", {}) } : {};
+    const dated = deadlineValue({ ...props, opportunity: { ...opportunity, deadline: "2027-01-31T00:00:00" } });
+    const time = nodes(dated).find((node) => node.type === "time");
+    assert.deepEqual(time.props, { dateTime: "2027-01-31", children: "31/01/2027" }, "same date element as before");
+    assert.ok(!nodes(dated).some((node) => node.props.children === "No deadline stated"));
+    for (const deadline of [null, undefined, "not a date"]) {
+      const missing = deadlineValue({ ...props, opportunity: { ...opportunity, deadline } });
+      const label = nodes(missing).find((node) => node.props.children === "No deadline stated");
+      assert.equal(label.props.className, "text-muted");
+      assert.ok(!nodes(missing).some((node) => node.type === "time"), "no date element for a missing deadline");
+      assert.ok(nodes(missing).some((node) => node.type === "Icon" && node.props.name === "calendar"), "keeps the calendar icon");
+    }
+  }
+});
+
+test("detail Published shows the exact date, or Hiring all year round past the threshold", () => {
+  const published = (posted_at) => {
+    const tree = nodes(detailView.OpportunityDetailView({ opportunity: { ...opportunity, posted_at }, assessment: null }));
+    const term = tree.find((node) => node.type === "dt" && node.props.children === "Published");
+    return term && { term, value: nodes(tree[tree.indexOf(term) + 1]).find((node) => node.type === "span").props.children };
+  };
+  const day = 86_400_000;
+  const recent = published(new Date(Date.now() - 182 * day).toISOString());
+  assert.match(recent.value, /^\d{2}\/\d{2}\/\d{4}$/, "recent postings keep the exact date");
+  assert.equal(recent.term.props.className, "metadata-text", "the Published term stays visible next to a date");
+  const old = published(new Date(Date.now() - 184 * day).toISOString());
+  assert.equal(old.value, "Hiring all year round");
+  assert.equal(old.term.props.className, "sr-only", "never shows 'Published Hiring all year round'");
+  assert.equal(published(null), undefined, "unknown dates are omitted");
+});
+
 test("the detail overview preserves a zero match and distinguishes unavailable from loading", () => {
   const overview = (assessment) => {
     const tree = nodes(detailView.OpportunityDetailView({ opportunity: { ...opportunity, skills: [] }, assessment, standalone: true }));
@@ -772,7 +926,8 @@ test("a failed request leaves the other Copilot evaluation available", async () 
   }
 });
 
-test("a late catalog response never replaces the selected Saved or Applied listing", async () => {
+test("a late catalog response never replaces the selected Saved or Applied listing", async (t) => {
+  installDom(t);
   const states = [], effects = [];
   let stateIndex, effectIndex;
   const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
@@ -793,10 +948,10 @@ test("a late catalog response never replaces the selected Saved or Applied listi
         }
       },
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
-    "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedAgo: (value) => value === "2026-11-10T00:00:00" ? "26 days ago" : undefined },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
   });
   const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002", url: "https://example.invalid/second" };
@@ -817,6 +972,9 @@ test("a late catalog response never replaces the selected Saved or Applied listi
     assert.equal(views.length, 2);
     return views.map(({ type, props }) => nodes(type(props)));
   }
+  const initial = render();
+  assert.deepEqual([...requests.keys()], [], "nothing is loaded before a card is chosen");
+  select(initial, id);
   const first = render();
   assert.deepEqual([...requests.keys()], [id]);
   select(first, second.id);
@@ -844,6 +1002,244 @@ test("a late catalog response never replaces the selected Saved or Applied listi
     assert.ok(tab(tree, "View full details"));
     assert.ok(tree.some((node) => node.props.children === "The official listing could not be loaded. Open full details to try again."));
   }
+});
+
+test("nothing is selected on load; details open only after a card is clicked", async (t) => {
+  installDom(t);
+  const hooks = selectionState();
+  const effects = [];
+  let effectIndex;
+  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
+    react: {
+      useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+      useRef: (current) => ({ current }),
+      useState: hooks.useState,
+      useEffect(run, deps) {
+        const index = effectIndex++;
+        const old = effects[index];
+        if (!old || deps.some((value, i) => value !== old.deps[i])) {
+          old?.cleanup?.();
+          effects[index] = { deps, cleanup: run() };
+        }
+      },
+    },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
+    "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
+  });
+  const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002" };
+  const tracked = row("saved", { ...opportunity, id: "00000000-0000-4000-8000-000000000003" }).opportunity;
+  let items = [{ opportunity, match: null }, { opportunity: second, match: null }, { opportunity: tracked, status: "saved", match: null }];
+  const assessed = [], catalogued = [];
+  const loadAssessment = async (jobId) => { assessed.push(jobId); return { match: null, eligibility: null }; };
+  const loadCatalog = async (jobId) => { catalogued.push(jobId); return null; };
+  const render = () => {
+    hooks.reset();
+    effectIndex = 0;
+    return nodes(RecommendedJobs({ items, loadAssessment, loadCatalog }));
+  };
+  const views = (tree) => tree.filter((node) => node.type === detailView.OpportunityDetailView);
+  const panel = (tree) => tree.find((node) => node.props["aria-label"] === "Selected opportunity");
+  const drawer = (tree) => tree.find((node) => node.type === "Drawer");
+  const layout = (tree) => tree.find((node) => node.type === "div" && node.props.children?.[0]?.props?.["aria-label"] === "Recommended opportunities");
+  const placeholder = (tree) => tree.some((node) => node.props.children === "Select an opportunity to see its details");
+
+  const initial = render();
+  assert.equal(initial.filter((node) => node.type === "JobCard").length, 3, "the list still renders with no selection");
+  assert.ok(initial.filter((node) => node.type === "JobCard").every((node) => !node.props.selected));
+  assert.equal(views(initial).length, 0);
+  assert.equal(panel(initial).props.hidden, true, "no detail panel before a card is chosen");
+  assert.ok(!/xl:flex/.test(panel(initial).props.className));
+  assert.equal(nodes(panel(initial)).length, 1, "the hidden panel is empty");
+  assert.ok(!placeholder(initial), "no placeholder message");
+  assert.match(layout(initial).props.className, /xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,0fr\)\] xl:gap-x-0/, "the list takes the full width");
+  assert.equal(drawer(initial).props.open, false, "the mobile drawer stays closed");
+  assert.deepEqual(assessed, []);
+  assert.deepEqual(catalogued, []);
+
+  initial.find((node) => node.type === "JobCard" && node.props.job.id === second.id).props.onSelect();
+  const chosen = render();
+  assert.equal(views(chosen).length, 2, "desktop panel and mobile drawer show the clicked card");
+  assert.ok(views(chosen).every(({ props }) => props.opportunity.id === second.id));
+  assert.equal(panel(chosen).props.hidden, false);
+  assert.match(panel(chosen).props.className, /xl:flex/, "the panel appears on desktop");
+  assert.match(layout(chosen).props.className, /xl:grid-cols-\[minmax\(0,0\.95fr\)_minmax\(0,1\.05fr\)\] xl:gap-x-6/, "the list narrows");
+  assert.equal(views(chosen).find((view) => nodes(panel(chosen)).includes(view)).props.onClose instanceof Function, true, "the desktop panel has a Close button");
+  assert.equal(drawer(chosen).props.open, true);
+  assert.deepEqual(chosen.filter((node) => node.type === "JobCard" && node.props.selected).map((node) => node.props.job.id), [second.id]);
+  assert.deepEqual(assessed, [second.id]);
+  assert.deepEqual(catalogued, [], "listings with a URL do not need the catalog");
+
+  chosen.find((node) => node.type === "JobCard" && node.props.job.id === tracked.id).props.onSelect();
+  render();
+  assert.deepEqual(catalogued, [tracked.id], "tracked summaries load the catalog only once picked");
+
+  items = [{ opportunity, match: null }];
+  const replaced = render();
+  assert.equal(views(replaced).length, 0, "a selection that left the list does not fall back to the first card");
+  assert.equal(panel(replaced).props.hidden, true);
+  assert.ok(!placeholder(replaced));
+  assert.equal(drawer(replaced).props.open, false);
+
+  items = [];
+  hooks.reset();
+  effectIndex = 0;
+  assert.equal(RecommendedJobs({ items, loadAssessment, loadCatalog }), null);
+});
+
+async function detailPanelHarness() {
+  const hooks = selectionState();
+  const effects = [];
+  let effectIndex;
+  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
+    react: {
+      useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+      useRef: (current) => ({ current }),
+      useState: hooks.useState,
+      useEffect(run, deps) {
+        const index = effectIndex++;
+        const old = effects[index];
+        if (!old || deps.some((value, i) => value !== old.deps[i])) {
+          old?.cleanup?.();
+          effects[index] = { deps, cleanup: run() };
+        }
+      },
+    },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
+    "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
+  });
+  const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002" };
+  const items = [{ opportunity, match: null }, { opportunity: second, match: null }];
+  const focused = [];
+  const loadAssessment = async () => ({ match: null, eligibility: null });
+  const render = () => {
+    hooks.reset();
+    effectIndex = 0;
+    const tree = nodes(RecommendedJobs({ items, loadAssessment, loadCatalog: async () => null }));
+    const list = tree.find((node) => node.props["aria-label"] === "Recommended opportunities");
+    list.props.ref.current = fakeList(items.map((item) => item.opportunity.id), focused);
+    return tree;
+  };
+  const panel = (tree) => tree.find((node) => node.props["aria-label"] === "Selected opportunity");
+  const layout = (tree) => tree.find((node) => node.type === "div" && node.props.children?.[0]?.props?.["aria-label"] === "Recommended opportunities");
+  const card = (tree, jobId) => tree.find((node) => node.type === "JobCard" && node.props.job.id === jobId);
+  const isOpen = (tree) => {
+    const open = panel(tree).props.hidden === false;
+    assert.equal(/xl:flex/.test(panel(tree).props.className), open);
+    assert.equal(/xl:grid-cols-\[minmax\(0,0\.95fr\)_minmax\(0,1\.05fr\)\]/.test(layout(tree).props.className), open, "list width follows the panel");
+    assert.equal(/xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,0fr\)\]/.test(layout(tree).props.className), !open);
+    return open;
+  };
+  return { render, panel, layout, card, isOpen, focused, second };
+}
+
+test("Close, Escape and a second click close the desktop panel, restore the full width and return focus to the card", async (t) => {
+  const dom = installDom(t);
+  const { render, panel, layout, card, isOpen, focused, second } = await detailPanelHarness();
+  assert.match(layout(render()).props.className, /motion-safe:transition-\[grid-template-columns,column-gap\] motion-safe:duration-200/, "a short width transition, only when motion is allowed");
+  assert.ok(!/(?<!motion-safe:)transition|duration/.test(layout(render()).props.className.replace(/motion-safe:\S+/g, "")));
+  assert.equal(dom.listeners, 0, "Escape is not handled while nothing is open");
+
+  // Close button
+  card(render(), second.id).props.onSelect();
+  let tree = render();
+  assert.equal(isOpen(tree), true);
+  assert.equal(card(tree, second.id).props.selected, true, "the chosen card stays marked while the panel is open");
+  assert.equal(dom.listeners, 1);
+  const view = nodes(panel(tree)).find((node) => node.type === "OpportunityDetailView");
+  view.props.onClose();
+  tree = render();
+  assert.equal(isOpen(tree), false, "Close restores the full-width list");
+  assert.ok(tree.filter((node) => node.type === "JobCard").every((node) => !node.props.selected));
+  assert.equal(tree.find((node) => node.type === "Drawer").props.open, false);
+  assert.deepEqual(focused, [{ id: second.id, options: { preventScroll: true } }], "focus returns to the card that opened the panel");
+  assert.equal(dom.listeners, 0, "the Escape listener is removed");
+
+  // Escape
+  card(tree, id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), true);
+  assert.equal(dom.keydown("Enter").defaultPrevented, false, "other keys are ignored");
+  dom.state.dialogOpen = true;
+  assert.equal(dom.keydown("Escape").defaultPrevented, false, "an open dialog handles its own Escape");
+  dom.state.dialogOpen = false;
+  assert.equal(dom.keydown("Escape").defaultPrevented, true);
+  tree = render();
+  assert.equal(isOpen(tree), false, "Escape restores the full-width list");
+  assert.deepEqual(focused.at(-1), { id, options: { preventScroll: true } });
+
+  // Second click on the selected card
+  card(tree, second.id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), true);
+  card(tree, second.id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), false, "clicking the selected card again closes the panel");
+  assert.deepEqual(focused.at(-1), { id: second.id, options: { preventScroll: true } });
+
+  // Switching cards keeps the panel open
+  card(tree, id).props.onSelect();
+  card(render(), second.id).props.onSelect();
+  tree = render();
+  assert.equal(isOpen(tree), true);
+  assert.deepEqual(tree.filter((node) => node.type === "JobCard" && node.props.selected).map((node) => node.props.job.id), [second.id]);
+});
+
+test("the mobile drawer keeps its Close and clears the selection; at desktop width it hands over to the panel", async (t) => {
+  const dom = installDom(t, { desktop: false });
+  const { render, card, isOpen, focused, second } = await detailPanelHarness();
+  card(render(), second.id).props.onSelect();
+  let tree = render();
+  const drawer = tree.find((node) => node.type === "Drawer");
+  assert.equal(drawer.props.open, true);
+  assert.equal(drawer.props.closeAt, "(min-width: 1280px)");
+  assert.equal(drawer.props.title, "Opportunity details", "the Drawer renders its own Close button and handles Escape");
+  assert.equal(dom.keydown("Escape").defaultPrevented, false, "the page listener leaves mobile Escape to the drawer");
+  drawer.props.onClose();
+  tree = render();
+  assert.equal(tree.find((node) => node.type === "Drawer").props.open, false);
+  assert.ok(tree.filter((node) => node.type === "JobCard").every((node) => !node.props.selected), "closing on mobile clears the selection");
+  assert.equal(isOpen(tree), false);
+  assert.deepEqual(focused, [], "the Drawer restores focus itself");
+
+  dom.state.desktop = true;
+  card(tree, id).props.onSelect();
+  tree = render();
+  tree.find((node) => node.type === "Drawer").props.onClose();
+  tree = render();
+  assert.equal(tree.find((node) => node.type === "Drawer").props.open, false, "the drawer closes at desktop width");
+  assert.equal(isOpen(tree), true, "and the desktop panel keeps the selection");
+});
+
+test("opening and closing the panel keeps the clicked card in place on screen", async (t) => {
+  installDom(t);
+  const frames = [];
+  const previous = { raf: globalThis.requestAnimationFrame };
+  globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+  t.after(() => { globalThis.requestAnimationFrame = previous.raf; });
+  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
+    react: { useSyncExternalStore: (_s, snapshot) => snapshot(), useRef: (current) => ({ current }), useState: selectionState().useState, useEffect() {} },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"),
+    "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: () => undefined },
+    "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
+    "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": { OpportunityDetailView: "OpportunityDetailView", opportunityDisplayDate: () => undefined },
+  });
+  const scroller = { scrollTop: 500, scrollHeight: 4000, clientHeight: 800 };
+  let top = 300;
+  const button = { dataset: { opportunityId: id }, isConnected: true, closest: (selector) => selector === "main" ? scroller : null, getBoundingClientRect: () => ({ top }), focus() {} };
+  const tree = nodes(RecommendedJobs({ items: [{ opportunity, match: null }], loadAssessment: async () => ({ match: null, eligibility: null }) }));
+  tree.find((node) => node.props["aria-label"] === "Recommended opportunities").props.ref.current = { querySelectorAll: () => [button] };
+  tree.find((node) => node.type === "JobCard").props.onSelect();
+  top = 340; // the list narrowed and the card moved down
+  frames.shift()();
+  assert.equal(scroller.scrollTop, 540, "the scroll follows the card so it stays where it was");
+  assert.equal(frames.length, 1, "keeps following during the width transition");
 });
 
 test("the flag gates profile skills reads across Recommended, Saved and Applied", async (t) => {
@@ -990,8 +1386,8 @@ test("Match Score uses the final backend value and separates fit, gaps, points a
   assert.ok(capped.some((node) => node.type === "p" && [node.props.children].flat().join("") === cap + ", so the score is slightly lower."));
   assert.ok(capped.some((node) => node.type === "summary" && node.props.children === "Score breakdown"));
   assert.deepEqual(capped.filter((node) => node.type === "li").map((node) => node.props.children), [...positive, gap]);
-  assert.deepEqual(capped.filter((node) => node.type === "dd").map((node) => node.props.children),
-    ["30 points", "25 points", "0 points"]); // interests no longer count toward the score
+  assert.deepEqual(capped.filter((node) => node.type === "dd" && typeof node.props.children === "string").map((node) => node.props.children),
+    ["30 points", "25 points", "0 points"]); // breakdown values only (the At a glance deadline is not a score); interests no longer count toward the score
   assert.ok(!text(capped, "AI similarity"));
 
   // Current API: the requirement checks replace the reason lists and the breakdown.
@@ -1015,7 +1411,7 @@ test("Match Score uses the final backend value and separates fit, gaps, points a
   const evaluated = render({ score: 12, components: { skills: 12, ai: 0 },
     reasons: ["AI similarity: 0.00 (embeddings)"] });
   assert.ok(text(evaluated, "AI similarity"));
-  assert.deepEqual(evaluated.filter((node) => node.type === "dd").map((node) => node.props.children),
+  assert.deepEqual(evaluated.filter((node) => node.type === "dd" && typeof node.props.children === "string").map((node) => node.props.children),
     ["12 points", "0 points"]);
   assert.ok(text(evaluated, "No positive match reasons were provided for this opportunity."));
 });
@@ -1083,10 +1479,10 @@ test("switching cards scopes both Copilot surfaces and ignores the earlier in-fl
         }
       },
     },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { opportunitySummary: (job) => ({ id: job.id }), postedAgo: (value) => value === "2026-11-10T00:00:00" ? "26 days ago" : undefined },
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "react/jsx-runtime": runtime, "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunitySummary: (job) => ({ id: job.id }), postedLabel: (value) => value === "2026-11-10T00:00:00" ? "Posted 26 days ago" : undefined },
     "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
     "@/components/jobs/job-card": { JobCard: "JobCard" }, "@/components/ui/badge": { Badge: "Badge" },
-    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
     "@/components/jobs/opportunity-details": detailUi, "@/components/jobs/opportunity-detail-view": detailView,
   });
   const second = { ...opportunity, id: "00000000-0000-4000-8000-000000000002", title: "Second role" };
@@ -1108,6 +1504,7 @@ test("switching cards scopes both Copilot surfaces and ignores the earlier in-fl
     }
     return tree;
   }
+  render().find((node) => node.type === "JobCard" && node.props.job.id === id).props.onSelect();
   const first = render();
   first.find((node) => node.type === "JobCard" && node.props.job.id === second.id).props.onSelect();
   const pending = render().filter((node) => node.type === detailView.OpportunityDetailView);

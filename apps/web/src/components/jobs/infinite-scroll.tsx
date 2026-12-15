@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 
 export type InfinitePage<T> = { items: T[]; page: number; page_size: number; total: number };
@@ -63,13 +63,31 @@ export function useInfiniteList<T>(initialItems: T[], pagination: Pagination | u
   return { items, loading, error, hasMore, loadNext };
 }
 
+const noSubscription = () => () => {};
+/** Whether this browser can load the next page on scroll; the server assumes it can. */
+const canObserve = () => typeof IntersectionObserver !== "undefined";
+
+/** A small arc that turns while the next page loads; it stays still when the visitor prefers reduced motion. */
+function Spinner() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 text-primary motion-safe:animate-spin" fill="none">
+    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+    <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+  </svg>;
+}
+
+/**
+ * Loads the next page on its own as the visitor scrolls near the end of the list: no button
+ * while it works, only a status line. A "Try again" button appears after an error, and a
+ * "Load more opportunities" button stays as the fallback where IntersectionObserver is missing.
+ */
 export function InfiniteScrollTrigger({ loading, error, hasMore, loadNext }: {
   loading: boolean; error: boolean; hasMore: boolean; loadNext: () => Promise<void>;
 }) {
   const target = useRef<HTMLDivElement>(null);
+  const observable = useSyncExternalStore(noSubscription, canObserve, () => true);
   useEffect(() => {
     const element = target.current;
-    if (!element || loading || error || !hasMore || typeof IntersectionObserver === "undefined") return;
+    if (!element || loading || error || !hasMore || !observable) return;
     const main = element.closest("main");
     const root = main && /auto|scroll/.test(getComputedStyle(main).overflowY) ? main : null;
     let active = true;
@@ -78,15 +96,17 @@ export function InfiniteScrollTrigger({ loading, error, hasMore, loadNext }: {
     }, { root, rootMargin: "300px 0px" });
     observer.observe(element);
     return () => { active = false; observer.disconnect(); };
-  }, [loading, error, hasMore, loadNext]);
+  }, [loading, error, hasMore, observable, loadNext]);
 
   if (!hasMore) return null;
-  return <div ref={target} aria-busy={loading} className="flex flex-col items-center gap-3 py-6 text-center">
-    <p role={error ? "alert" : "status"} className="text-sm text-muted">
-      {loading ? "Loading more opportunities…" : error ? "More opportunities could not be loaded. Your current results are still here." : "More opportunities available"}
-    </p>
-    <Button variant="secondary" disabled={loading} onClick={() => void loadNext()}>
-      {error ? "Try again" : loading ? "Loading…" : "Load more opportunities"}
-    </Button>
+  return <div ref={target} aria-busy={loading} className="flex min-h-16 flex-col items-center justify-center gap-3 py-6 text-center">
+    {error
+      ? <p role="alert" className="text-sm text-muted">More opportunities could not be loaded. Your current results are still here.</p>
+      : <p role="status" className="inline-flex items-center gap-2 text-sm text-muted">
+        {loading ? <><Spinner />Loading more opportunities…</> : null}
+      </p>}
+    {error
+      ? <Button variant="secondary" onClick={() => void loadNext()}>Try again</Button>
+      : !observable && !loading ? <Button variant="secondary" onClick={() => void loadNext()}>Load more opportunities</Button> : null}
   </div>;
 }

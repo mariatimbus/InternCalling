@@ -12,7 +12,8 @@ export type DrawerProps = {
   children: ReactNode;
   /** Close when this media query matches, e.g. when desktop navigation becomes visible. */
   closeAt?: string;
-  size?: "navigation" | "detail" | "skills";
+  /** "sheet" rises from the bottom of the screen (mobile filters); the others open from the right. */
+  size?: "navigation" | "detail" | "skills" | "sheet";
   keepMounted?: boolean;
   footer?: ReactNode;
 };
@@ -51,8 +52,10 @@ export function Drawer({ id, open, onClose, title, description, children, closeA
   return (
     <dialog ref={dialogRef} id={id} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      className={`fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full rounded-l-panel bg-surface p-0 text-foreground backdrop:bg-background/75 ${size === "skills" ? "max-w-none rounded-none sm:max-w-[460px] sm:rounded-l-panel" : size === "detail" ? "max-w-2xl" : "max-w-sm"}`}>
-      <div className="flex h-full min-h-0 flex-col">
+      className={size === "sheet"
+        ? "fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none rounded-t-panel bg-surface p-0 text-foreground backdrop:bg-foreground/45 motion-safe:animate-sheet-up"
+        : `fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full rounded-l-panel bg-surface p-0 text-foreground backdrop:bg-background/75 ${size === "skills" ? "max-w-none rounded-none sm:max-w-[460px] sm:rounded-l-panel" : size === "detail" ? "max-w-2xl" : "max-w-sm"}`}>
+      <div className={`flex min-h-0 flex-col ${size === "sheet" ? "max-h-[85dvh]" : "h-full"}`}>
         <div className="flex shrink-0 items-start justify-between gap-4 p-5">
           <div><h2 id={titleId} className="section-title">{title}</h2>{description && <p id={descriptionId} className="mt-1 text-sm text-muted">{description}</p>}</div>
           <Button data-drawer-close variant="secondary" onClick={onClose} aria-label={`Close ${title}`}>{size === "skills" ? "\u00d7" : "Close"}</Button>

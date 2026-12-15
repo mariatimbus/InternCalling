@@ -8,8 +8,11 @@ import { ApplicationControls } from "@/components/applications/application-contr
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { opportunityTypeLabel } from "@/lib/opportunities";
+import { PlaceIcon } from "@/components/ui/flag";
+import { NO_DEADLINE_LABEL, hiringAllYearLabel, opportunityTypeLabel } from "@/lib/opportunities";
+import { locationFlag, locationLabel } from "@/lib/location";
 import { companyLogoUrl as logoFor } from "@/lib/company-logo";
+import { companyHref } from "@/lib/company-slug";
 import { structureDescription } from "@/lib/job-description";
 import { RequirementList } from "@/components/jobs/match-requirements";
 import { isSkillList } from "@/lib/profile-skills";
@@ -268,11 +271,15 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
     failed: "The official listing could not be loaded. Open full details to try again.",
   }[catalogStatus];
   const description = listing && cleanDescription(listing, officialUrl);
-  const facts: { label: string; icon: IconName; value?: string }[] = [
+  const hiringAllYear = hiringAllYearLabel(listing?.posted_at);
+  const deadline = job.deadline?.match(/^\d{4}-\d{2}-\d{2}(?=T|$)/)?.[0];
+  const facts: { label: string; icon: IconName; value?: string; hideLabel?: boolean; missing?: boolean }[] = [
     { label: "Degree level", icon: "profile", value: listing?.degree_level ? degreeLabels[listing.degree_level] : undefined },
     { label: "Study year", icon: "applications", value: studyYears(listing?.study_year) },
-    { label: "Application deadline", icon: "calendar", value: job.deadline?.match(/^\d{4}-\d{2}-\d{2}(?=T|$)/)?.[0] },
-    { label: "Published", icon: "clock", value: opportunityDisplayDate(listing?.posted_at) },
+    // Always listed: a missing deadline is stated rather than hidden.
+    { label: "Application deadline", icon: "calendar", value: deadline ?? NO_DEADLINE_LABEL, missing: !deadline },
+    // Exact date for recent postings; "Hiring all year round" already reads as a full label, so its term is screen-reader only.
+    { label: "Published", icon: "clock", value: hiringAllYear ?? opportunityDisplayDate(listing?.posted_at), hideLabel: Boolean(hiringAllYear) },
   ];
   const knownFacts = facts.filter(({ value }) => value);
   const copilot = prepareOpportunityCopilot(assessment, listedSkills, profileSkills);
@@ -288,21 +295,23 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
             tailoring={listing ? <TailoringEntryPoint jobId={job.id} title={job.title} organization={job.organization ?? ""} embedded /> : undefined} />
           </div>}
           {(saveControl || onClose) && <div className="ml-auto flex shrink-0 items-start gap-2 max-sm:order-first">{saveControl}
-            {onClose && <Button variant="ghost" size="sm" className="px-2" aria-label="Close opportunity" onClick={onClose}><Icon name="x" className="size-5" /></Button>}</div>}
+            {onClose && <Button variant="ghost" size="sm" className="px-2" aria-label="Close details" onClick={onClose}><Icon name="x" className="size-5" /></Button>}</div>}
         </div>}
         <div className="grid items-start gap-5 @lg:grid-cols-[minmax(0,1fr)_11rem]">
         <div className="min-w-0">
         <div className="flex items-center gap-3">
           <CompanyAvatar companyName={company} initials={monogram} logoUrl={companyLogoUrl ?? logoFor(listing?.company_domain, listing?.source)} />
-          <p className="min-w-0 text-sm font-medium text-foreground/90 [overflow-wrap:anywhere]">{company || "Organization not specified"}</p>
+          <p className="min-w-0 text-sm font-medium text-foreground/90 [overflow-wrap:anywhere]">{companyHref(company)
+            ? <Link href={companyHref(company)!} prefetch={false} className="rounded-control text-accent underline-offset-4 hover:underline">{company}<span className="sr-only">, company page</span></Link>
+            : company || "Organization not specified"}</p>
         </div>
         <div className="mt-4 flex flex-wrap items-start gap-x-5 gap-y-3">
           <div className="min-w-0 flex-[1_1_15rem]">
             <Heading className={standalone ? "text-2xl font-semibold leading-tight tracking-tight text-foreground @lg:text-3xl" : "section-title"}>{job.title}</Heading>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
               <span>{opportunityTypeLabel(job.opportunity_type)}</span>
-              {listing?.location && <span className="inline-flex min-w-0 items-start gap-1.5 [overflow-wrap:anywhere]">
-                <Icon name="location" className="size-4" />{listing.location}
+              {listing && locationLabel(listing, "") && <span className="inline-flex min-w-0 items-start gap-1.5 [overflow-wrap:anywhere]">
+                <PlaceIcon flag={locationFlag(listing)} />{locationLabel(listing, "")}
               </span>}
             </div>
           </div>
@@ -329,11 +338,12 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
       {knownFacts.length > 0 && <section className="mt-5 space-y-3 border-t border-line pt-5">
         <SectionHeading className="card-title">At a glance</SectionHeading>
         <dl className="grid gap-x-6 gap-y-4 @xs:grid-cols-2 @3xl:grid-cols-4">
-          {knownFacts.map(({ label, icon, value }) => <div key={label} className="min-w-0">
-            <dt className="metadata-text">{label}</dt>
+          {knownFacts.map(({ label, icon, value, hideLabel, missing }) => <div key={label} className="min-w-0">
+            <dt className={hideLabel ? "sr-only" : "metadata-text"}>{label}</dt>
             <dd className="mt-1 flex min-w-0 items-start gap-2 text-sm text-foreground [overflow-wrap:anywhere]">
               <Icon name={icon} className="mt-0.5 size-4 text-accent" />
-              <span>{icon === "calendar" ? <time dateTime={value}>{opportunityDisplayDate(value)}</time> : value}</span>
+              {missing ? <span className="text-muted">{value}</span>
+                : <span>{icon === "calendar" ? <time dateTime={value}>{opportunityDisplayDate(value)}</time> : value}</span>}
             </dd>
           </div>)}
         </dl>

@@ -1,5 +1,6 @@
 """Opportunity catalog endpoints: paginated list with filters and detail by id."""
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -14,6 +15,7 @@ from ..core.config import get_settings
 from ..core.database import get_db
 from ..core.errors import APIError
 from ..eligibility import evaluate as evaluate_eligibility
+from ..ingestion.sources.employers import company_domains, organization_domains
 from ..matching import AIScorer, OllamaEmbedder, score_match
 from ..matching import filters as job_filters
 from ..matching.engine import to_opportunity_input
@@ -35,7 +37,7 @@ from ..schemas.matching import (
     MatchingProfile,
     MatchResult,
 )
-from ..schemas.opportunity import OpportunityCounts
+from ..schemas.opportunity import OpportunityCounts, OrganizationSummary
 from ..schemas.recommendation import Recommendation, RecommendationPage
 from ..schemas.workspace import WORK_TYPES, experience_type
 from .candidates import CANDIDATES, Candidate, matching_input, page_rows
@@ -50,6 +52,21 @@ MAX_PAGE_SIZE = 100
 _ORDER = (Opportunity.posted_at.desc().nullslast(), Opportunity.id)
 
 
+def _organization_key(name: str) -> str:
+    """How two spellings of one employer compare: trimmed, lower case.
+
+    The same key as the SQL filter below, so a name from ``/organizations`` always finds
+    its ``roles``. Inner spaces are not collapsed here: ingestion already stores names
+    with single spaces (``clean_company``), and SQLite has no regexp_replace.
+    """
+    return name.strip().lower()
+
+
+def _same_organization(name: str):
+    """Postings of exactly this employer (trim and case-insensitive), not a substring."""
+    return func.lower(func.trim(Opportunity.organization)) == _organization_key(name)
+
+
 def _apply_filters(
     stmt: Select,
     *,
@@ -59,6 +76,7 @@ def _apply_filters(
     is_active: bool | None,
     country: str | None = None,
     remote: bool | None = None,
+    organization: str | None = None,
     deadline_after: datetime | None,
     deadline_before: datetime | None,
     search: str | None,
@@ -82,6 +100,8 @@ def _apply_filters(
         stmt = stmt.where(Opportunity.country == country.upper())
     if remote is not None:
         stmt = stmt.where(Opportunity.is_remote == remote)
+    if organization and organization.strip():
+        stmt = stmt.where(_same_organization(organization))
     if deadline_after is not None:
         stmt = stmt.where(Opportunity.deadline >= deadline_after)
     if deadline_before is not None:
@@ -98,6 +118,15 @@ def _apply_filters(
     return stmt
 
 
+# Orders the public catalog offers; ties fall back to the newest posting, then a stable id.
+CatalogSort = Literal["recent", "deadline", "company"]
+_SORTS = {
+    "recent": _ORDER,
+    "deadline": (Opportunity.deadline.asc().nullslast(), *_ORDER),  # closing soonest first
+    "company": (func.lower(func.trim(Opportunity.organization)).asc().nullslast(), *_ORDER),
+}
+
+
 @router.get("", response_model=PaginatedOpportunityResponse)
 def list_opportunities(
     db: Db,
@@ -109,11 +138,13 @@ def list_opportunities(
     location: str | None = None,
     country: Annotated[str | None, Query(pattern="^[A-Za-z]{2}$")] = None,
     remote: bool | None = None,
+    organization: Annotated[str | None, Query(max_length=255)] = None,
     # Public listings never include hidden (inactive or under review) postings.
     is_active: bool = True,
     deadline_after: datetime | None = None,
     deadline_before: datetime | None = None,
     search: str | None = None,
+    sort: CatalogSort = "recent",
 ) -> PaginatedOpportunityResponse:
     if not is_active:
         raise APIError(
@@ -125,6 +156,7 @@ def list_opportunities(
         location=location,
         country=country,
         remote=remote,
+        organization=organization,
         is_active=is_active,
         deadline_after=deadline_after,
         deadline_before=deadline_before,
@@ -141,7 +173,7 @@ def list_opportunities(
         # far simpler than a window-function count over the same filter set.
         items = db.scalars(
             stmt.options(selectinload(Opportunity.skills))
-            .order_by(*_ORDER)
+            .order_by(*_SORTS[sort])
             .limit(page_size)
             .offset((page - 1) * page_size)
         ).all()
@@ -152,7 +184,7 @@ def list_opportunities(
         matches = [
             opportunity
             for opportunity in db.scalars(
-                stmt.options(selectinload(Opportunity.skills)).order_by(*_ORDER)
+                stmt.options(selectinload(Opportunity.skills)).order_by(*_SORTS[sort])
             )
             if opportunity.study_year and study_year in opportunity.study_year
         ]
@@ -179,6 +211,55 @@ def opportunity_counts(db: Db) -> OpportunityCounts:
         countries=grouped(Opportunity.country),
         remote=remote or 0,
     )
+
+
+@router.get("/organizations", response_model=list[OrganizationSummary])
+def list_organizations(db: Db) -> list[OrganizationSummary]:
+    """Every employer with active postings, most open roles first, for the company pages.
+
+    Reads five short columns instead of whole postings; ``organization`` on the list and
+    on ``/recommended`` then gives one employer's postings.
+    """
+    rows = db.execute(
+        select(
+            Opportunity.organization,
+            Opportunity.country,
+            Opportunity.city,
+            Opportunity.posted_at,
+            Opportunity.source,
+        )
+        .where(Opportunity.is_active, Opportunity.organization.is_not(None))
+        .order_by(*_ORDER)
+    ).all()
+    groups: dict[str, list] = {}
+    for row in rows:
+        key = _organization_key(row.organization)
+        if key:
+            groups.setdefault(key, []).append(row)
+
+    def by_count(values) -> list[str]:
+        return [value for value, _ in Counter(v for v in values if v).most_common()]
+
+    summaries = []
+    for postings in groups.values():
+        name = postings[0].organization.strip()  # the newest posting's spelling
+        domain = next(
+            (d for row in postings if (d := company_domains().get(row.source.lower()))),
+            None,
+        ) or organization_domains().get(name.casefold())
+        dates = [row.posted_at for row in postings if row.posted_at]
+        summaries.append(
+            OrganizationSummary(
+                name=name,
+                roles=len(postings),
+                countries=by_count(row.country for row in postings),
+                cities=by_count(row.city for row in postings),
+                latest_posted_at=max(dates) if dates else None,
+                company_domain=domain,
+            )
+        )
+    summaries.sort(key=lambda summary: (-summary.roles, summary.name.casefold()))
+    return summaries
 
 
 @lru_cache
@@ -329,6 +410,7 @@ def recommended_opportunities(
     degree_level: OpportunityDegreeLevel | None = None,
     study_year: Annotated[int | None, Query(ge=1, le=6)] = None,
     location: Annotated[str | None, Query(max_length=255)] = None,
+    country: Annotated[str | None, Query(pattern="^[A-Za-z]{2}$")] = None,
     search: Annotated[str | None, Query(max_length=200)] = None,
     deadline_after: datetime | None = None,
     deadline_before: datetime | None = None,
@@ -339,6 +421,7 @@ def recommended_opportunities(
     no_experience: bool = False,
     include_ineligible: bool = False,
     sort: Literal["match", "recent", "deadline", "company"] = "match",
+    organization: Annotated[str | None, Query(max_length=255)] = None,
 ) -> RecommendationPage:
     """Filter all active, unexpired candidates, score, sort, then paginate.
 
@@ -357,6 +440,9 @@ def recommended_opportunities(
         degree_level=None,  # applied below, keeping postings that do not state one
         location=location,
         is_active=True,
+        # The country the ingestion derived from the location ("Deutschland", "München"
+        # and "Germany" are all DE), so a country menu finds what free text misses.
+        country=country,
         deadline_after=deadline_after,
         deadline_before=deadline_before,
         search=search,
@@ -364,6 +450,8 @@ def recommended_opportunities(
     if posted_within is not None:
         since = datetime.now(UTC) - timedelta(days=posted_within)
         stmt = stmt.where(Opportunity.posted_at >= since)
+    if organization and organization.strip():  # one company page, in a single request
+        stmt = stmt.where(_same_organization(organization))
     allowed_degrees = (
         {degree_level}
         if degree_level is OpportunityDegreeLevel.both

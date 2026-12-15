@@ -13,7 +13,7 @@ export function TailoringEntryPoint({ jobId, title, organization, embedded = fal
   const content = <>
     <p className="mt-3 break-words text-sm">{title} · {organization || "Organization not specified"}</p>
     {(embedded || opened) && jobId
-      ? <div className="mt-3 space-y-6"><AtsPanel jobId={jobId} />
+      ? <div className="mt-3 space-y-6"><AtsPanel jobId={jobId} title={title} organization={organization} />
         <details className="rounded-panel border border-border p-4">
           <summary className="cursor-pointer text-sm font-medium">Review each CV item yourself</summary>
           <ResumeTailoringFlow jobId={jobId} service={services.tailoring} /></details></div>

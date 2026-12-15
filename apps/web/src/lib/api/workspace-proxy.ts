@@ -1,4 +1,7 @@
 /** Same-origin, bounded proxy. Browser cookies never become backend identity claims. */
+import { contentDisposition, documentFileName } from "../document-filename";
+import { profileName } from "../account-name";
+
 const UUID = "[0-9a-fA-F-]{36}";
 const sections = "(?:experience|projects|certificates|honours|languages|publications)";
 const routes: Record<string, RegExp[]> = {
@@ -34,6 +37,28 @@ async function boundedBody(request: Pick<Request, "headers" | "body">, limit: nu
   for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
   return result;
 }
+/** The tailored PDFs: a CV or cover letter for one job, and the approved tailored CV. */
+const TAILORED_DOCUMENT = new RegExp(`^workspace/(?:documents/${UUID}/(?:resume|cover-letter)|tailoring/export/${UUID}/file)$`);
+const isUuid = (value: unknown): value is string => typeof value === "string" && new RegExp(`^${UUID}$`).test(value);
+const shortText = (value: unknown) => typeof value === "string" && value.length <= 255 ? value : null;
+
+/**
+ * The job a tailored PDF was made for, read with the same verified token: from the route for /documents/{job},
+ * or export -> its draft -> the draft's job for an approved export. Any failure leaves the name without the job.
+ */
+async function tailoredJob(path: string[], read: (path: string) => Promise<unknown>) {
+  let jobId: unknown = path[1] === "documents" ? path[2] : null;
+  if (path[1] === "tailoring") {
+    const exported = await read(`workspace/tailoring/export/${path[3]}`) as { draft?: { id?: unknown } } | null;
+    const draftId = exported?.draft?.id;
+    const draft = isUuid(draftId) ? await read(`workspace/tailoring/generation/${draftId}`) as { scope?: { job?: { id?: unknown } } } | null : null;
+    jobId = draft?.scope?.job?.id;
+  }
+  if (!isUuid(jobId)) return null;
+  const job = await read(`opportunities/${jobId}`) as { title?: unknown; organization?: unknown } | null;
+  return job ? { title: shortText(job.title), company: shortText(job.organization) } : null;
+}
+
 export async function workspaceProxy(request: Request, path: string[], dependencies: {
   baseUrl: string; configuredOrigin?: string; token: () => Promise<string | null>;
   transport?: typeof fetch;
@@ -87,9 +112,26 @@ export async function workspaceProxy(request: Request, path: string[], dependenc
     // must not become an uncaught downstream response-stream error.
     const bytes = await boundedBody(response, type === "application/pdf" ? 20 * 1024 * 1024 : 16 * 1024 * 1024);
     if (!bytes) return failure(502, "invalid_response");
+    let disposition = 'inline; filename="resume.pdf"';
+    if (type === "application/pdf" && TAILORED_DOCUMENT.test(joined)) {
+      // Small bounded JSON reads; a failed lookup only shortens the file name.
+      const read = async (suffix: string) => {
+        try {
+          const reply = await (dependencies.transport ?? fetch)(new URL("/api/v1/" + suffix, base), {
+            headers: { Authorization: headers.Authorization, Accept: "application/json" }, redirect: "error", cache: "no-store",
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]) });
+          if (!reply.ok || reply.headers.get("content-type")?.split(";")[0] !== "application/json") return null;
+          const json = await boundedBody(reply, 256 * 1024);
+          return json ? JSON.parse(new TextDecoder().decode(json)) as unknown : null;
+        } catch { return null; }
+      };
+      // The name the student saved in Profile (read with their own token), never the sign-in metadata.
+      const [job, fullName] = await Promise.all([tailoredJob(path, read), read("profile").then(value => profileName(value as { full_name?: string } | null))]);
+      disposition = contentDisposition(documentFileName({ kind: joined.endsWith("cover-letter") ? "cover-letter" : "resume", fullName, company: job?.company, title: job?.title }));
+    }
     return new Response(bytes as BodyInit, { status: response.status, headers: {
       "Content-Type": type, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-      ...(type === "application/pdf" ? { "Content-Disposition": `inline; filename="${joined.endsWith("cover-letter") ? "cover-letter" : "resume"}.pdf"` } : {}),
+      ...(type === "application/pdf" ? { "Content-Disposition": disposition } : {}),
     } });
   } catch { return failure(503, "service_unavailable"); }
 }

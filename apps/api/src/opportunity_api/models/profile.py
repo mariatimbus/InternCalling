@@ -52,6 +52,11 @@ class Profile(TimestampMixin, Base):
     field_of_study: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
     university: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
     graduation_year: orm.Mapped[int | None] = orm.mapped_column(sa.Integer, nullable=True)
+    # Contact details and links application forms ask for (autofill extension).
+    phone: orm.Mapped[str | None] = orm.mapped_column(sa.String(32), nullable=True)
+    linkedin_url: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
+    github_url: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
+    website_url: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
     # NEW FOR JOBRIGHT P0: Study year, interests, and preferences
 
     study_year: orm.Mapped[StudyYear | None] = orm.mapped_column(
@@ -80,3 +85,12 @@ class Profile(TimestampMixin, Base):
     )
 
     user: orm.Mapped["User"] = orm.relationship(back_populates="profile")
+
+    @property
+    def full_name(self) -> str:
+        """The student's name, stored on the user row (no extra column)."""
+        return (self.user.full_name if self.user else "") or ""
+
+    @full_name.setter
+    def full_name(self, value: str | None) -> None:
+        self.user.full_name = (value or "").strip()[:255]

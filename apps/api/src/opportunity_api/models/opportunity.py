@@ -59,6 +59,7 @@ class Opportunity(TimestampMixin, Base):
     title: orm.Mapped[str] = orm.mapped_column(sa.String(255))
     description: orm.Mapped[str | None] = orm.mapped_column(sa.Text, nullable=True)
     # English display text for non-English postings, valid while translated_hash matches.
+    # translated_hash may also hold ingestion.translate.failed_marker: retried later, never shown.
     title_en: orm.Mapped[str | None] = orm.mapped_column(sa.String(255), nullable=True)
     description_en: orm.Mapped[str | None] = orm.mapped_column(sa.Text, nullable=True)
     translated_hash: orm.Mapped[str | None] = orm.mapped_column(sa.String(64), nullable=True)

@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { SEARCH_BAR_HEIGHT, SearchBar } from "@/components/ui/search-bar";
+import { locationText, locationValue, type LocationSuggestion } from "@/lib/location";
+import { LocationCombobox } from "./location-combobox";
 
-type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible?: string };
+type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible: string };
 
 const suggestions = [
   { label: "Software Engineering", query: "software", aliases: ["swe", "software developer", "frontend", "backend"] },
@@ -34,7 +36,7 @@ const degreeOptions = [
   ["both:", "Both degree levels"],
 ] as const;
 const degreeLabels: Record<string, string> = { bachelor: "Undergraduate", master: "Master’s", both: "Both degree levels" };
-const emptyFilters: Filters = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" };
+const emptyFilters: Filters = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
 // One choice per group; "" means any. Values match the API (see lib/jobs-url).
 const choiceGroups = [
   { name: "schedule", label: "Schedule", options: [["full_time", "Full-time"], ["part_time", "Part-time / working student"]] },
@@ -45,11 +47,14 @@ const fieldOptions = [["software", "Software engineering"], ["data", "Data, AI &
 const optionLabel = (name: string, value: string) => (name === "field" ? fieldOptions : choiceGroups.find((group) => group.name === name)?.options ?? [])
   .find(([option]) => option === value)?.[1] ?? value;
 
-export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" }: { search: string; applied: Filters; navigationKey: string; basePath?: string }) {
+/** `locations`: the catalog's cities and countries for the Location filter (lib/location), built on the server. */
+export function JobsSearch({ search, applied, sort = "", navigationKey, basePath = "/jobs", locations = [] }: { search: string; applied: Filters; sort?: string; navigationKey: string; basePath?: string; locations?: readonly LocationSuggestion[] }) {
   const router = useRouter();
   const listId = useId();
   const drawerId = useId();
   const formId = useId();
+  const searchId = useId();
+  const eligibilityHintId = useId();
   const [keyword, setKeyword] = useState(search);
   const [previousNavigation, setPreviousNavigation] = useState(navigationKey);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -78,6 +83,8 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
   const extraChips = (["work_model", "schedule", "field", "posted_within"] as const).filter((name) => applied[name])
     .map((name) => ({ name, label: optionLabel(name, applied[name]) }));
   if (applied.no_experience) extraChips.push({ name: "no_experience" as never, label: "No experience required" });
+  if (applied.include_ineligible) extraChips.push({ name: "include_ineligible" as never, label: "Including roles you're not eligible for" });
+  const appliedPlace = locationText(locations, applied.location);
   const filterCount = Number(Boolean(applied.location)) + Number(Boolean(studyLabel)) + extraChips.length;
 
   function navigate(query: string, filters: Filters) {
@@ -86,8 +93,8 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
     for (const [name, value] of Object.entries(filters)) {
       if (value.trim()) params.set(name, value.trim());
     }
-    // "All opportunities" is a list mode, not a filter: searching or clearing filters keeps it.
-    if (applied.include_ineligible) params.set("include_ineligible", "true");
+    // Sorting is not a filter: searching, applying or clearing filters keeps the chosen order.
+    if (sort) params.set("sort", sort);
     router.push(basePath + (params.size ? "?" + params : ""));
   }
 
@@ -120,37 +127,35 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
   }
 
   return <div className="mb-7 space-y-3">
-    <div className="flex flex-wrap items-end gap-2.5">
-      <form action={basePath} className="flex min-w-0 flex-[1_1_17rem] flex-wrap items-end gap-2.5"
-        onSubmit={(event) => { event.preventDefault(); searchFor(keyword); }}>
-        <div className="relative min-w-0 flex-[1_1_9rem]">
-          <Input label="Search opportunities" name="q" role="combobox" autoComplete="off" maxLength={200}
-            className="bg-elevated! focus-visible:border-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            aria-autocomplete="list" aria-expanded={visible} aria-controls={visible ? listId : undefined}
-            aria-activedescendant={visible && activeIndex >= 0 ? listId + "-" + activeIndex : undefined}
-            value={keyword} onFocus={() => setShowSuggestions(true)}
-            onBlur={() => { setShowSuggestions(false); setActiveIndex(-1); }}
-            onChange={(event) => { setKeyword(event.target.value); setShowSuggestions(true); setActiveIndex(-1); }}
-            onKeyDown={onSearchKeyDown} />
-          {visible && <ul id={listId} role="listbox" aria-label="Suggested searches"
-            className="absolute z-20 mt-1 w-full rounded-control border border-border bg-surface p-1 text-sm">
-            {matches.map(({ label, query }, index) => <li key={query} id={listId + "-" + index} role="option"
-              aria-selected={activeIndex === index} onPointerDown={(event) => event.preventDefault()} onClick={() => searchFor(query)}
-              className={`cursor-pointer rounded-control px-3 py-2 hover:bg-elevated ${activeIndex === index ? "bg-elevated" : ""}`}>{label}</li>)}
-          </ul>}
-        </div>
-        <Button type="submit">Search</Button>
-      </form>
-      <Button variant="secondary" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={filtersOpen}
-        onClick={() => { setDraft(applied); setFiltersOpen(true); }}>
+    {/* The shared search bar (no country on Jobs); Filters sits beside it from 640px with the same height, under it before. */}
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      <SearchBar action={basePath} id={searchId} label="Search opportunities" className="sm:flex-1"
+        formProps={{ onSubmit: (event) => { event.preventDefault(); searchFor(keyword); } }}
+        inputProps={{ role: "combobox", autoComplete: "off", value: keyword,
+          "aria-autocomplete": "list", "aria-expanded": visible, "aria-controls": visible ? listId : undefined,
+          "aria-activedescendant": visible && activeIndex >= 0 ? listId + "-" + activeIndex : undefined,
+          onFocus: () => setShowSuggestions(true),
+          onBlur: () => { setShowSuggestions(false); setActiveIndex(-1); },
+          onChange: (event) => { setKeyword(event.target.value); setShowSuggestions(true); setActiveIndex(-1); },
+          onKeyDown: onSearchKeyDown }}>
+        {visible && <ul id={listId} role="listbox" aria-label="Suggested searches"
+          className="absolute top-full right-0 left-0 z-20 mt-2 rounded-control border border-border bg-surface p-1 text-sm">
+          {matches.map(({ label, query }, index) => <li key={query} id={listId + "-" + index} role="option"
+            aria-selected={activeIndex === index} onPointerDown={(event) => event.preventDefault()} onClick={() => searchFor(query)}
+            className={`cursor-pointer rounded-control px-3 py-2 hover:bg-elevated ${activeIndex === index ? "bg-elevated" : ""}`}>{label}</li>)}
+        </ul>}
+      </SearchBar>
+      {/* The drawer's Location field shows the applied place's English label (lib/location). */}
+      <Button variant="secondary" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={filtersOpen} className={`shrink-0 rounded-full! px-5 ${SEARCH_BAR_HEIGHT}`}
+        onClick={() => { setDraft({ ...applied, location: appliedPlace }); setFiltersOpen(true); }}>
         <Icon name="sliders" className="size-4" /> Filters{filterCount > 0 && ` (${filterCount})`}
       </Button>
     </div>
     {filterCount > 0 && <div aria-label="Applied filters" className="flex flex-wrap items-center gap-2 text-sm">
       {applied.location && <Button variant="secondary" size="sm" className="max-w-full text-left"
-        aria-label={`Remove location filter: ${applied.location}`}
+        aria-label={`Remove location filter: ${appliedPlace}`}
         onClick={() => navigate(search, { ...applied, location: "" })}>
-        <span className="min-w-0 [overflow-wrap:anywhere]">Location: {applied.location}</span><span aria-hidden="true">×</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">Location: {appliedPlace}</span><span aria-hidden="true">×</span>
       </Button>}
       {studyLabel && <Button variant="secondary" size="sm" className="max-w-full text-left"
         aria-label={`Remove education filter: ${studyLabel}`}
@@ -169,9 +174,9 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
         <Button type="submit" form={formId}>Apply filters</Button>
       </div>}>
       <form id={formId} className="min-h-0 space-y-4 overflow-y-auto px-5 pb-5"
-        onSubmit={(event) => { event.preventDefault(); setFiltersOpen(false); setKeyword(search); navigate(search, draft); }}>
-        <Input label="Location" maxLength={255} value={draft.location}
-          onChange={(event) => setDraft({ ...draft, location: event.target.value })} />
+        // The field shows a place's English label; what is sent is the text the API's location filter matches.
+        onSubmit={(event) => { event.preventDefault(); setFiltersOpen(false); setKeyword(search); navigate(search, { ...draft, location: locationValue(locations, draft.location) }); }}>
+        <LocationCombobox suggestions={locations} value={draft.location} onChange={(location) => setDraft({ ...draft, location })} />
         <Select label="Study year" value={draftStudy} onChange={(event) => {
           const [degree_level, study_year] = event.target.value.split(":");
           setDraft({ ...draft, degree_level, study_year });
@@ -209,6 +214,15 @@ export function JobsSearch({ search, applied, navigationKey, basePath = "/jobs" 
               onChange={(event) => setDraft({ ...draft, no_experience: event.target.checked ? "true" : "" })} />
             Only postings that don&apos;t ask for prior experience
           </label>
+        </fieldset>
+        <fieldset className="space-y-1 border-t border-border pt-3">
+          <legend className="text-sm font-medium">Eligibility</legend>
+          <label className="inline-flex min-h-10 items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-primary" aria-describedby={eligibilityHintId} checked={draft.include_ineligible === "true"}
+              onChange={(event) => setDraft({ ...draft, include_ineligible: event.target.checked ? "true" : "" })} />
+            Include roles I&apos;m not eligible for
+          </label>
+          <p id={eligibilityHintId} className="text-xs text-muted">Shown last when sorted by best match.</p>
         </fieldset>
       </form>
     </Drawer>

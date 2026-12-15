@@ -1,0 +1,113 @@
+/* Brand palette from AGENTS.md: warm white surface, navy text, violet secondary,
+   electric blue actions, royal blue hover, lavender borders, cobalt focus. */
+:root {
+  --background: #fffbf0;
+  --foreground: #29263b;
+  --muted: #4a3f74;
+  --primary: #2862cf;
+  --primary-hover: #1f3ca3;
+  --border: #b2bcdc;
+  --focus: #2e46aa;
+}
+
+body {
+  margin: 0;
+  width: 340px;
+  background: var(--background);
+  color: var(--foreground);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+main {
+  padding: 16px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.muted {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+form {
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+label {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+input {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--foreground);
+  font: inherit;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* `display: flex` below would otherwise show elements marked hidden. */
+[hidden] {
+  display: none !important;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+button {
+  padding: 8px 12px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--background);
+  font: 600 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--primary-hover);
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--primary);
+}
+
+button.secondary:hover {
+  background: transparent;
+  border-color: var(--primary-hover);
+  color: var(--primary-hover);
+}
+
+.account {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.account p {
+  margin: 0 0 8px;
+}

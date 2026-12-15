@@ -12,6 +12,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Seconds Next.js may serve a public catalog read from its Data Cache. Ingestion runs once a day
+ * (05:00 UTC), so an hour keeps listings fresh while most visits never reach the API or database.
+ */
+export const PUBLIC_REVALIDATE_SECONDS = 3600;
+
 /** One API transport for all authenticated application requests. The Supabase SDK owns token refresh. */
 export function createApiClient({ baseUrl, getAccessToken, transport = fetch }: {
   baseUrl: string;
@@ -32,7 +38,10 @@ export function createApiClient({ baseUrl, getAccessToken, transport = fetch }: 
       let response: Response;
       try {
         response = await transport(url, {
-          method: init.method ?? "GET", redirect: "error", cache: "no-store",
+          method: init.method ?? "GET", redirect: "error",
+          // Only token-free public GETs may be shared through the cache. Account requests are per user and
+          // stay "no-store". Never send both options: Next.js ignores a "no-store" + revalidate conflict.
+          ...(publicRead ? { next: { revalidate: PUBLIC_REVALIDATE_SECONDS } } : { cache: "no-store" as const }),
           headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
           ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
           signal: AbortSignal.timeout(15000),

@@ -15,9 +15,12 @@ from ..models import ProfileEntry, ResumeState, User, WorkspaceRecord
 from ..schemas.workspace import DRAFTS, SECTIONS
 
 PROFILE_FIELDS = (
+    "full_name",
     "headline",
     "bio",
     "degree_level",
+    # The web review contract carries every editable profile field, study year included.
+    "study_year",
     "university",
     "field_of_study",
     "graduation_year",

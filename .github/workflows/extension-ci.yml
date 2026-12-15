@@ -1,0 +1,31 @@
+name: Extension CI
+
+on:
+  push:
+    branches: [develop, main]
+    paths: ["apps/extension/**", ".github/workflows/extension-ci.yml"]
+  pull_request:
+    branches: [develop, main]
+    paths: ["apps/extension/**", ".github/workflows/extension-ci.yml"]
+  workflow_dispatch:
+
+# Least-privilege token: this workflow only needs to read the repo.
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/extension
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      # No dependencies: the tests use Node's built-in test runner. They include
+      # tests/manifest.test.js, which fails on any new permission, host or site.
+      - name: Field matching, InternCalling sync and manifest permission tests
+        run: npm test

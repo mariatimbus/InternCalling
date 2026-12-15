@@ -1,4 +1,6 @@
 /** ATS check and tailored PDFs for one job (API: /workspace/ats, /workspace/documents). */
+import { documentFileName, filenameFromDisposition } from "./document-filename";
+
 export type AtsStatus = "met" | "partial" | "missing" | "not_stated";
 export type AtsRow = {
   key: "title" | "experience" | "education" | "keywords" | "industry";
@@ -30,15 +32,20 @@ export async function checkAts(jobId: string, keywords: string[], transport: Tra
   return response.json();
 }
 
-/** The tailored PDF, or an error code the UI can explain. */
-export async function tailoredPdf(jobId: string, kind: DocumentKind, keywords: string[], transport: Transport = fetch): Promise<Blob> {
+/**
+ * The tailored PDF and its file name, or an error code the UI can explain. The name comes from the proxy, which knows
+ * the student's full name; without it, it is built from the job's company and title.
+ */
+export async function tailoredPdf(jobId: string, kind: DocumentKind, keywords: string[], transport: Transport = fetch,
+  job: { company?: string | null; title?: string | null } = {}): Promise<{ blob: Blob; filename: string }> {
   const response = await post(transport, `documents/${jobId}/${kind}`, keywords);
   if (!response.ok) {
     let code = "upstream_error";
     try { code = (await response.json())?.error?.code ?? code; } catch { /* keep the generic code */ }
     throw new Error(code);
   }
-  return response.blob();
+  const filename = filenameFromDisposition(response.headers?.get("content-disposition")) ?? documentFileName({ kind, ...job });
+  return { blob: await response.blob(), filename };
 }
 
 export function documentError(code: string): string {

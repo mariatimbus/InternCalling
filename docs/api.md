@@ -60,7 +60,10 @@ for sign-in/sign-up failures.
 ### GET /api/v1/auth/me 🔒
 
 Returns the caller's user record, creating it (plus an empty profile) from the
-token claims on first authenticated call.
+token claims on first authenticated call. The first call takes the name from
+`user_metadata.full_name`, else `user_metadata.name` (LinkedIn OIDC, Google), else
+`""`. Later tokens never change a saved name; the student edits it with
+`PATCH /api/v1/profile`.
 
 ```json
 {"id": "9f1c…", "email": "ada@example.com", "full_name": null, "is_active": true}
@@ -78,16 +81,18 @@ occurs here — the resource always exists for an authenticated user.
 
 ```json
 {
-  "id": "3fa8…", "user_id": "9f1c…",
+  "id": "3fa8…", "user_id": "9f1c…", "full_name": "Ada Lovelace",
   "headline": null, "bio": null, "location": null, "resume_url": null,
   "degree_level": null, "field_of_study": null, "university": null, "graduation_year": null,
+  "phone": null, "linkedin_url": null, "github_url": null, "website_url": null,
   "created_at": "2026-10-07T12:00:00Z", "updated_at": "2026-10-07T12:00:00Z"
 }
 ```
 
 ### PUT /api/v1/profile
 
-Full replacement — **omitted fields are cleared to null**.
+Full replacement — **omitted fields are cleared to null**. `full_name` is not part of
+PUT and is never cleared by it.
 
 ```json
 // request
@@ -106,10 +111,40 @@ Full replacement — **omitted fields are cleared to null**.
 
 Partial update — only sent fields change; send `null` explicitly to clear one field.
 
+`full_name` (string, trimmed, at most 255 characters) is the student's editable
+name. `""` and `null` both clear it to `""`; it is never `null` in responses. It is
+stored on the user row, so no migration is involved.
+
 ```json
 // request
 {"graduation_year": 2028}
 ```
+
+#### Phone and links (for application forms)
+
+`phone`, `linkedin_url`, `github_url` and `website_url` are optional in the API (`null`
+until set; `""` or spaces clear them). Which ones a student must fill in is decided by
+the web form. Values are checked and stored in one form, so clients can use them as
+they are; an invalid value is `422 validation_error`.
+
+| Field | Accepted | Stored as |
+| --- | --- | --- |
+| `phone` | 6–15 digits, optional `+`, spaces, `-`, `.`, `( )` | trimmed, single spaces: `"+40 (700) 000-000"` |
+| `linkedin_url` | a `linkedin.com` (or `ro.linkedin.com`, …) link, with or without `https://` | `https://…`, query and fragment dropped |
+| `github_url` | `ana-pop`, `github.com/ana-pop` or the full link; a profile, not a repository | `https://github.com/ana-pop` |
+| `website_url` | any website, with or without `https://`; `http://`, other schemes and user:password links are rejected | `https://…` |
+
+Links are always `https`, so a stored link is never a `javascript:` URL. The database
+enforces the same (migration `20261214120000_profile_contact_links.sql`), and the
+owner-only RLS policies on `profiles` cover the new columns.
+
+These columns are the one place for LinkedIn and GitHub: clients save them with
+`PATCH /api/v1/profile`, not in Supabase user metadata. Links saved earlier in user
+metadata (`profile_linkedin_url`, `profile_github_url`) are copied into empty columns
+by migration `20261215120000_profile_links_from_metadata.sql` (normalized as above;
+a link the checks reject is skipped and stays in the metadata). After that the metadata
+is never read: generated CVs use only the profile's links, so a link cleared with
+`PATCH /api/v1/profile` (`null` or `""`) stays cleared.
 
 ## Skills & interests 🔒
 
@@ -163,9 +198,11 @@ Query params (all optional, combined with AND):
 | `location` | string | case-insensitive substring |
 | `country` | ISO alpha-2 | exact derived `country` (case-insensitive); unknown never matches |
 | `remote` | bool | `true`: only remote postings; `false`: only non-remote |
+| `organization` | string (≤ 255) | exactly this employer, trim and case-insensitive (`"databricks"` finds "Databricks", not "Databricks Partners Ltd"); empty is ignored |
 | `is_active` | `true` only | default `true`; hidden postings (inactive or under review) are never listed, and `false` is rejected with 422. A saved posting stays readable by id. |
 | `deadline_after` / `deadline_before` | datetime ISO 8601 | inclusive bounds on `deadline` |
 | `search` | string | case-insensitive substring of `title`, `organization`, or `description` |
+| `sort` | `recent` \| `deadline` \| `company` | default `recent` (newest `posted_at` first); `deadline`: closing soonest first, postings without one last; `company`: organization A–Z, case-insensitive. Ties fall back to the newest posting, then the id |
 
 ```json
 // 200
@@ -183,6 +220,26 @@ for that one filter. Types and countries with no active posting are left out.
 
 ```json
 { "types": { "internship": 183, "research": 3 }, "countries": { "DE": 51, "NL": 30 }, "remote": 12 }
+```
+
+`GET /api/v1/opportunities/organizations` (public) lists every employer with active
+postings, most open roles first, then by name. Spellings that differ only in case or
+in leading and trailing spaces are one employer, shown with the newest posting's spelling. `roles` equals the list
+`total` for `organization=<name>`; `countries` (ISO codes) and `cities` are ordered by how
+many postings name them; `company_domain` is the employer's verified website domain (for its
+logo) or `null`. Postings without an organization are left out.
+
+```json
+[
+  {
+    "name": "Databricks",
+    "roles": 8,
+    "countries": ["NL", "DE"],
+    "cities": ["Amsterdam", "Berlin"],
+    "latest_posted_at": "2026-12-10T00:00:00Z",
+    "company_domain": "databricks.com"
+  }
+]
 ```
 
 Item shape (same as the detail endpoint):
@@ -231,6 +288,10 @@ countries, have `country: null`.
 
 Besides `location`, `search` and the deadline bounds:
 
+- `country` (ISO alpha-2, case-insensitive): the same exact match on the derived `country` as
+  on `/opportunities`, so `DE` finds "Berlin, Germany", "München" and "Deutschland", which the
+  `location` text search misses. Postings without a known country never match. The country
+  menu can use the `countries` totals from `/opportunities/counts`.
 - `degree_level`, `study_year`: hide only postings that state a *different* degree or year;
   postings that do not state one stay listed (most do not).
 - `work_model` = `remote` | `hybrid` | `onsite` and `schedule` = `full_time` | `part_time`
@@ -240,6 +301,8 @@ Besides `location`, `search` and the deadline bounds:
 - `posted_within` (days, 1–365): source publication date within that window.
 - `no_experience=true`: hide postings that ask for prior experience.
 - `include_ineligible=true`: also list postings the student is not eligible for; they score 0 and rank last ("All opportunities" on Jobs).
+- `organization`: one employer's postings, the same exact match as on `/opportunities`
+  (a company page in one request).
 - `sort` = `match` (default) | `recent` (newest `posted_at` first) | `deadline` (closing soonest first) | `company` (A–Z). Ties fall back to the stronger match, then the newer posting.
 
 ### GET /api/v1/opportunities/{id}
@@ -585,6 +648,9 @@ and `AUTH_APP_ORIGIN` to the frontend origin. Cross-origin writes are rejected.
   parsing without disabling manual profile editing or configured PDF storage.
 - `GET /api/v1/workspace/snapshot`: current core fields, skills and all six
   collections with a content revision used by import/onboarding confirmation.
+  `profile` holds every field the web editor edits, as strings: `full_name`,
+  `headline`, `bio`, `degree_level`, `study_year`, `university`,
+  `field_of_study`, `graduation_year`, `location`.
 - `GET|POST /api/v1/workspace/collections/{section}` and
   `PATCH|DELETE /api/v1/workspace/collections/{section}/{id}`: experience,
   projects, certificates, honours, languages and publications. Mutations require
@@ -593,7 +659,13 @@ and `AUTH_APP_ORIGIN` to the frontend origin. Cross-origin writes are rejected.
   DELETE requires `?revision=N`. The response has flat fields plus `id`,
   `revision`, and `position`. Multiline authors/achievements become arrays.
 - `POST /api/v1/workspace/manual-confirm`: `{requestId, profileRevision, draft}`
-  atomically saves the five required onboarding fields and explicit skill list.
+  atomically saves the required onboarding fields (`degree_level`, `university`,
+  `field_of_study`, `graduation_year`, `location`) and explicit skill list.
+  `full_name` is optional, for clients opened before it existed: when sent it is
+  trimmed and saved (at most 255 characters, else 422). When absent or blank
+  (`""`, only spaces, `null`) the saved name is kept: unlike `PATCH /profile`,
+  onboarding never clears a name. The web onboarding forms always send it and
+  require it.
   Returns the complete confirmed snapshot. A changed baseline returns 409.
 - `GET|POST /api/v1/workspace/resume`: current private PDF metadata or null,
   and raw `application/pdf` upload (5 MiB maximum). Replacement requires
@@ -606,7 +678,10 @@ and `AUTH_APP_ORIGIN` to the frontend origin. Cross-origin writes are rejected.
 - `POST /api/v1/workspace/resume/review/start`: `{source:{id,revision}}`,
   idempotency header. Persists a validated, source-grounded core profile/skills
   proposal. `GET /resume/review/{jobId}` and `/result` retrieve its status and
-  draft. Other profile sections remain manually editable. Parsing alone never
+  draft. `proposed.profile.full_name` is the name on the CV's first line (before
+  contact details), proposed only when that line clearly reads as a personal name
+  (deterministic rules, also without AI); otherwise it is left out, never guessed.
+  Other profile sections remain manually editable. Parsing alone never
   writes extracted values to the profile.
 - `POST /api/v1/workspace/resume/review/confirm`: explicit selected profile,
   skill additions and collection edits, with request/job/source and baseline

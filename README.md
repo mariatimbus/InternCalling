@@ -47,6 +47,7 @@ with links to the author commits.
 | `apps/web` | Next.js frontend ([README](apps/web/README.md)) |
 | `apps/api` | FastAPI backend and the ingestion pipeline ([README](apps/api/README.md)) |
 | `apps/api/src/opportunity_api/ingestion` | Ingestion code: sources, normalization, deduplication, persistence |
+| `apps/extension` | Chrome extension that fills (never submits) Greenhouse, Lever and Ashby applications ([README](apps/extension/README.md)) |
 | `supabase/` | SQL migrations, RLS tests, shared project setup ([README](supabase/README.md)) |
 | `database/seeds/` | Reviewed opportunity seed data and its source verification |
 | `docs/` | Architecture, API contract, decisions (ADRs), audits |

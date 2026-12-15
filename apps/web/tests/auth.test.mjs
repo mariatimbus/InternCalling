@@ -12,7 +12,7 @@ const { isProfileComplete, readOnboardingForm, validateOnboarding, validateSignu
 const { publicAuthConfig } = await load("../src/lib/auth/config.ts");
 const { isProfile } = await load("../src/lib/api/types.ts");
 const { createApiClient, ApiError } = await load("../src/lib/api/client.ts");
-const draft = { degree_level: "bachelor", university: "Test University", field_of_study: "Computer Science", graduation_year: "2027", location: "Bucharest, Romania", skills: [] };
+const draft = { full_name: "Ada Lovelace", degree_level: "bachelor", university: "Test University", field_of_study: "Computer Science", graduation_year: "2027", location: "Bucharest, Romania", skills: [] };
 const profile = { id: "profile-test", user_id: "user-test", headline: null, bio: null, resume_url: null, created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", ...onboardingPayload(draft) };
 
 test("completion requires studies, while city is optional", () => {
@@ -97,6 +97,43 @@ test("public catalog reads never request or forward an account token", async () 
   await assert.rejects(api.request("/api/v1/opportunities", { authentication: "none", method: "POST" }), ApiError);
 });
 
+test("only public reads use the Next.js cache; account requests stay no-store", async () => {
+  const { PUBLIC_REVALIDATE_SECONDS } = await load("../src/lib/api/client.ts");
+  assert.equal(PUBLIC_REVALIDATE_SECONDS, 3600);
+  const seen = [];
+  const api = createApiClient({ baseUrl: "http://127.0.0.1:8300", getAccessToken: async () => "synthetic-test-token", transport: async (url, options) => {
+    seen.push({ path: url.pathname, options });
+    return Response.json({});
+  } });
+  for (const path of ["/api/v1/opportunities?is_active=true", "/api/v1/opportunities/counts", "/api/v1/opportunities/00000000-0000-4000-8000-000000000001"]) {
+    await api.request(path, { authentication: "none" });
+  }
+  await api.request("/api/v1/profile");
+  await api.request("/api/v1/opportunities/counts");
+  await api.request("/api/v1/applications", { method: "POST", body: { opportunity_id: "x" } });
+  const [catalog, counts, detail, profile, authedCounts, write] = seen;
+  for (const { path, options } of [catalog, counts, detail]) {
+    assert.deepEqual(options.next, { revalidate: 3600 }, path + " is cached for an hour");
+    assert.equal(options.cache, undefined, path + " must not also send no-store");
+    assert.equal(options.headers.Authorization, undefined, path + " is shared, so it never carries a token");
+  }
+  for (const { path, options } of [profile, authedCounts, write]) {
+    assert.equal(options.cache, "no-store", path + " is per user and never cached");
+    assert.equal(options.next, undefined, path + " has no revalidate");
+    assert.equal(options.headers.Authorization, "Bearer synthetic-test-token");
+  }
+  let calls = 0;
+  const guarded = createApiClient({ baseUrl: "http://127.0.0.1:8300", getAccessToken: async () => "synthetic-test-token", transport: async () => { calls++; return Response.json({}); } });
+  for (const [path, init] of [
+    ["/api/v1/profile", { authentication: "none" }],
+    ["/api/v1/applications", { authentication: "none" }],
+    ["/api/v1/opportunities/x/match", { authentication: "none" }],
+    ["/api/v1/opportunities", { authentication: "none", method: "POST" }],
+    ["/api/v1/opportunities/x", { authentication: "none", method: "DELETE" }],
+  ]) await assert.rejects(guarded.request(path, init), (error) => error.status === 400, path);
+  assert.equal(calls, 0, "rejected public paths never reach the transport or the cache");
+});
+
 test("social provider input accepts only the three supported Supabase providers", async () => {
   const { isSocialProvider, socialProviderName, visibleSocialProviders } = await load("../src/lib/auth/social-providers.ts");
   assert.deepEqual(visibleSocialProviders.map((provider) => provider.id), ["google", "linkedin_oidc"]);
@@ -121,8 +158,12 @@ test("email quota errors are distinct from request throttling and do not promise
 
 test("CV proposals fill the onboarding form without erasing typed answers", async () => {
   const { prefillOnboarding } = await load("../src/lib/onboarding.ts");
-  const typed = { degree_level: "", university: "Typed University", field_of_study: "", graduation_year: "", location: "Cluj", skills: ["sql"] };
+  const typed = { full_name: "Account Name", degree_level: "", university: "Typed University", field_of_study: "", graduation_year: "", location: "Cluj", skills: ["sql"] };
   const filled = prefillOnboarding(typed, { profile: { degree_level: "bachelor", university: "University of Bucharest", field_of_study: "Computer Engineering", graduation_year: "2029", location: null }, skills: ["Python", "sql", " "] });
-  assert.deepEqual(filled, { degree_level: "bachelor", university: "University of Bucharest", field_of_study: "Computer Engineering", graduation_year: "2029", location: "Cluj", skills: ["sql", "python"] });
+  assert.deepEqual(filled, { full_name: "Account Name", degree_level: "bachelor", university: "University of Bucharest", field_of_study: "Computer Engineering", graduation_year: "2029", location: "Cluj", skills: ["sql", "python"] });
   assert.equal(prefillOnboarding(typed, { profile: { degree_level: "phd" }, skills: [] }).degree_level, "", "unknown degree levels are ignored");
+  // The name: the CV's, else the account's (already in the form), else empty.
+  assert.equal(prefillOnboarding(typed, { profile: { full_name: " Ioana Pop " }, skills: [] }).full_name, "Ioana Pop", "the CV name wins");
+  assert.equal(prefillOnboarding(typed, { profile: { full_name: null }, skills: [] }).full_name, "Account Name", "else the account name stays");
+  assert.equal(prefillOnboarding({ ...typed, full_name: "" }, { profile: { full_name: "  " }, skills: [] }).full_name, "", "else empty");
 });

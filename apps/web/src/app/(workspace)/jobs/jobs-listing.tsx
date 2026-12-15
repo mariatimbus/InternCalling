@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireCompletedAccount } from "@/lib/auth/account";
 import { RelocationToggle } from "@/components/profile/relocation-toggle";
+import { ProfileAvatarLink } from "@/components/navigation/account-avatar";
+import { profileName } from "@/lib/account-name";
 import type { Application, RecommendationPage } from "@/lib/api/types";
 import type { RankedOpportunity } from "@/components/workspace/recommended-jobs";
 import { RecommendedFeed } from "@/components/workspace/recommended-feed";
@@ -18,6 +20,7 @@ import { savedSearchAction } from "./saved-search-actions";
 import { SavedSearches } from "@/components/jobs/saved-searches";
 import type { SavedSearch } from "@/lib/saved-searches";
 import { loadMoreRecommended } from "./load-more-action";
+import { getCatalogLocations } from "@/lib/catalog-locations";
 
 const views = {
   recommended: { label: "Recommended", empty: "No opportunities found", help: "Try another search or come back later for new opportunities.", error: "Recommended opportunities could not be loaded." },
@@ -33,7 +36,7 @@ const copyFor = {
 export async function JobsListing({ searchParams, kind }: { searchParams: Promise<JobsQuery>; kind: JobsKind }) {
   const basePath = jobsPath(kind);
   const early = kind === "early_career";
-  const { api, profile } = await requireCompletedAccount();
+  const { api, profile, user } = await requireCompletedAccount();
   const query = readJobsQuery(await searchParams);
   // Saved and Applied live on Jobs; Early careers is one ranked list.
   const state = early ? { ...query, view: "recommended" as const } : query;
@@ -49,15 +52,20 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
   }
 
   const params = recommendationParams(state, state.page, kind);
-  // "All opportunities" also lists postings the student is not eligible for (ranked last).
-  const toggled = urlParams(view, 1);
-  if (all) toggled.delete("include_ineligible"); else toggled.set("include_ineligible", "true");
-  const [tracker, catalog, profileSkills, savedSearches] = await Promise.allSettled([
+  // The API ranks ineligible roles last only in the default order; a chosen sort mixes them in.
+  const sortNote = sort === "recent" ? "Newest first." : sort === "deadline" ? "Closing soonest first." : sort === "company" ? "By company name." : "";
+  const orderNote = all
+    ? (sortNote ? sortNote + " Includes roles you're not eligible for." : "Includes roles you're not eligible for, listed last.")
+    : sortNote || "Ranked across all matching opportunities.";
+  const [tracker, catalog, profileSkills, savedSearches, catalogLocations] = await Promise.allSettled([
     api.request<{ items: Application[]; total: number }>("/api/v1/applications"),
     view === "recommended" ? api.request<RecommendationPage>("/api/v1/opportunities/recommended?" + params) : null,
     copilotEnabled ? readProfileSkills(api) : null,
     view === "recommended" ? api.request<{ items: SavedSearch[] }>("/api/v1/saved-searches") : null,
+    // The Location filter's suggestions; without them the field is plain text, as before.
+    view === "recommended" ? getCatalogLocations(kind) : null,
   ]);
+  const locations = catalogLocations.status === "fulfilled" ? catalogLocations.value ?? [] : [];
   // Saved searches are a convenience: if they fail to load, Jobs still works.
   const saved = savedSearches.status === "fulfilled" ? savedSearches.value?.items ?? [] : [];
 
@@ -85,11 +93,12 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         <RelocationToggle initial={profile.open_to_relocation === true} />
-        <Link href="/profile" className="text-sm text-accent underline underline-offset-4">Your profile</Link>
+        {/* At every width: the account avatar (picture, initial or icon) as the link to the profile, with a tooltip. */}
+        <ProfileAvatarLink email={user?.emailAddress} name={profileName(profile)} imageUrl={user?.avatarUrl} />
       </div>
     </div>
     {view === "recommended" && <div className="mt-6">
-      <JobsSearch search={search} applied={{ location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience, ...(all && { include_ineligible: all }) }} navigationKey={href(view)} basePath={basePath} />
+      <JobsSearch search={search} applied={{ location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience, include_ineligible: all }} sort={sort} navigationKey={href(view)} basePath={basePath} locations={locations} />
       {!early && <SavedSearches saved={saved} current={{ search, location, degree, year }} action={savedSearchAction} />}
     </div>}
     {!early && <nav aria-label="Job lists" className={`segmented-track mb-5 ${view === "recommended" ? "" : "mt-6"}`}>
@@ -103,10 +112,8 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
         <p className="text-sm font-semibold tabular-nums text-foreground">
           {result?.total ?? items.length} {(result?.total ?? items.length) === 1 ? "opportunity" : "opportunities"}
         </p>
-        {result && <p className="metadata-text">{sort === "recent" ? "Newest first." : sort === "deadline" ? "Closing soonest first." : sort === "company" ? "By company name." : all ? "Ranked; ones you are not eligible for come last." : "Ranked across all matching opportunities."}</p>}
+        {result && <p className="metadata-text">{orderNote}</p>}
         {result && <SortSelect sort={sort} params={urlParams(view, 1).toString()} basePath={basePath} />}
-        {result && <Link href={basePath + "?" + toggled} prefetch={false}
-          className="text-sm text-accent underline underline-offset-4">{all ? "Only my matches" : "All opportunities"}</Link>}
       </div>}
   </>;
   return <div className="mx-auto max-w-7xl px-5 py-7 sm:px-8">

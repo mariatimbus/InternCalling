@@ -31,7 +31,7 @@ test("fixed PDF bytes explicitly disclaim edited content and have valid cross-re
 const jsx=(type,props)=>({type,props:props??{}}),runtime={jsx,jsxs:jsx};
 function nodes(tree){return !tree||typeof tree!=="object"?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(nodes)];}
 const text=tree=>JSON.stringify(tree),button=(tree,label)=>nodes(tree).find(n=>n.type==="Button"&&n.props.children===label);
-async function component(service){const values=[],refs=[],effects=[];let index=0,refIndex=0;const react={useId:()=>"tailor",useRef(current){const slot=refIndex++;return refs[slot]??={current};},useEffect(effect){effects.push(effect);},useState(initial){const slot=index++;if(!(slot in values))values[slot]=typeof initial==="function"?initial():initial;return[values[slot],next=>{values[slot]=typeof next==="function"?next(values[slot]):next;}];}};class Fast extends ResumeTailoringController{constructor(jobId,service,preview){super(jobId,service,preview,0);}}const opportunities=await load("../src/lib/opportunities.ts");const {ResumeTailoringFlow}=await load("../src/components/profile/resume-tailoring-flow.tsx",{react,"react/jsx-runtime":runtime,"@/lib/resume-tailoring-controller":{...controller,ResumeTailoringController:Fast},"@/lib/resume-tailoring":model,"@/lib/opportunities":opportunities,"@/components/ui/button":{Button:"Button"},"@/components/ui/drawer":{Drawer:"Drawer"},"@/components/ui/input":{Input:"Input"},"@/components/ui/select":{Select:"Select"},"@/components/ui/field":{fieldControl:""}});const render=()=>{index=0;refIndex=0;return ResumeTailoringFlow({jobId:"sample-job",service,preview:true});};render();const cleanup=effects[0]();return{render,cleanup};}
+async function component(service){const values=[],refs=[],effects=[];let index=0,refIndex=0;const react={useId:()=>"tailor",useRef(current){const slot=refIndex++;return refs[slot]??={current};},useEffect(effect){effects.push(effect);},useState(initial){const slot=index++;if(!(slot in values))values[slot]=typeof initial==="function"?initial():initial;return[values[slot],next=>{values[slot]=typeof next==="function"?next(values[slot]):next;}];}};class Fast extends ResumeTailoringController{constructor(jobId,service,preview){super(jobId,service,preview,0);}}const opportunities=await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });const {ResumeTailoringFlow}=await load("../src/components/profile/resume-tailoring-flow.tsx",{react,"react/jsx-runtime":runtime,"@/lib/resume-tailoring-controller":{...controller,ResumeTailoringController:Fast},"@/lib/resume-tailoring":model,"@/lib/opportunities":opportunities,"@/lib/document-filename":await load("../src/lib/document-filename.ts"),"@/components/ui/button":{Button:"Button"},"@/components/ui/drawer":{Drawer:"Drawer"},"@/components/ui/input":{Input:"Input"},"@/components/ui/select":{Select:"Select"},"@/components/ui/field":{fieldControl:""}});const render=()=>{index=0;refIndex=0;return ResumeTailoringFlow({jobId:"sample-job",service,preview:true});};render();const cleanup=effects[0]();return{render,cleanup};}
 test("component exposes side-by-side text-only sources, editing, selection, approval and fixed sample disclaimer",async()=>{const service=preview.createTailoringPreviewService({delayMs:0}),f=await component(service);await tick();button(f.render(),"Request tailored draft").props.onClick();for(let i=0;i<30&&!nodes(f.render()).some(n=>n.type==="textarea");i++)await tick();let tree=f.render();assert.match(text(tree),/Source information/);assert.match(text(tree),/Proposed wording/);assert.match(text(tree),/Not supported by the source/);const textarea=nodes(tree).find(n=>n.type==="textarea");textarea.props.onChange({target:{value:"<script>User text, not HTML</script>"}});tree=f.render();assert.match(text(tree),/User-provided wording/);assert.equal(nodes(tree).some(n=>n.props.dangerouslySetInnerHTML),false);for(let i=0;i<4;i++){const accept=nodes(f.render()).filter(n=>n.type==="Button"&&n.props.children==="Accept item")[i];accept.props.onClick();}button(f.render(),"Save tailored draft").props.onClick();assert.equal(button(f.render(),"Save tailored draft").props.disabled,true);await tick();button(f.render(),"Approve this revision").props.onClick();await tick();assert.match(text(f.render()),/not an export of your edited draft/);button(f.render(),"Discard local draft").props.onClick();assert.equal(nodes(f.render()).find(n=>n.type==="Drawer").props.open,true);const modal=nodes(f.render()).find(n=>n.type==="Drawer");modal.props.onClose();assert.equal(nodes(f.render()).find(n=>n.type==="Drawer").props.open,false);f.cleanup();service.dispose();});
 test("unconnected flow stays safe; real entry lazily mounts live tailoring; preview notice persists",async()=>{const f=await component();assert.match(text(f.render()),/Tailoring is not available yet/);assert.equal(button(f.render(),"Request tailored draft"),undefined);f.cleanup();const {TailoringEntryPoint}=await load("../src/components/jobs/tailoring-entry-point.tsx",{"@/components/jobs/ats-panel":{AtsPanel:"AtsPanel"},react:{useMemo:f=>f(),useState:()=>[true,()=>{}]},"react/jsx-runtime":runtime,"@/lib/profile-services":{createProfileServices:()=>({tailoring:"live-service"})},"@/components/profile/resume-tailoring-flow":{ResumeTailoringFlow:"LiveFlow"}});const entry=TailoringEntryPoint({jobId:"job-id",title:"Role",organization:"Organization"});const flow=nodes(entry).find(n=>n.type==="LiveFlow");assert.equal(flow.props.jobId,"job-id");assert.equal(flow.props.service,"live-service");assert.equal(flow.props.preview,undefined);const {ResumeTailoringPreview}=await load("../src/components/dev/resume-tailoring-preview.tsx",{react:{useState(initial){return[typeof initial==="function"?initial():initial,()=>{}];}},"react/jsx-runtime":runtime,"@/components/ui/button":{Button:"Button"},"@/components/profile/resume-tailoring-flow":{ResumeTailoringFlow:"Flow"},"@/lib/resume-tailoring-preview-service":preview});const tree=ResumeTailoringPreview();assert.ok(nodes(tree).some(n=>n.type==="aside"&&n.props.children==="Demo mode — no AI generation or real account changes. The resume and job below use sample data."));assert.ok(nodes(tree).some(n=>n.type==="Flow"&&n.props.preview));});
 test("Jobs briefs keep source and detail links independent and place tailoring in the header controls", async () => {
@@ -46,7 +46,7 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
     "@/components/jobs/match-score": { MatchScore: "MatchScore" }, "@/components/jobs/company-avatar": { CompanyAvatar: "CompanyAvatar" },
     "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" }, "@/components/ui/badge": badge,
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" },
-    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/components/ui/icon": { Icon: "Icon" }, "@/lib/opportunities": await load("../src/lib/opportunities.ts"),
+    "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/lib/document-filename": await load("../src/lib/document-filename.ts"), "@/lib/opportunities": await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) }),
     "@/lib/profile-skills": await load("../src/lib/profile-skills.ts"),
     "@/lib/opportunity-copilot": await load("../src/lib/opportunity-copilot.ts", { "./match-reasons": await load("../src/lib/match-reasons.ts") }),
     "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "Entry" },
@@ -55,15 +55,29 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
     "@/lib/job-description": await load("../src/lib/job-description.ts"),
   };
   const detail = await load("../src/components/jobs/opportunity-detail-view.tsx", dependencies);
-  const { RecommendedJobs } = await load("../src/components/workspace/recommended-jobs.tsx", {
-    ...dependencies, "@/components/jobs/opportunity-detail-view": detail,
+  // Nothing is selected on load, so each render picks the first card before reading its brief.
+  let slots = [], cursor = 0;
+  const jobsReact = { ...dependencies.react, useState(initial) {
+    const slot = cursor++;
+    if (!(slot in slots)) slots[slot] = initial;
+    return [slots[slot], (next) => { slots[slot] = typeof next === "function" ? next(slots[slot]) : next; }];
+  } };
+  const jobs = await load("../src/components/workspace/recommended-jobs.tsx", {
+    ...dependencies, react: jobsReact, "@/components/jobs/opportunity-detail-view": detail,
   });
+  function RecommendedJobs(props) {
+    slots = []; cursor = 0;
+    nodes(jobs.RecommendedJobs(props)).find((node) => node.type === "JobCard").props.onSelect();
+    cursor = 0;
+    return jobs.RecommendedJobs(props);
+  }
   const description = "Original description\nhttps://example.com/unrelated";
   for (const url of ["https://example.com/apply", "http://example.com/apply", "javascript:alert(1)", "https://user:pass@example.com/apply"]) {
     const job = { id: "job", title: "Role", opportunity_type: "internship", organization: "Stripe", url, description,
       location: "City", skills: [{ id: "skill", name: "Python" }], degree_level: "master", study_year: [1],
       posted_at: "2026-10-08T00:00:00Z", deadline: "2026-11-02", is_active: false };
     const tree = RecommendedJobs({ items: [{ opportunity: job, match: { score: 72, eligibility: "eligible", reasons: ["Reason"] } }] });
+    assert.equal(nodes(tree).find((node) => node.type === "JobCard").props.job.companyHref, "/companies/stripe", "Jobs cards link to the workspace company page");
     const briefs = nodes(tree).filter((node) => node.type === detail.OpportunityDetailView);
     assert.equal(briefs.length, 2);
     for (const brief of briefs) {
@@ -78,7 +92,8 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
         assert.match(text(source), /View official listing/);
         assert.ok(nodes(source).some((node) => node.props.name === "external-link"));
       }
-      assert.equal(content.find((node) => node.type === "Link").props.href, "/opportunities/job");
+      assert.ok(content.some((node) => node.type === "Link" && node.props.href === "/opportunities/job"));
+      assert.ok(content.some((node) => node.type === "Link" && node.props.href === "/companies/stripe"), "inside Jobs the company name links to the workspace company page");
       assert.equal(content.find((node) => node.type === "CompanyAvatar").props.initials, "S");
       assert.ok(content.some((node) => node.props.children === "72/100"));
       assert.ok(content.some((node) => node.props.children === "Eligible"));
@@ -101,7 +116,9 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
   const content = nodes(brief.type(brief.props));
   assert.equal(content.find((node) => node.type === "CompanyAvatar").props.initials, "–");
   assert.equal(brief.props.saveControl.props.status, "saved");
-  assert.ok(!content.some((node) => node.props.children === "At a glance" || node.type === "a" || node.type === "Entry"));
+  assert.ok(!content.some((node) => node.type === "a" || node.type === "Entry"));
+  assert.ok(content.some((node) => node.props.children === "At a glance"), "the deadline is always listed");
+  assert.deepEqual(content.filter((node) => node.type === "dt").map((node) => node.props.children), ["Application deadline"], "only the deadline when nothing else is known");
 
   const amazon = "https://www.amazon.jobs/en/jobs/12345/example";
   const other = "https://www.amazon.jobs/en/jobs/67890/other";

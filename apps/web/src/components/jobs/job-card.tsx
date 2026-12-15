@@ -7,12 +7,15 @@ import type { MatchRequirement } from "@/lib/api/types";
 
 /** Presentation model, independent of API response shapes. */
 export type JobSummary = {
+  /** `location` is the English label (lib/location); `country` the ISO code of its flag, or "" for the pin. */
   id: string; title: string; company: string; initials: string; location: string; country: string;
   workMode: "Hybrid" | "Remote" | "On-site" | null;
   duration: string; compensation: string; postedLabel: string; skills: readonly string[];
   matchScore: number | null; eligibility: EligibilityStatus;
   description?: string;
   companyLogoUrl?: string | null;
+  /** The company page this card's company name links to (public or workspace, see companyHref), or none. */
+  companyHref?: string | null;
   /** The strongest match reason, e.g. "Matches 3 of 6 skills: python, react". */
   matchReason?: string;
   /** What the posting asks for, checked against the profile. */
@@ -27,7 +30,9 @@ export type JobCardProps = {
   density?: CardDensity; onSelect: () => void; onToggleSave?: () => void;
   action?: ReactNode;
   showMatch?: boolean;
-  metadata?: { label: string; value: string }[];
+  /** hideLabel keeps the term for screen readers when the value already reads as a full label. */
+  /** muted marks a stated absence, e.g. "No deadline stated". */
+  metadata?: { label: string; value: string; hideLabel?: boolean; muted?: boolean }[];
   officialUrl?: string | null;
   disabled?: boolean;
 };
@@ -38,13 +43,13 @@ export function JobCard({ job, selected = false, saved = false, applied = false,
   return (
     <article className={opportunityCardClasses(selected, density)}>
       <OpportunityCardContent job={job} density={density} applied={applied} showMatch={showMatch}
-        heading={<h3><button type="button" disabled={disabled} onClick={onSelect} aria-pressed={selected} className={`min-h-11 w-full rounded-control py-0.5 text-left text-lg font-semibold leading-snug tracking-tight after:absolute after:inset-0 after:rounded-card hover:text-accent sm:text-xl ${compact ? "card-title focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus" : ""}`}>{job.title}<span className="sr-only"> at {job.company}. View details</span></button></h3>}
+        heading={<h3><button type="button" data-opportunity-id={job.id} disabled={disabled} onClick={onSelect} aria-pressed={selected} className={`min-h-11 w-full rounded-control py-0.5 text-left text-lg font-semibold leading-snug tracking-tight after:absolute after:inset-0 after:rounded-card hover:text-accent sm:text-xl ${compact ? "card-title focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus" : ""}`}>{job.title}<span className="sr-only"> at {job.company}. View details</span></button></h3>}
         action={action ?? (onToggleSave ? <Button variant="ghost" size="sm" className="relative z-10 min-w-11 px-2" aria-label={`${saved ? "Unsave" : "Save"} ${job.title} at ${job.company}`} aria-pressed={saved} onClick={onToggleSave}><Icon name="bookmark" className={saved ? "fill-accent/20 text-accent" : "size-[1.125rem]"} /></Button> : undefined)}
       />
       {((metadata && metadata.length > 0) || officialUrl) && <div className={compact ? "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" : "contents"}>
         {metadata && metadata.length > 0 && <dl className={`metadata-text flex min-w-0 flex-wrap ${compact ? "gap-x-3 gap-y-1" : "mt-4 gap-x-4 gap-y-2"}`}>
-          {metadata.map(({ label, value }) => <div key={label} className="flex flex-wrap gap-x-1">
-            <dt>{label}</dt><dd className="text-foreground">{value}</dd>
+          {metadata.map(({ label, value, hideLabel, muted }) => <div key={label} className="flex flex-wrap gap-x-1">
+            <dt className={hideLabel ? "sr-only" : undefined}>{label}</dt><dd className={muted ? "text-muted" : "text-foreground"}>{value}</dd>
           </div>)}
         </dl>}
         {officialUrl && <a href={officialUrl} target="_blank" rel="noopener noreferrer"

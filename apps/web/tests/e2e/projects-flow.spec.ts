@@ -14,7 +14,8 @@ test("Projects persist GitHub links, show readable dates and retain saved text a
   await page.getByRole("button", { name: "Continue without CV", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Studies", exact: true })).toBeVisible();
   await page.getByLabel("Bachelor's", { exact: true }).check();
-  for (const [label, value] of [["University", "Fixture University"], ["Field of study", "Computer Science"], ["Graduation year", "2027"], ["City (optional)", "Berlin, Germany"]]) await page.getByLabel(label, { exact: true }).fill(value);
+  for (const [label, value] of [["Full name", "Ada Lovelace"], ["University", "Fixture University"], ["Field of study", "Computer Science"], ["City (optional)", "Berlin, Germany"]]) await page.getByLabel(label, { exact: true }).fill(value);
+  await page.getByLabel("Graduation year", { exact: true }).selectOption("2027");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Skills", exact: true })).toBeVisible();
   await page.getByLabel("Skills", { exact: true }).fill("Python");
@@ -57,6 +58,13 @@ test("Projects persist GitHub links, show readable dates and retain saved text a
   await card.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("projects.png"), scale: "css", style: "nextjs-portal { visibility: hidden }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  // The sticky profile tabs inevitably cover whatever scrolls under them, so an audit at an arbitrary scroll position
+  // reports those targets as partly obscured. Audit from the start position: <main> and the window back at the top.
+  await page.evaluate(() => new Promise((resolve) => {
+    document.getElementById("main-content")?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => resolve(undefined));
+  }));
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 });

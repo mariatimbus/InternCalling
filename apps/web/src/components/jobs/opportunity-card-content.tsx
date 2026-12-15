@@ -1,6 +1,8 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
+import { PlaceIcon } from "@/components/ui/flag";
 import { CompanyAvatar } from "./company-avatar";
 import { EligibilityBadge } from "./eligibility-badge";
 import { MatchScore } from "./match-score";
@@ -16,6 +18,13 @@ export function opportunityCardClasses(selected = false, density: CardDensity = 
     return `group relative flex min-w-0 flex-col gap-3 rounded-card border p-4 motion-safe:transition-colors ${selected ? "border-primary bg-primary/5" : "border-line bg-card hover:border-border"}`;
   }
   return `group relative flex h-full min-w-0 flex-col rounded-card border p-4 motion-safe:transition-colors sm:p-5 ${selected ? "border-primary bg-primary/5" : "border-line bg-card hover:border-border"}`;
+}
+
+/** The company name, as a link to its page when the summary has one; it sits above the card's cover button. */
+function CompanyName({ job, className }: { job: JobSummary; className: string }) {
+  return job.companyHref
+    ? <Link href={job.companyHref} prefetch={false} className={`relative z-10 rounded-control hover:text-accent hover:underline hover:underline-offset-4 ${className}`}>{job.company}</Link>
+    : <span className={className}>{job.company}</span>;
 }
 
 /** Shared information hierarchy; callers provide a native link or button as the heading. */
@@ -36,8 +45,8 @@ export function OpportunityCardContent({ job, heading, action, density = "comfor
         <div className="min-w-0 flex-1">
           {heading}
           <div className="flex flex-wrap items-start metadata-text gap-x-3 gap-y-1 [overflow-wrap:anywhere]">
-            <span className="min-w-0 font-medium text-foreground/90">{job.company}</span>
-            <span className="inline-flex min-w-0 items-start gap-1"><Icon name="location" className="mt-0.5 size-3.5" /><span className="min-w-0">{job.location}</span></span>
+            <CompanyName job={job} className="min-w-0 font-medium text-foreground/90" />
+            <span className="inline-flex min-w-0 items-start gap-1"><PlaceIcon flag={job.country} className="mt-0.5 size-3.5" /><span className="min-w-0">{job.location}</span></span>
           </div>
         </div>
       </div>
@@ -69,12 +78,12 @@ export function OpportunityCardContent({ job, heading, action, density = "comfor
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex flex-wrap items-center gap-2"><Badge variant="accent">{job.category ?? "Internship"}</Badge>{job.postedLabel && <span className="metadata-text">{job.postedLabel}</span>}</div>
           {heading}
-          <p className="mt-1 text-sm font-medium text-muted">{job.company}</p>
+          <p className="mt-1 text-sm font-medium text-muted"><CompanyName job={job} className="" /></p>
         </div>
         {action}
       </div>
       <div className="mt-4 flex flex-wrap gap-x-7 gap-y-2 border-t border-line pt-3 text-sm text-muted">
-        <p className="flex min-w-0 items-start gap-2"><Icon name="location" className="mt-0.5 size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{job.location}</span></p>
+        <p className="flex min-w-0 items-start gap-2"><PlaceIcon flag={job.country} className="mt-0.5 size-4" /><span className="min-w-0 [overflow-wrap:anywhere]">{job.location}</span></p>
         {job.duration && <p className="flex items-center gap-2"><Icon name="calendar" className="size-4" />{job.duration}</p>}
         {job.compensation && <p className="flex items-start gap-2"><Icon name="wallet" className="size-4" />{job.compensation}</p>}
         {job.workMode && <p className="flex items-center gap-2"><Icon name="clock" className="size-4" />{job.workMode}</p>}

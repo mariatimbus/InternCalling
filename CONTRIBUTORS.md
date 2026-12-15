@@ -1,7 +1,7 @@
 # Contributors
 
 Credit follows the original Git authorship, not the person who merged a release.
-This record was checked against `develop` at `39395a9` on 7 December 2026.
+This record was checked against `main` at `0961731` on 10 December 2026.
 It lists non-merge author commits, including original feature commits and their
 squash integrations where both are reachable. Counts are not counts of unique
 tasks, PRs, or GitHub contributions.
@@ -21,23 +21,23 @@ for the history repair and GitHub email limitations.
 | --- | --- |
 | [`348e824`](https://github.com/mariatimbus/InternCalling/commit/348e824032e2f2d7ad1e66130c917cb030f4bf5a) | feat(web): bootstrap nextjs frontend (#27) |
 | [`92093db`](https://github.com/mariatimbus/InternCalling/commit/92093db423735c90cbf43f44625595d45f463277) | feat(web): deliver full InternCalling interface with Supabase auth and recovery |
-| [`f91eaf7`](https://github.com/mariatimbus/InternCalling/commit/f91eaf79f2f745ddf036801b8648422dd15e1216) | feat(web): deliver full InternCalling interface with Supabase auth and recovery (#42) |
+| [`b657334`](https://github.com/mariatimbus/InternCalling/commit/b6573342989a6fb45da6de430985ee120656c302) | feat(web): deliver full InternCalling interface with Supabase auth and recovery (#42) |
 | [`f88f6e5`](https://github.com/mariatimbus/InternCalling/commit/f88f6e51afbde73a6611ea28b91e5acdfea5ef21) | feat(web): deliver expanded B4 profile and resume hub |
-| [`48bd590`](https://github.com/mariatimbus/InternCalling/commit/48bd5903aa94febe5a1992522e5af5e3ed70722a) | docs(web): record B4 commit scope and develop integration |
-| [`9c96b03`](https://github.com/mariatimbus/InternCalling/commit/9c96b038ccf81bde2291ce4ae988905260fe234c) | feat(web): add profile and resume hub with CV workflow interfaces (#44) |
-| [`41f5763`](https://github.com/mariatimbus/InternCalling/commit/41f5763496575d616098055514a4fede49ddcee4) | feat(web): deliver the B5 Jobs workspace and refresh platform typography |
-| [`f17e3b3`](https://github.com/mariatimbus/InternCalling/commit/f17e3b3c93fa3e7a322d27f3e77b462a69c4ae42) | feat(web): deliver the B5 Jobs workspace and refresh platform typography (#46) |
-| [`875b64c`](https://github.com/mariatimbus/InternCalling/commit/875b64c9d78ca7c16d0f2378b4c22d6f14076e34) | feat(web): explain match and eligibility in opportunity details |
-| [`2581a53`](https://github.com/mariatimbus/InternCalling/commit/2581a5387fa5d3ddaf5c27a2e756e0cf93b35e1c) | test(e2e): verify B6 match and eligibility disclosures |
-| [`7c08e87`](https://github.com/mariatimbus/InternCalling/commit/7c08e873903900851b236300458a299b69ceb7a9) | test(e2e): isolate the SQLite fixture across concurrent requests |
-| [`d19ee52`](https://github.com/mariatimbus/InternCalling/commit/d19ee523b4519f01ca132718fd94be5fde083b8f) | feat(web): add exact status filters and counts to Applications (#67) |
-| [`038496b`](https://github.com/mariatimbus/InternCalling/commit/038496b0dfdd5ec2f27c027454d54fd344dbc463) | feat(web): guide CV onboarding through profile steps (#119) |
-| [`7a9fac3`](https://github.com/mariatimbus/InternCalling/commit/7a9fac33f04cff25e36d64a79090fa7ee1ab2405) | feat(backend): recognize more CV section layouts (#120) |
-| [`bbc260b`](https://github.com/mariatimbus/InternCalling/commit/bbc260b0c75533ea716df39497e72e5bc2c6aa57) | docs: audit CV to jobs product goal gaps (#112) |
-| [`a38535e`](https://github.com/mariatimbus/InternCalling/commit/a38535ea49345f0b31e13ce803c588164c3ceb04) | fix(web): remove profile import section from Resumes (#111) |
-| [`a7b11aa`](https://github.com/mariatimbus/InternCalling/commit/a7b11aa6ae24ad8514f2a4673487a0d33de2d6fe) | feat(web): move opportunity Save to top-right with bookmark (#110) |
-| [`f0ba05b`](https://github.com/mariatimbus/InternCalling/commit/f0ba05bc63cdb8ce39d2dd8539f007532f8d5abf) | fix(web): show company logos when hosted API omits domains (#113) |
-| [`f11d28e`](https://github.com/mariatimbus/InternCalling/commit/f11d28e289b180a0b204e0903828221db803da92) | feat(web): keep profile links and remove preferences (#109) |
+| [`fd9056c`](https://github.com/mariatimbus/InternCalling/commit/fd9056c02912257f7d01be10e25735b2fb8eb1c6) | docs(web): record B4 commit scope and develop integration |
+| [`d9cc2e2`](https://github.com/mariatimbus/InternCalling/commit/d9cc2e2ce4d5104dd2884c6a3fc9a37e068438af) | feat(web): add profile and resume hub with CV workflow interfaces (#44) |
+| [`b488d11`](https://github.com/mariatimbus/InternCalling/commit/b488d114033f6b5e3be1fa4feb404f25f88d5e4a) | feat(web): deliver the B5 Jobs workspace and refresh platform typography |
+| [`0eede5b`](https://github.com/mariatimbus/InternCalling/commit/0eede5b79ca69a5296cc65797534266c9fedf577) | feat(web): deliver the B5 Jobs workspace and refresh platform typography (#46) |
+| [`02021eb`](https://github.com/mariatimbus/InternCalling/commit/02021ebc5d29942a8cb824d73d43e3bb3a73ff73) | feat(web): explain match and eligibility in opportunity details |
+| [`ff8db40`](https://github.com/mariatimbus/InternCalling/commit/ff8db4024d115001bfdd9e3c3f8e034824a08027) | test(e2e): verify B6 match and eligibility disclosures |
+| [`2e91666`](https://github.com/mariatimbus/InternCalling/commit/2e91666bb917bb911071e45310a6e0f3a11071c3) | test(e2e): isolate the SQLite fixture across concurrent requests |
+| [`0d878cf`](https://github.com/mariatimbus/InternCalling/commit/0d878cf07f1f9f05d378920d9c8a611f2ca7dd1c) | feat(web): add exact status filters and counts to Applications (#67) |
+| [`313a654`](https://github.com/mariatimbus/InternCalling/commit/313a6547bd251bb138789c8c61a74f4cd0c4426a) | feat(web): guide CV onboarding through profile steps (#119) |
+| [`3ba2490`](https://github.com/mariatimbus/InternCalling/commit/3ba24907e3c11306795a4454bea4b877654b6ddb) | feat(backend): recognize more CV section layouts (#120) |
+| [`e2bbc1c`](https://github.com/mariatimbus/InternCalling/commit/e2bbc1c2a1fd1577d301cbf60af31c8f1296093b) | docs: audit CV to jobs product goal gaps (#112) |
+| [`d78ec6a`](https://github.com/mariatimbus/InternCalling/commit/d78ec6a91e4b50b88d18063afcf2cd351b5a3501) | fix(web): remove profile import section from Resumes (#111) |
+| [`f1bad42`](https://github.com/mariatimbus/InternCalling/commit/f1bad42d4a4a830dc638814056a989ecd1c98745) | feat(web): move opportunity Save to top-right with bookmark (#110) |
+| [`30624ae`](https://github.com/mariatimbus/InternCalling/commit/30624ae0eaecf27316c8acf242db7e4f5da5313d) | fix(web): show company logos when hosted API omits domains (#113) |
+| [`668cc91`](https://github.com/mariatimbus/InternCalling/commit/668cc91fe3276c7cd74ac9ccb6180e6a8703aa0f) | feat(web): keep profile links and remove preferences (#109) |
 
 ## Dalia-Teodora Petrovici
 

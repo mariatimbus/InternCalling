@@ -114,6 +114,9 @@ COUNTRY_ALIASES = {
     "rhineland-palatinate": "DE", "rheinland-pfalz": "DE", "mecklenburg-vorpommern": "DE",
     "baden-wurttemberg": "DE",
     "noord-holland": "NL", "zuid-holland": "NL",
+    # Dutch names, from Arbeitnow postings written in Dutch ("Berlijn, Berlijn, Duitsland").
+    "duitsland": "DE", "zwitserland": "CH", "oostenrijk": "AT", "verenigd koninkrijk": "GB",
+    "spanje": "ES", "italië": "IT", "polen": "PL", "roemenië": "RO",
 }  # fmt: skip
 # Two-letter codes after a comma ("Dublin, IE") count only for European codes: "CA" or
 # "IN" after a US city is a state, not Canada or India.
@@ -140,6 +143,8 @@ CITY_SPELLINGS = {
     "münchen": "Munich", "köln": "Cologne", "zürich": "Zurich", "tuebingen": "Tübingen",
     "wien": "Vienna", "praha": "Prague", "den haag": "The Hague", "bucurești": "Bucharest",
     "genève": "Geneva", "hannover": "Hanover", "lisboa": "Lisbon", "milano": "Milan",
+    "berlijn": "Berlin", "keulen": "Cologne", "parijs": "Paris", "londen": "London",
+    "brussel": "Brussels", "wenen": "Vienna",
 }  # fmt: skip
 _REMOTE = re.compile(r"\bremote\b", re.I)
 # "UK Based with Global Travel", "Based in Germany": a country, not a city.
@@ -151,10 +156,11 @@ _AREAS = frozenset({"europe", "eu", "emea", "global", "worldwide"})
 BOARD_COUNTRIES = {
     "arbeitnow.ch": "CH", "arbeitnow.co.uk": "GB", "arbeitnow.fr": "FR", "arbeitnow.nl": "NL",
 }  # fmt: skip
-# Labels around a city name: "Paris offices", "Hamburg (hybrid)", "The Hague - hybrid".
+# Labels around a city name: "Paris offices", "Hamburg (hybrid)", "The Hague - hybrid",
+# "Munich HQ".
 # A trailing German street and house number ("Stuttgart Schockenriedstr. 17") is not the city.
 _CITY_NOISE = re.compile(
-    r"\s*(?:\(.*?\)|-\s*hybrid\b.*|\b(?:office|offices|hybrid)\b)\s*"
+    r"\s*(?:\(.*?\)|-\s*hybrid\b.*|\b(?:office|offices|hybrid|hq|headquarters)\b)\s*"
     r"|\s+\S*?(?:str(?:aße|asse|\.)?|weg|platz|allee|gasse)\s+\d+\w*\s*$",
     re.I,
 )

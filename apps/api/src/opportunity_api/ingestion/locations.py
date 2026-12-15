@@ -1,7 +1,9 @@
-"""Fill country, city and is_remote of stored postings from their location text (D1).
+"""Re-apply the place and company-name rules to stored postings (D1).
 
-Ingestion derives them for every posting it writes; this backfills rows written
-before that, including postings their feed no longer lists. Idempotent.
+Ingestion derives country, city and is_remote and cleans the company name for every
+posting it writes. Arbeitnow only sends its newest postings, so a row that left the
+feed but is still live never meets a rule added later ("ofinto ag", "Birr" without
+Switzerland). This backfills those rows. Idempotent.
 """
 
 import argparse
@@ -13,10 +15,11 @@ from opportunity_api.models import Opportunity
 
 from .countries import parse_location
 from .database import explicit_database_url, ingestion_session
+from .normalize import clean_company
 
 
 def backfill(session, *, dry_run=False) -> int:
-    """Rows whose derived place columns differ from their location; written unless dry run."""
+    """Rows whose place columns or company name differ from the rules; written unless dry run."""
     columns = (
         Opportunity.id,
         Opportunity.location,
@@ -24,20 +27,22 @@ def backfill(session, *, dry_run=False) -> int:
         Opportunity.country,
         Opportunity.city,
         Opportunity.is_remote,
+        Opportunity.organization,
     )  # egress: never the description
-    stale = [
-        (row.id, derived)
-        for row in session.execute(select(*columns))
-        if (derived := parse_location(row.location, row.url))
-        != (row.country, row.city, row.is_remote)
-    ]
+    stale = []
+    for row in session.execute(select(*columns)):
+        changes = {}
+        place = parse_location(row.location, row.url)
+        if place != (row.country, row.city, row.is_remote):
+            changes.update(country=place[0], city=place[1], is_remote=place[2])
+        organization = clean_company(row.organization)
+        if organization and organization != row.organization:
+            changes["organization"] = organization
+        if changes:
+            stale.append((row.id, changes))
     if not dry_run:
-        for row_id, (country, city, remote) in stale:
-            session.execute(
-                update(Opportunity)
-                .where(Opportunity.id == row_id)
-                .values(country=country, city=city, is_remote=remote)
-            )
+        for row_id, changes in stale:
+            session.execute(update(Opportunity).where(Opportunity.id == row_id).values(**changes))
         session.commit()
     return len(stale)
 
@@ -46,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="count rows; write nothing")
-    mode.add_argument("--apply", action="store_true", help="write the derived columns")
+    mode.add_argument("--apply", action="store_true", help="write the corrected columns")
     parser.add_argument("--allow-hosted", action="store_true", help="acknowledge hosted apply")
     args = parser.parse_args(argv)
     with ingestion_session(

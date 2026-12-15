@@ -12,13 +12,14 @@ def test_current_configuration_distinguishes_employers_and_the_aggregate_feed():
 
     assert inventory["totals"] == {
         "configured_sources": 203,
-        "employer_switch_enabled_sources": 198,  # Cursor disabled: its board is gone
-        "scheduled_sources": 190,
+        # Disabled: Cursor (board gone) and Spotify (public listing empty since 10 Dec 2026)
+        "employer_switch_enabled_sources": 197,
+        "scheduled_sources": 189,
         "aggregator_sources": 1,
         "configured_employers": 202,
-        "employer_switch_enabled_employers": 197,
+        "employer_switch_enabled_employers": 196,
         "ats_configured_employers": 202,
-        "ats_scheduled_employers": 189,
+        "ats_scheduled_employers": 188,
         "review_attested_official_sources": 0,
         "employers_with_observed_valid_opportunities": None,
     }
@@ -108,4 +109,4 @@ def test_default_cli_writes_json_without_network(capsys, monkeypatch):
     assert main([]) == 0
     inventory = json.loads(capsys.readouterr().out)
     assert len(inventory["sources"]) == 203
-    assert inventory["totals"]["scheduled_sources"] == 190
+    assert inventory["totals"]["scheduled_sources"] == 189

@@ -23,7 +23,13 @@ async function click(expression) { const point = await evaluate(`(() => { const 
 const button = (text) => `[...document.querySelectorAll('button')].find(element => element.textContent === ${JSON.stringify(text)} && element.getClientRects().length)`;
 async function press(text) { await click(button(text)); }
 async function input(selector, value) { await click(`document.querySelector(${JSON.stringify(selector)})`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: value }); }
+/** Picks a graduation year from its select (found by label); a year outside the list is added first, as a saved out-of-range value would be. */
+async function chooseYear(value) { await evaluate(`(() => { const select = [...document.querySelectorAll("select")].find((node) => node.labels?.[0]?.textContent.trim().startsWith("Graduation year")); if (![...select.options].some((option) => option.value === ${JSON.stringify(value)})) select.add(new Option(${JSON.stringify(value)}, ${JSON.stringify(value)})); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`); }
 async function viewport(width, height = 1000) { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }); }
+async function escape() { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(100); }
+/** The local services rank 14 eligible roles; Jobs shows 12 a page. */
+const feedCount = (n) => `document.querySelectorAll('[aria-label="Recommended opportunities"] article h3').length === ${n}`;
+const feedReady = `location.pathname === '/jobs' && ${feedCount(12)}`;
 const artifacts = path.join(tmpdir(), "interncalling-b3-review"); await mkdir(artifacts, { recursive: true });
 async function screenshot(name) { const result = await send("Page.captureScreenshot", { format: "png" }); await writeFile(path.join(artifacts, `${name}.png`), Buffer.from(result.data, "base64")); }
 async function signIn(email, password) { await navigate("/sign-in"); await until("document.querySelector('input[name=email]')"); await input("input[name=email]", email); await input("input[name=password]", password); await press("Sign in"); }
@@ -63,18 +69,23 @@ try {
   await check("new account enters onboarding with one main landmark and one form", "document.querySelectorAll('main').length === 1 && document.querySelectorAll('form').length === 1");
   await screenshot("onboarding-desktop");
   await click("document.querySelector('input[value=bachelor]')");
-  for (const [name, value] of [["university", "Local Test University"], ["field_of_study", "Computer Science"], ["graduation_year", "2027"], ["location", "Bucharest, Romania"]]) await input(`input[name=${name}]`, value);
+  for (const [name, value] of [["university", "Local Test University"], ["field_of_study", "Computer Science"], ["location", "Bucharest, Romania"]]) await input(`input[name=${name}]`, value);
+  await chooseYear(String(new Date().getFullYear() + 1));
   await viewport(320, 812); await screenshot("onboarding-mobile");
   await check("onboarding fits a 320px viewport", "document.documentElement.scrollWidth === innerWidth");
   await control({ failProfile: true }); await press("Show my internships"); await until("document.querySelector('[role=alert]')?.textContent.includes('could not reach')");
   let state = await control(); const writes = state.events.filter((event) => ["PUT", "PATCH"].includes(event.type));
   assert.equal(writes.at(-2).path, "/api/v1/profile/skills"); assert.equal(writes.at(-1).path, "/api/v1/profile"); assert.equal(state.profiles[0].profile.degree_level, null);
   console.log("PASS: failed final save keeps profile incomplete; skills are persisted before the profile");
-  await control({ failProfile: false }); await press("Show my internships"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 3");
+  await control({ failProfile: false }); await press("Show my internships"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\"] article h3').length === 12");
   await viewport(1440); await screenshot("jobs-desktop");
   await check("real feed reuses rounded cards with actual match scores", "document.body.textContent.includes('84') && !document.body.textContent.includes('Illustrative demo') && !document.body.textContent.includes('Demo student') && parseFloat(getComputedStyle(document.querySelector('article')).borderTopLeftRadius) >= 20");
-  await check("desktop split panel remains visible", "document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width > 0");
-  await send("Page.reload"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 3"); console.log("PASS: session and completed profile survive refresh");
+  await check("desktop list takes the full width until a card is chosen", "document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width === 0");
+  await click("document.querySelector('article h3 button')"); await until("document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width > 0");
+  await check("desktop split panel opens on demand", "document.querySelector('[aria-label=\"Close details\"]') !== null");
+  await click("document.querySelector('[aria-label=\"Close details\"]')"); await until("document.querySelector('[aria-label=\"Selected opportunity\"]').getBoundingClientRect().width === 0");
+  await check("closing the panel returns focus to the card", "document.activeElement === document.querySelector('article h3 button')");
+  await send("Page.reload"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\"] article h3').length === 12"); console.log("PASS: session and completed profile survive refresh");
   await navigate("/onboarding"); await until("location.pathname === '/jobs'"); console.log("PASS: completed user skips onboarding");
   await input("input[name=q]", "Data"); await press("Search"); await until("document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 1"); console.log("PASS: search uses the backend search parameter");
   await viewport(320, 812); await screenshot("jobs-mobile"); await check("jobs fit mobile without horizontal overflow", "document.documentElement.scrollWidth === innerWidth");
@@ -82,11 +93,64 @@ try {
   await check("mobile detail is an accessible dialog", "document.querySelector('dialog[open]').contains(document.activeElement)"); await press("Close");
   await navigate("/profile"); await until("document.body.textContent.includes('Local Test University')");
   await check("profile and skills reflect persisted answers", "document.body.textContent.includes('python') && document.body.textContent.includes('2027')");
+  // Sidebar, Jobs and Companies while signed in. Read only: nothing here saves, applies, edits the profile or signs out.
+  await viewport(1440); await navigate("/jobs"); await until(feedReady);
+  const toggle = "document.querySelector('#workspace-sidebar button[aria-controls=workspace-sidebar]')";
+  const collapsed = "document.documentElement.dataset.sidebar === 'collapsed'";
+  await check("the panel-left button is labelled Collapse sidebar and expanded", `${toggle}.getAttribute('aria-label') === 'Collapse sidebar' && ${toggle}.getAttribute('aria-expanded') === 'true'`);
+  await click(toggle); await until(collapsed); await sleep(400);
+  await check("collapsing narrows the bar to icons and relabels the button", `${toggle}.getAttribute('aria-label') === 'Expand sidebar' && ${toggle}.getAttribute('aria-expanded') === 'false' && document.querySelector('#workspace-sidebar').getBoundingClientRect().width < 100`);
+  await check("the narrow rail shows the initial in a circle and Sign out as an icon (not pressed)", `(() => { const rail = document.querySelector('#workspace-sidebar');
+    const initial = [...rail.querySelectorAll('span.rounded-full')].some(mark => mark.getClientRects().length && mark.textContent.trim() === ${JSON.stringify(email[0].toUpperCase())});
+    const out = rail.querySelector('button[aria-label="Sign out"]'); return initial && !!out && out.getClientRects().length > 0 && out.getBoundingClientRect().width <= 72; })()`);
+  await screenshot("sidebar-collapsed");
+  await send("Page.reload"); await until(feedReady);
+  await check("the collapsed bar stays collapsed after reload", collapsed);
+  await navigate("/profile"); await until("document.body.textContent.includes('Local Test University')");
+  await check("the collapsed bar stays collapsed on another page", collapsed);
+  await navigate("/jobs"); await until(feedReady);
+  await click(toggle); await until(`!(${collapsed})`);
+  await check("the bar is expanded again, as it was found", `${toggle}.getAttribute('aria-expanded') === 'true' && localStorage.getItem('interncalling.sidebar') === null`);
+
+  const panel = "document.querySelector('[aria-label=\"Selected opportunity\"]')";
+  const card = (title) => `[...document.querySelectorAll('[aria-label="Recommended opportunities"] article h3 button')].find(button => button.textContent.includes(${JSON.stringify(title)}))`;
+  await check("Jobs loads without a panel and the list takes the full width", `${panel}.getBoundingClientRect().width === 0 && document.querySelector('[aria-label="Recommended opportunities"]').getBoundingClientRect().width > document.querySelector('[aria-label="Recommended opportunities"]').parentElement.getBoundingClientRect().width - 2`);
+  await click(card("Frontend Engineering Intern")); await until(`${panel}.getBoundingClientRect().width > 0`);
+  await check("a card opens the panel with its deadline", `${panel}.innerText.includes('Application deadline') && ${panel}.innerText.includes('2027-01-01')`);
+  await escape(); await until(`${panel}.getBoundingClientRect().width === 0`); console.log("PASS: Escape closes the panel");
+  await click(card("Data Engineering Intern")); await until(`${panel}.getBoundingClientRect().width > 0`);
+  await check("a posting without a deadline says No deadline stated in the panel", `${panel}.innerText.includes('No deadline stated')`);
+  await click(`${panel}.querySelector('[aria-label="Close details"]')`); await until(`${panel}.getBoundingClientRect().width === 0`); console.log("PASS: X closes the panel");
+  await check("no Load more button is shown while scrolling loads more", "![...document.querySelectorAll('button')].some(button => button.textContent.includes('Load more') && button.getClientRects().length)");
+  for (let round = 0; round < 20 && !(await evaluate(feedCount(14))); round++) { await evaluate("document.querySelector('main').scrollTop = document.querySelector('main').scrollHeight; window.scrollTo(0, document.documentElement.scrollHeight)"); await sleep(300); }
+  await check("scrolling to the end loads the second page on its own (12 → 14)", feedCount(14));
+  await viewport(768); await navigate("/jobs"); await until(feedReady);
+  await check("below 1024px the profile link is the circle with the initial", `(() => { const mark = document.querySelector('a[aria-label="Your profile"]'); const text = [...document.querySelectorAll('a[href="/profile"]')].find(link => link.textContent.trim() === 'Your profile');
+    return !!mark && mark.getClientRects().length > 0 && mark.textContent.trim() === ${JSON.stringify(email[0].toUpperCase())} && (!text || text.getClientRects().length === 0); })()`);
+  await screenshot("jobs-tablet");
+
+  await viewport(1440); await navigate("/companies"); await until("document.querySelector('main a[href^=\"/companies/\"]')");
+  const sidebarCurrent = "[...document.querySelectorAll('#workspace-sidebar nav[aria-label=\"Workspace navigation\"] a[aria-current=page]')].map(link => link.getAttribute('href')).join()";
+  await check("signed in, /companies has the sidebar with Companies active and Jobs not", `${sidebarCurrent} === '/companies'`);
+  const companyCard = (slug) => `document.querySelector('main a[href="/companies/${slug}"]')`;
+  await check("company cards show a best match or No match score yet, N open roles, and no eligible count", `[...document.querySelectorAll('main a[href^="/companies/"]')].every(item => /Best match \\d+%|No match score yet/.test(item.innerText) && /\\d+\\s*open roles?/.test(item.innerText) && !/(?<!not )eligible/i.test(item.innerText))`);
+  await check("the best match and open roles come from the recommendations", `/Best match 84%/.test(${companyCard("local-test-company")}.innerText) && /3\\s*open roles/.test(${companyCard("local-test-company")}.innerText) && /12\\s*open roles\\s*· 1 not eligible/.test(${companyCard("second-test-company")}.innerText)`);
+  await screenshot("companies-signed-in");
+  await click(companyCard("local-test-company")); await until("location.pathname === '/companies/local-test-company' && document.querySelector('[aria-label=\"Open roles at Local Test Company\"] article h3 button, main article h3 button')");
+  await check("the company profile shows Your best match and stays in the workspace", `(() => { const term = [...document.querySelectorAll('main dt')].find(item => item.textContent.trim() === 'Your best match'); return term?.nextElementSibling.textContent.trim() === '84%' && !!document.querySelector('#workspace-sidebar') && ${sidebarCurrent} === '/companies'; })()`);
+  await click("document.querySelector('main article h3 button')"); await until(`${panel}.getBoundingClientRect().width > 0`);
+  await check("a role on the company page opens in the panel", `${panel}.innerText.includes('Local Test Company')`);
+  await screenshot("company-signed-in");
+  await navigate("/jobs"); await until(feedReady);
+  await click(card("Frontend Engineering Intern")); await until(`${panel}.getBoundingClientRect().width > 0`);
+  await check("the company name in the Jobs panel links to /companies/local-test-company", `${panel}.querySelector('a[href^="/companies/"]')?.getAttribute('href') === '/companies/local-test-company'`);
+  await click(`${panel}.querySelector('a[href^="/companies/"]')`); await until("location.pathname === '/companies/local-test-company' && document.querySelector('main h1')");
+  await check("it opens the company page inside the workspace", `!!document.querySelector('#workspace-sidebar') && ${sidebarCurrent} === '/companies'`);
   await viewport(1440); await control({ wrongOwner: true }); await navigate("/jobs"); await until("document.body.textContent.includes('temporarily unavailable')");
   await check("mismatched profile owner fails closed", "!document.querySelector('article h3') && !document.body.textContent.includes('Local Test University')");
   await control({ wrongOwner: false, apiOffline: true }); await navigate("/jobs"); await until("document.body.textContent.includes('temporarily unavailable')"); console.log("PASS: API failure shows a safe recovery page");
-  await control({ apiOffline: false, failMatch: true }); await navigate("/jobs"); await until("document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 3");
-  await check("matching failure keeps jobs usable without fabricated scores", "document.body.textContent.includes('Your match is currently unavailable') && !document.body.textContent.includes('84%')");
+  await control({ apiOffline: false, failMatch: true }); await navigate("/jobs"); await until("document.body.textContent.includes('Recommended opportunities could not be loaded')");
+  await check("ranking failure shows a retry instead of fabricated scores", "!document.body.textContent.includes('84%') && [...document.querySelectorAll('button')].some(button => button.textContent === 'Try again')");
   await control({ failMatch: false });
   const other = await watchSecondTab();
   try {
@@ -100,14 +164,14 @@ try {
   await send("Page.navigateToHistoryEntry", { entryId: privateEntry.id }); await until("location.pathname === '/sign-in'");
   console.log("PASS: sign-out and browser Back do not restore the private page");
   const second = `returning-${randomUUID()}@example.test`;
-  await control({ seed: { email: second, password, completed: true } }); await signIn(second, password); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 3");
+  await control({ seed: { email: second, password, completed: true } }); await signIn(second, password); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\"] article h3').length === 12");
   await navigate("/profile"); await until("document.body.textContent.includes('Second Test University')"); await check("second user sees only their own profile", "!document.body.textContent.includes('Local Test University') && !document.body.textContent.includes('python')");
   await control({ authOffline: true }); await navigate("/jobs");
   await until("document.body.textContent.includes('temporarily unavailable')");
   await check("provider outage fails closed without showing the private workspace", "!document.querySelector('[aria-label=\"Recommended opportunities\"]')");
   await control({ authOffline: false }); await navigate("/profile"); await until("document.body.textContent.includes('Second Test University')");
   console.log("PASS: provider recovery preserves the existing session");
-  await signOut(); await control({ shortSession: true }); await signIn(second, password); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\" ] article h3').length === 3");
+  await signOut(); await control({ shortSession: true }); await signIn(second, password); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\"] article h3').length === 12");
   state = await control(); assert.ok(state.events.some((event) => event.type === "refresh")); console.log("PASS: expiring provider session refreshes through official SDK cookies");
   await control({ shortSession: false, revoked: true }); await navigate("/jobs"); await until("location.pathname === '/sign-in'"); console.log("PASS: revoked session cannot access protected content"); await control({ revoked: false }); await send("Network.clearBrowserCookies");
   await control({ confirmEmail: true }); const confirmed = `confirm-${randomUUID()}@example.test`;
@@ -145,7 +209,7 @@ try {
   console.log("PASS: new Google user completes SDK PKCE callback and enters onboarding");
   await press("Sign out"); await until("location.pathname === '/sign-in'");
   await control({ seed: { email: "google-only@example.test", password, completed: true } });
-  await press("Continue with Google"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\"] article h3').length === 3");
+  await press("Continue with Google"); await until("location.pathname === '/jobs' && document.querySelectorAll('[aria-label=\"Recommended opportunities\"] article h3').length === 12");
   await check("returning Google user skips onboarding and sees their jobs", "!document.body.textContent.includes('Set up your profile')");
   await signOut();
   for (const path of ["/sign-in", "/sign-up"]) {
@@ -166,4 +230,8 @@ try {
     console.log(`PASS: ${name} disabled recovery, cancellation, PKCE, new-user onboarding and returning-user access`);
   }
   console.log(`Browser checks passed. Screenshots: ${artifacts}`);
-} finally { ws.close(); }
+} finally {
+  // Leave the browser as found, even after a failed check: the sidebar expanded.
+  await evaluate("localStorage.removeItem('interncalling.sidebar')").catch(() => {});
+  ws.close();
+}
