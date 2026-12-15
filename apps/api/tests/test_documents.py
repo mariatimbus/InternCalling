@@ -418,7 +418,16 @@ def test_cv_links_profiles_projects_and_credentials():
     )
 
 
-def test_profile_links_come_from_the_verified_token(client, db_factory, monkeypatch):
+def _resume_source(client, headers, job, monkeypatch):
+    sources = []
+    monkeypatch.setattr(content, "_writer", lambda: None)
+    monkeypatch.setattr(latex, "compile_pdf", lambda s: sources.append(s) or b"%PDF-1.7")
+    response = client.post(f"{BASE}/documents/{job.id}/resume", headers=headers, json={})
+    assert response.status_code == 200, response.text
+    return sources[0]
+
+
+def test_profile_links_come_only_from_the_profile(client, db_factory, monkeypatch):
     from tests.conftest import mint_token
 
     job = make_opportunity(title="Python Intern", description="Python.")
@@ -427,46 +436,57 @@ def test_profile_links_come_from_the_verified_token(client, db_factory, monkeypa
         email="links@example.invalid",
         user_metadata={
             "full_name": "Ana Pop",
-            "profile_linkedin_url": "https://www.linkedin.com/in/ana",
-            "profile_github_url": "https://evil.example/ana",  # not GitHub: never printed
-        },
-    )
-    sources = []
-    monkeypatch.setattr(content, "_writer", lambda: None)
-    monkeypatch.setattr(latex, "compile_pdf", lambda s: sources.append(s) or b"%PDF-1.7")
-    response = client.post(
-        f"{BASE}/documents/{job.id}/resume", headers={"Authorization": f"Bearer {token}"}, json={}
-    )
-    assert response.status_code == 200, response.text
-    assert "linkedin.com/in/ana" in sources[0] and "evil.example" not in sources[0]
-
-
-def test_profile_links_win_over_older_token_metadata(client, db_factory, monkeypatch):
-    from tests.conftest import mint_token
-
-    job = make_opportunity(title="Python Intern", description="Python.")
-    seed(db_factory, job)
-    token = mint_token(
-        email="profile-links@example.invalid",
-        user_metadata={
-            "full_name": "Ana Pop",
             "profile_linkedin_url": "https://www.linkedin.com/in/old-ana",
             "profile_github_url": "https://github.com/old-ana",
         },
     )
     headers = {"Authorization": f"Bearer {token}"}
+    # Links left only in the old metadata are not printed: the migration copied them.
+    source = _resume_source(client, headers, job, monkeypatch)
+    assert "old-ana" not in source
     saved = client.patch(
-        "/api/v1/profile", headers=headers, json={"linkedin_url": "linkedin.com/in/new-ana"}
+        "/api/v1/profile",
+        headers=headers,
+        json={"linkedin_url": "linkedin.com/in/new-ana", "github_url": "new-ana"},
     )
     assert saved.status_code == 200, saved.text
-    sources = []
-    monkeypatch.setattr(content, "_writer", lambda: None)
-    monkeypatch.setattr(latex, "compile_pdf", lambda s: sources.append(s) or b"%PDF-1.7")
-    response = client.post(f"{BASE}/documents/{job.id}/resume", headers=headers, json={})
-    assert response.status_code == 200, response.text
-    # The profile's LinkedIn wins; GitHub, empty on the profile, falls back to metadata.
-    assert "linkedin.com/in/new-ana" in sources[0] and "in/old-ana" not in sources[0]
-    assert "github.com/old-ana" in sources[0]
+    source = _resume_source(client, headers, job, monkeypatch)
+    assert "linkedin.com/in/new-ana" in source and "github.com/new-ana" in source
+    assert "old-ana" not in source
+
+
+@pytest.mark.parametrize("cleared", [None, ""])
+def test_a_cleared_profile_link_stays_cleared(client, db_factory, monkeypatch, cleared):
+    from tests.conftest import mint_token
+
+    job = make_opportunity(title="Python Intern", description="Python.")
+    seed(db_factory, job)
+    same = {
+        "profile_linkedin_url": "https://linkedin.com/in/synthetic",
+        "profile_github_url": "https://github.com/synthetic",
+    }
+    token = mint_token(
+        email="cleared@example.invalid", user_metadata={"full_name": "Ana Pop", **same}
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    # Save (as the migration would have copied them), then clear both, then generate.
+    saved = client.patch(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "linkedin_url": same["profile_linkedin_url"],
+            "github_url": same["profile_github_url"],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    assert "linkedin.com/in/synthetic" in _resume_source(client, headers, job, monkeypatch)
+    cleared_response = client.patch(
+        "/api/v1/profile", headers=headers, json={"linkedin_url": cleared, "github_url": cleared}
+    )
+    assert cleared_response.status_code == 200, cleared_response.text
+    assert cleared_response.json()["linkedin_url"] is None
+    source = _resume_source(client, headers, job, monkeypatch)
+    assert "linkedin.com" not in source and "github.com" not in source
 
 
 def test_model_bullets_must_restate_the_entrys_own_facts(monkeypatch):

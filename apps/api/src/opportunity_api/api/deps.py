@@ -62,9 +62,6 @@ def get_current_user(
             user = db.get(User, user_id)
             if user is None:
                 raise
-    # Not stored. Older profile links live in Supabase user metadata; documents.content
-    # falls back to them when the profile's linkedin_url / github_url are empty.
-    user.token_metadata = claims.get("user_metadata") or {}
     if not user.is_active:
         raise APIError(
             "Account is deactivated",

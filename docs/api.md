@@ -142,8 +142,9 @@ These columns are the one place for LinkedIn and GitHub: clients save them with
 `PATCH /api/v1/profile`, not in Supabase user metadata. Links saved earlier in user
 metadata (`profile_linkedin_url`, `profile_github_url`) are copied into empty columns
 by migration `20261215120000_profile_links_from_metadata.sql` (normalized as above;
-a link the checks reject is skipped and stays in the metadata). Generated CVs use the
-profile's links and fall back to the metadata while a column is empty.
+a link the checks reject is skipped and stays in the metadata). After that the metadata
+is never read: generated CVs use only the profile's links, so a link cleared with
+`PATCH /api/v1/profile` (`null` or `""`) stays cleared.
 
 ## Skills & interests 🔒
 
