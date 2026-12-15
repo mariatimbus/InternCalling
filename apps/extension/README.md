@@ -40,8 +40,10 @@ so they are not supported.
   option that is not exactly the student's value;
 - overwrite a field that already has a value;
 - send the student's details or CV anywhere. Its only network requests are GETs to
-  the InternCalling API (below), never to a job board or anyone else. The CV reaches
-  the employer only when the student submits the form.
+  the InternCalling API (below), never to a job board or anyone else. Filling is
+  different: once the student presses "Fill with InternCalling", the details and CV
+  are in the page's form, and the application site's scripts can read them (and may
+  autosave or upload them) before the student submits, like anything typed by hand.
 - keep a password or a refresh token. The access token lives in memory only.
 
 Permissions (checked by `tests/manifest.test.js` in CI): `storage`, network access
@@ -142,14 +144,48 @@ No dependencies: Node's built-in test runner (Node 22+).
   sites refused, token only in session storage and only sent to our API, expired or
   rejected tokens save nothing.
 - `tests/manifest.test.js`: the permissions above and the fixed extension ID.
+- `tests/popup.test.js`: the real popup, wired to the service worker.
+- `tests/store-package.test.js`: the Chrome Web Store zip (below).
+
+## Publishing (Chrome Web Store)
+
+The listing texts, the privacy answers and a privacy policy draft are in
+[`STORE.md`](STORE.md). The developer account (one-time 5 USD fee) and the upload are
+done by a person, under the project's account, after Maria agrees.
+
+1. Raise `version` in `manifest.json` and `package.json` (tests check they match).
+   The Store refuses a version it already has.
+2. From an up-to-date `main`:
+
+   ```bash
+   cd apps/extension
+   npm test
+   npm run package:store   # writes dist/interncalling-autofill-<version>.zip
+   ```
+
+   The zip holds `manifest.json`, `src/` and `icons/` only. Its manifest has no
+   `key`: the Store refuses one and gives the extension its own ID. `dist/` is not
+   committed.
+3. Upload the zip in the Chrome Web Store developer dashboard, fill in the listing
+   and privacy tabs from `STORE.md`, choose "Unlisted" for the beta, submit.
+4. After the first approval, the Store ID replaces `gkejioepnnmmolgiibdpllflhphidbcb`:
+   copy the public key from the dashboard (Package → View public key) into
+   `manifest.json` `key`, update the ID in `tests/manifest.test.js`, and give the
+   web app the new ID. "Load unpacked" then has the Store's ID too.
+
+Icons (`icons/`) are the site's logo (`apps/web/public/interncalling-logo.jpeg`):
+the whole logo at 128 px, the sun at 48 px, its face at 16 and 32 px, where the
+handwriting cannot be read.
 
 ## Planned (agreed with the team on 14 Dec 2026)
 
 Each in its own PR:
 
 1. Done (#231): profile phone, LinkedIn, GitHub and website fields.
-2. Web app: a "Connect the extension" button in Settings that sends the `connect`
-   message above (Bianca).
+2. Web app (Bianca): an "Autofill with the InternCalling extension" button in a job's
+   detail panel, next to "Apply on official site", shown only when the job's link is
+   on a board listed in `content_scripts.matches`. It sends the `connect` message
+   above, then opens the official link.
 3. Done (this PR): the extension reads the details from the API with that token.
 4. Done (this PR): attach the student's active profile CV
    (`GET /api/v1/workspace/resume/{id}/file`, the PDF shown on the profile page).
