@@ -363,6 +363,10 @@ Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the 
   - company names link to their page on compact opportunity tiles (raised above the tile's cover link), on Jobs cards and in the job detail view. They always lead to `/companies/<slug>` (`companyHref(name)`), which adapts to the session;
   - in the landing band, only companies that have a page link to it; the hidden copy's links stay out of the tab order, and focus inside the band pauses it.
 
+### Loading States
+
+Every route that waits on the server before it can render has a `loading.tsx`, so a click gives immediate feedback: Jobs, Early careers, Applications, Resumes, Profile, Companies (and one company), Explore (and one posting), and the opportunity detail. The skeleton echoes the page's own layout (`PageSkeleton` in `components/ui/loading-skeleton.tsx`, inside the page's usual column): a title bar and an intro bar, the pill-shaped search bar where the page has one, a row of tab pills where it has list tabs, then a few `SkeletonCard` placeholders, as a list or, for Companies, the directory grid. Bars use `bg-border` at low opacity on the warm-white card surface, with no icons or text. It pulses only through `motion-safe:animate-pulse`; with reduced motion it is static. The wrapper is one `role="status"` region with `aria-busy="true"` and a screen-reader-only "Loading…"; every placeholder is `aria-hidden`. Loading files render static markup only and make no requests.
+
 ### Motion and Icons
 
 Use the existing outline SVG icon family for facts and navigation. Shared segmented links use color-only transitions (`150ms`) when motion is allowed; opportunity cards also restrict their transition to colors under the motion-safe condition. No new background animation is part of this system.
