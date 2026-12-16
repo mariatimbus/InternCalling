@@ -35,4 +35,8 @@ export function safeResumeAccess(access: ResumeAccess, preview: boolean, now = D
     return access.kind === "authorized" && /^https:\/\//i.test(access.url) && url.protocol === "https:" && !url.username && !url.password && !/^https:\/\/[^/?#]*@/i.test(access.url) && Number.isFinite(Date.parse(access.expiresAt)) && Date.parse(access.expiresAt) > now;
   } catch { return false; }
 }
+/** A readable date for Resumes ("24 Nov 2026"), in UTC so the server and the browser agree. */
+export function resumeDate(value: string): string {
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
 export const resumeFileSize = (bytes: number): string => bytes < 1024 ? bytes + " bytes" : bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + " KiB" : (bytes / (1024 * 1024)).toFixed(2) + " MiB";

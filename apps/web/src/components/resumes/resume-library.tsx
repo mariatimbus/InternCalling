@@ -3,14 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createProfileServices, type WorkspaceCapabilities } from "@/lib/profile-services";
 import { ResumePdfController, initialResumePdfState } from "@/lib/resume-pdf-controller";
-import { resumeFileSize } from "@/lib/resume-pdf";
+import { resumeDate, resumeFileSize } from "@/lib/resume-pdf";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
-
-function resumeDate(value: string) {
-  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
 
 /** Manages the existing private PDF; the controller owns mutations and access lifetimes. */
 export function ResumeLibrary() {

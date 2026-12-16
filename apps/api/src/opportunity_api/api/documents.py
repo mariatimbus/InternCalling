@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ..documents import content, latex
 from .cv import CurrentUser, Db
+from .generated_documents import DocumentStorage, save_generated
 from .opportunities import _get_opportunity_or_404, _to_matching_opportunity, _to_matching_profile
 
 router = APIRouter(prefix="/workspace", tags=["documents"])
@@ -39,6 +40,7 @@ def tailored_pdf(
     payload: Keywords,
     db: Db,
     user: CurrentUser,
+    storage: DocumentStorage,
 ) -> Response:
     opportunity = _get_opportunity_or_404(db, job_id)
     args = (
@@ -54,12 +56,15 @@ def tailored_pdf(
     else:
         doc, by_model = content.letter_document(*args)
         source = latex.letter_source(doc)
-    return Response(
-        latex.compile_pdf(source),
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="{kind}.pdf"',
-            "Cache-Control": "private, no-store",
-            "X-Written-By": "model" if by_model else "profile",
-        },
-    )
+    pdf = latex.compile_pdf(source)  # compile errors surface exactly as before; nothing is saved
+    written_by = "model" if by_model else "profile"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{kind}.pdf"',
+        "Cache-Control": "private, no-store",
+        "X-Written-By": written_by,
+    }
+    # Keep a copy for Resumes -> Tailored for jobs. Best effort: the PDF is returned either way.
+    document_id = save_generated(db, storage, user, opportunity, kind, pdf, written_by)
+    if document_id is not None:
+        headers["X-Document-Id"] = str(document_id)
+    return Response(pdf, media_type="application/pdf", headers=headers)

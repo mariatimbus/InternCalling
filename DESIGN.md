@@ -314,6 +314,12 @@ The profile document is one warm-white bordered surface. Section headings and th
 
 Use a warm-white table with filename and file icon leading, subdued metadata columns and a native row-action disclosure. Add/Replace opens an inline PDF picker. Keep private access and removal confirmation explicit. On mobile hide secondary columns and show the upload date alongside the filename. Display confirmed metadata and the actual supported count; do not invent slots, target titles or analysis status. Optional profile import lives in its own disclosure below the library.
 
+**Tailored for jobs** (`components/resumes/tailored-documents.tsx`, `id="tailored"`) sits below the uploaded CVs and lists every CV and cover letter generated for a job, newest first (the API keeps the latest 100).
+- Each document is a card in the library's style (warm-white surface, `border-line`, card radius): a CV or Cover letter badge (accent for a CV, neutral for a letter), the job title as the card title, the organization in muted text, and "Generated <date>" with the same date helper as the uploaded CV (`resumeDate`, "14 Dec 2026"). Cards sit two to a row from `768px`, one below.
+- **Download** is a same-origin link to the proxy (`download` set to the stored file name); the session cookie authenticates, so no token appears in a URL. **Delete** opens an inline confirmation group in the library's removal style ("Delete this CV?", Keep / Confirm delete); Keep returns focus to Delete, a successful delete removes the card and announces it in a status line, and a failure shows an alert inside the card.
+- Loading, a failed load (alert with Try again) and the empty state ("Generate a tailored CV from any job to keep it here.", dashed box) are all explicit.
+- After generating a PDF in a job's ATS panel, a short note under the buttons says "Saved in Resumes" and links to `/resumes#tailored`. It appears only when the API confirms the copy was saved (`X-Document-Id`).
+
 ### Public Explore
 
 `/explore` follows `docs/design/explore-mockup.dc.html` (desktop) and `explore-mobile-mockup.dc.html` (mobile). It keeps its URLs (`?q`, `type`, `country`, `remote`) and the public API, and every control works without JavaScript (GET forms and links). The filter helpers live in `lib/explore-filters.ts`.
@@ -371,6 +377,7 @@ Use the existing outline SVG icon family for facts and navigation. Shared segmen
 - It keeps letters (with diacritics), digits, spaces and `. _ -`; anything else becomes a space and spaces collapse.
 - A missing full name, company or title drops its segment. The job title is shortened first, so a name never exceeds 120 characters. With nothing known it is "CV.pdf".
 - The full name is the verified account's `full_name`. The company and title come from the posting the document was made for.
+- The API stores the same name for saved copies (`documents/filename.py`, tested against the same cases as the web helper).
 - The workspace proxy sends the name in `Content-Disposition` for every tailored PDF route, with an ASCII `filename` fallback and the exact UTF-8 name in `filename*` (RFC 5987). The download links use that name, or build it from the job's company and title when the header has none.
 
 **Locations.** A posting's location always reads through one helper, `locationLabel` in `lib/location.ts`: the city and the ISO country with the country name in English ("Almelo, Netherlands", never the raw "Almelo, Overijssel, Nederland"), followed by "Remote" for a remote posting. Without a city and a country, the raw location text is shown. Cards, the job page and the review queue all use it.

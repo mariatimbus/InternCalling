@@ -37,7 +37,7 @@ export async function checkAts(jobId: string, keywords: string[], transport: Tra
  * the student's full name; without it, it is built from the job's company and title.
  */
 export async function tailoredPdf(jobId: string, kind: DocumentKind, keywords: string[], transport: Transport = fetch,
-  job: { company?: string | null; title?: string | null } = {}): Promise<{ blob: Blob; filename: string }> {
+  job: { company?: string | null; title?: string | null } = {}): Promise<{ blob: Blob; filename: string; documentId: string | null }> {
   const response = await post(transport, `documents/${jobId}/${kind}`, keywords);
   if (!response.ok) {
     let code = "upstream_error";
@@ -45,7 +45,9 @@ export async function tailoredPdf(jobId: string, kind: DocumentKind, keywords: s
     throw new Error(code);
   }
   const filename = filenameFromDisposition(response.headers?.get("content-disposition")) ?? documentFileName({ kind, ...job });
-  return { blob: await response.blob(), filename };
+  // Set when the API also saved a copy for Resumes -> Tailored for jobs.
+  const documentId = response.headers?.get("x-document-id") ?? null;
+  return { blob: await response.blob(), filename, documentId: documentId && /^[0-9a-fA-F-]{36}$/.test(documentId) ? documentId : null };
 }
 
 export function documentError(code: string): string {

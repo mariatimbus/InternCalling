@@ -2,6 +2,7 @@
 
 from .application import Application, ApplicationStatus
 from .cv import CVDocument
+from .generated_document import GeneratedDocument
 from .ingestion_state import IngestionSourceState
 from .opportunity import Opportunity, OpportunityDegreeLevel, OpportunityType
 from .profile import DegreeLevel, Profile
@@ -16,6 +17,7 @@ __all__ = [
     "ResumeState",
     "WorkspaceRecord",
     "CVDocument",
+    "GeneratedDocument",
     "IngestionSourceState",
     "Application",
     "ApplicationStatus",

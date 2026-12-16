@@ -1,5 +1,5 @@
 /** Same-origin, bounded proxy. Browser cookies never become backend identity claims. */
-import { contentDisposition, documentFileName } from "../document-filename";
+import { contentDisposition, documentFileName, filenameFromDisposition } from "../document-filename";
 import { profileName } from "../account-name";
 
 const UUID = "[0-9a-fA-F-]{36}";
@@ -7,12 +7,14 @@ const sections = "(?:experience|projects|certificates|honours|languages|publicat
 const routes: Record<string, RegExp[]> = {
   GET: [/^workspace\/(?:capabilities|snapshot|resume)$/, new RegExp(`^workspace/collections/${sections}$`),
     new RegExp(`^workspace/resume/${UUID}/file$`), new RegExp(`^workspace/resume/review/${UUID}(?:/result)?$`),
-    new RegExp(`^workspace/tailoring/(?:context|generation)/${UUID}$`), new RegExp(`^workspace/tailoring/export/${UUID}(?:/file)?$`)],
+    new RegExp(`^workspace/tailoring/(?:context|generation)/${UUID}$`), new RegExp(`^workspace/tailoring/export/${UUID}(?:/file)?$`),
+    /^workspace\/generated-documents$/, new RegExp(`^workspace/generated-documents/${UUID}/pdf$`)],
   POST: [/^workspace\/(?:resume|manual-confirm)$/, new RegExp(`^workspace/collections/${sections}$`),
     /^workspace\/resume\/review\/(?:start|confirm)$/, /^workspace\/tailoring\/(?:generate|save|approve|export)$/,
     new RegExp(`^workspace/ats/${UUID}$`), new RegExp(`^workspace/documents/${UUID}/(?:resume|cover-letter)$`)],
   PATCH: [new RegExp(`^workspace/collections/${sections}/${UUID}$`)],
-  DELETE: [new RegExp(`^workspace/collections/${sections}/${UUID}$`), new RegExp(`^workspace/resume/${UUID}$`)],
+  DELETE: [new RegExp(`^workspace/collections/${sections}/${UUID}$`), new RegExp(`^workspace/resume/${UUID}$`),
+    new RegExp(`^workspace/generated-documents/${UUID}$`)],
 };
 function failure(status: number, code: string) {
   return Response.json({ error: { code, message: "The operation could not be confirmed. Reload or retry the same request." } },
@@ -39,6 +41,8 @@ async function boundedBody(request: Pick<Request, "headers" | "body">, limit: nu
 }
 /** The tailored PDFs: a CV or cover letter for one job, and the approved tailored CV. */
 const TAILORED_DOCUMENT = new RegExp(`^workspace/(?:documents/${UUID}/(?:resume|cover-letter)|tailoring/export/${UUID}/file)$`);
+/** A saved tailored document: the API sends its stored name, which the proxy cleans and keeps. */
+const GENERATED_DOCUMENT_PDF = new RegExp(`^workspace/generated-documents/${UUID}/pdf$`);
 const isUuid = (value: unknown): value is string => typeof value === "string" && new RegExp(`^${UUID}$`).test(value);
 const shortText = (value: unknown) => typeof value === "string" && value.length <= 255 ? value : null;
 
@@ -129,9 +133,15 @@ export async function workspaceProxy(request: Request, path: string[], dependenc
       const [job, fullName] = await Promise.all([tailoredJob(path, read), read("profile").then(value => profileName(value as { full_name?: string } | null))]);
       disposition = contentDisposition(documentFileName({ kind: joined.endsWith("cover-letter") ? "cover-letter" : "resume", fullName, company: job?.company, title: job?.title }));
     }
+    if (type === "application/pdf" && GENERATED_DOCUMENT_PDF.test(joined)) {
+      disposition = contentDisposition(filenameFromDisposition(response.headers.get("content-disposition")) ?? "CV.pdf", "attachment");
+    }
+    // The id of the copy saved in Resumes -> Tailored for jobs, when the API saved one.
+    const documentId = TAILORED_DOCUMENT.test(joined) ? response.headers.get("x-document-id") : null;
     return new Response(bytes as BodyInit, { status: response.status, headers: {
       "Content-Type": type, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
       ...(type === "application/pdf" ? { "Content-Disposition": disposition } : {}),
+      ...(documentId && isUuid(documentId) ? { "X-Document-Id": documentId } : {}),
     } });
   } catch { return failure(503, "service_unavailable"); }
 }

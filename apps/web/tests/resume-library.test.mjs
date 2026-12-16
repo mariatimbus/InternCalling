@@ -34,7 +34,8 @@ async function fixture({ state = initial, capabilities = { upload: true, parsing
 test("authenticated Resumes page requires the account before rendering private controls", async () => {
   let checked = false;
   const { default: Page } = await load("../src/app/(workspace)/resumes/page.tsx", { "react/jsx-runtime": runtime,
-    "@/lib/auth/account": { requireAccount: async () => { checked = true; } }, "@/components/resumes/resume-library": { ResumeLibrary: "ResumeLibrary" } });
+    "@/lib/auth/account": { requireAccount: async () => { checked = true; } }, "@/components/resumes/resume-library": { ResumeLibrary: "ResumeLibrary" },
+    "@/components/resumes/tailored-documents": { TailoredDocuments: "TailoredDocuments" } });
   assert.ok(nodes(await Page()).some(n => n.type === "ResumeLibrary"));
   assert.equal(checked, true);
 });
