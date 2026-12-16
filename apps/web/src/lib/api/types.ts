@@ -24,6 +24,15 @@ export type Opportunity = {
 export type OpportunityPage = { items: Opportunity[]; page: number; page_size: number; total: number };
 /** Active postings per type and ISO country code; types and countries with none are left out. */
 export type OpportunityCounts = { types: Record<string, number>; countries: Record<string, number>; remote: number };
+/** One employer from GET /api/v1/opportunities/organizations: `roles` equals the list total for `organization=<name>`. */
+export type OrganizationSummary = {
+  name: string; roles: number;
+  /** ISO 3166-1 alpha-2 codes and city names, most postings first. */
+  countries: string[]; cities: string[];
+  latest_posted_at: string | null;
+  /** The employer's verified website domain (for its logo), or null. */
+  company_domain: string | null;
+};
 export type Match = {
   score: number;
   eligibility: "eligible" | "possibly_eligible" | "not_eligible" | "unknown";

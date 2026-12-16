@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CompanyDirectory } from "@/components/companies/company-directory";
 import { ErrorState } from "@/components/ui/error-state";
+import { getPublicCounts } from "@/lib/api/catalog";
 import { getCompanyDirectory, readCompanyQuery, type CompanyMatch } from "@/lib/companies";
 import { companyMatches, hasMatchProfile, readRecommendations } from "@/lib/company-matches";
 import { getCompanyViewer } from "@/lib/company-viewer";
@@ -13,10 +14,10 @@ export const metadata = { title: "Companies hiring now | InternCalling" };
 const workspaceColumn = "mx-auto max-w-7xl px-5 pb-7 sm:px-8";
 
 /**
- * Every company with open postings (see lib/companies.ts). Visitors get the public directory. A signed-in
- * student with a completed profile gets the same directory in the AppShell, sorted by their best match by
- * default, with each company's best match and open roles from one paged read of their recommendations
- * (lib/company-matches.ts), never one request per company.
+ * Every company with open postings (GET /opportunities/organizations, see lib/companies.ts). Visitors get the
+ * public directory. A signed-in student with a completed profile gets the same directory in the AppShell,
+ * sorted by their best match by default, with each company's best match and open roles from one paged read of
+ * their recommendations for every type that has postings (lib/company-matches.ts), never one request per company.
  */
 export default async function CompaniesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const viewer = await getCompanyViewer();
@@ -28,7 +29,9 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
   </div>;
   if (!viewer) return <CompanyDirectory companies={directory.companies} query={query} gutter="-mx-6 px-6 sm:-mx-10 sm:px-10" />;
 
-  const types = [...new Set(directory.companies.flatMap((company) => company.postings.map((posting) => posting.opportunity_type)))];
+  // The types with active postings (cached public counts); /recommended ranks one type per request.
+  const counts = await getPublicCounts().catch(() => null);
+  const types = counts ? Object.entries(counts.types).filter(([, n]) => n > 0).map(([type]) => type) : ["internship"];
   const [recommendations, skills] = await Promise.allSettled([readRecommendations(viewer.api, types), readProfileSkills(viewer.api)]);
   const withCv = skills.status === "fulfilled" && hasMatchProfile(skills.value);
   const scored = recommendations.status === "fulfilled" ? companyMatches(recommendations.value.items) : null;

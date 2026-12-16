@@ -42,20 +42,45 @@ let id = 0;
 const posting = (organization, extra = {}) => ({ id: `id-${++id}`, title: `Role ${id}`, description: null, organization, location: null, url: "https://example.invalid", deadline: null,
   posted_at: iso(3), opportunity_type: "internship", is_active: true, skills: [], source: "fixture", company_domain: null, country: null, city: null, ...extra });
 
-/** lib/companies.ts over a fake catalog; `pages` records every page requested. */
-async function companiesLib(items, { total = items.length, fail = false } = {}) {
-  const pages = [];
+const sameOrganization = (a, b) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+
+/** What GET /opportunities/organizations returns for these postings (apps/api list_organizations), for the fakes below. */
+function organizationsOf(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = (item.organization ?? "").trim().toLowerCase();
+    if (key) groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  const byCount = (values) => { const counts = new Map(); for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1); return [...counts].sort((a, b) => b[1] - a[1]).map(([value]) => value); };
+  return [...groups.values()].map((postings) => ({
+    name: postings[0].organization.trim(), roles: postings.length,
+    countries: byCount(postings.map((item) => item.country)), cities: byCount(postings.map((item) => item.city)),
+    latest_posted_at: postings.map((item) => item.posted_at).filter(Boolean).sort().at(-1) ?? null,
+    company_domain: postings.map((item) => item.company_domain).find(Boolean) ?? null,
+  })).sort((a, b) => b.roles - a.roles || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+}
+
+/**
+ * lib/companies.ts over a fake API: /organizations from `items`, and /opportunities?organization= matching exactly
+ * (trim and case-insensitive), as the API does. `calls` records every request.
+ */
+async function companiesLib(items, { fail = false } = {}) {
+  const calls = [];
   const lib = await load("../src/lib/companies.ts", {
     "server-only": {}, react: { cache: (fn) => fn },
-    "./api/catalog": { getPublicCatalog: async ({ page, pageSize }) => {
-      pages.push([page, pageSize]);
-      if (fail) throw new Error("down");
-      return { items: items.slice((page - 1) * pageSize, page * pageSize), page, page_size: pageSize, total };
-    } },
+    "./api/catalog": {
+      getPublicOrganizations: async () => { calls.push(["organizations"]); if (fail) throw new Error("down"); return organizationsOf(items); },
+      getPublicCatalog: async ({ organization, page, pageSize }) => {
+        calls.push(["opportunities", organization, page, pageSize]);
+        if (fail) throw new Error("down");
+        const own = items.filter((item) => sameOrganization(item.organization, organization));
+        return { items: own.slice((page - 1) * pageSize, page * pageSize), page, page_size: pageSize, total: own.length };
+      },
+    },
     "./company-logo": companyLogo, "./company-slug": slugs, "./explore-filters": {}, "./landing-map": landingMap,
     "./opportunities": opportunities, "./organization-logo": organizationLogo,
   });
-  return { lib, pages };
+  return { lib, calls, pages: calls };
 }
 
 test("slugs are lowercase, accent-free and hyphenated; keys ignore case and spacing", () => {
@@ -71,71 +96,85 @@ test("slugs are lowercase, accent-free and hyphenated; keys ignore case and spac
   assert.equal(slugs.companyHref("!!!"), null, "no slug, no link");
 });
 
-test("postings group by organization regardless of case and spacing, with roles, countries, cities and the latest date", async () => {
-  const { lib } = await companiesLib([]);
-  const companies = lib.groupCompanies([
-    posting("Akur8", { country: "FR", city: "Paris", posted_at: iso(5) }),
-    posting("AKUR8 ", { country: "FR", city: "paris", posted_at: iso(1) }),
-    posting("akur8", { country: "GB", city: "London", posted_at: iso(9) }),
-    posting("Sierra", { country: "GB", city: "London", company_domain: "sierra.ai" }),
-    posting("Société Générale"), posting(null), posting("   "),
+test("the directory comes from /organizations: names, slugs, roles, places, latest date and verified domains", async () => {
+  const { lib, calls } = await companiesLib([]);
+  const summary = (name, roles, extra = {}) => ({ name, roles, countries: [], cities: [], latest_posted_at: null, company_domain: null, ...extra });
+  const companies = lib.companiesFromOrganizations([
+    summary("Sierra", 1, { countries: ["GB"], cities: ["London"], company_domain: "sierra.ai" }),
+    summary("Akur8", 3, { countries: ["FR", "GB"], cities: ["Paris", "London"], latest_posted_at: iso(1) }),
+    summary("Société Générale", 1), summary("!!!", 4), summary("   ", 2), summary("Bad Domain", 1, { company_domain: "not a domain" }),
   ]);
-  assert.deepEqual(companies.map((company) => [company.name, company.slug, company.roles]), [["Akur8", "akur8", 3], ["Sierra", "sierra", 1], ["Société Générale", "societe-generale", 1]]);
+  assert.deepEqual(companies.map((company) => [company.name, company.slug, company.roles]),
+    [["Akur8", "akur8", 3], ["Bad Domain", "bad-domain", 1], ["Sierra", "sierra", 1], ["Société Générale", "societe-generale", 1]], "most roles, then name; names without a slug are left out");
   const akur8 = companies[0];
+  assert.equal(akur8.key, "akur8");
   assert.deepEqual(akur8.countries, ["FR", "GB"]);
-  assert.deepEqual(akur8.cities, ["Paris", "London"], "duplicate cities merge case-insensitively");
+  assert.deepEqual(akur8.cities, ["Paris", "London"]);
   assert.equal(akur8.latestPostedAt, iso(1));
   assert.equal(akur8.domain, null, "no domain is invented");
-  assert.equal(companies[1].domain, "sierra.ai");
+  assert.equal(companies.find((company) => company.name === "Sierra").domain, "sierra.ai");
+  assert.equal(companies.find((company) => company.name === "Sierra").logoUrl, "/company-logos/sierra.ai.png");
+  assert.equal(companies.find((company) => company.name === "Bad Domain").domain, null, "an unusable domain is dropped");
   assert.equal(lib.companyPlaces(akur8), "Paris, London");
   assert.equal(lib.companyPlaces({ cities: [], countries: ["DE"] }), "Germany");
   assert.equal(lib.companyPlaces({ cities: ["A", "B", "C"], countries: [] }), "A, B +1 more");
   assert.equal(lib.latestPostingLabel(iso(0)), "Today");
   assert.equal(lib.latestPostingLabel(null), "Not stated");
+  assert.deepEqual(calls, [], "mapping makes no request");
 });
 
-test("two names with the same slug get distinct slugs", async () => {
+test("two names with the same slug get distinct slugs, in the directory's order", async () => {
   const { lib } = await companiesLib([]);
-  const companies = lib.groupCompanies([posting("Café Nord"), posting("Café Nord"), posting("Cafe Nord")]);
-  assert.deepEqual(companies.map((company) => company.slug), ["cafe-nord", "cafe-nord-2"]);
+  const companies = lib.companiesFromOrganizations([{ name: "Cafe Nord", roles: 1, countries: [], cities: [], latest_posted_at: null, company_domain: null },
+    { name: "Café Nord", roles: 2, countries: [], cities: [], latest_posted_at: null, company_domain: null }]);
+  assert.deepEqual(companies.map((company) => [company.name, company.slug]), [["Café Nord", "cafe-nord"], ["Cafe Nord", "cafe-nord-2"]]);
 });
 
-test("the catalog is read 100 postings a page and never past the page cap", async () => {
-  const many = Array.from({ length: 250 }, (_, index) => posting(`Co ${index % 7}`));
-  const small = await companiesLib(many);
-  const result = await small.lib.readCatalog();
-  assert.deepEqual(small.pages, [[1, 100], [2, 100], [3, 100]]);
-  assert.equal(result.items.length, 250);
-  assert.equal(result.truncated, false);
-  const capped = await companiesLib(many, { total: 50000 });
-  const big = await capped.lib.readCatalog();
-  assert.equal(capped.lib.MAX_COMPANY_CATALOG_PAGES, 10);
-  assert.equal(capped.pages.length, 10, "no more than MAX_COMPANY_CATALOG_PAGES requests");
-  assert.equal(Math.max(...capped.pages.map(([page]) => page)), 10);
-  assert.equal(big.truncated, true);
+test("the directory is one /organizations request, and a company's postings are read with organization=, 100 a page", async () => {
+  const many = [...Array.from({ length: 250 }, () => posting("Big Co")), posting("Small")];
+  const { lib, calls } = await companiesLib(many);
+  const { companies } = await lib.getCompanyDirectory();
+  assert.deepEqual(calls, [["organizations"]], "no catalog pages, no page cap");
+  assert.deepEqual(companies.map((company) => [company.name, company.roles]), [["Big Co", 250], ["Small", 1]]);
+  calls.length = 0;
+  const postings = await lib.getCompanyPostings(companies[0]);
+  assert.equal(postings.length, 250);
+  assert.deepEqual(calls, [["opportunities", "Big Co", 1, 100], ["opportunities", "Big Co", 2, 100], ["opportunities", "Big Co", 3, 100]]);
+  assert.equal(lib.COMPANY_POSTINGS_PAGE_SIZE, 100);
   const source = await readFile(new URL("../src/lib/companies.ts", import.meta.url), "utf8");
   assert.match(source, /^import "server-only";/, "server-only");
-  assert.match(source, /TODO\(api\):[^\n]*`organization`/, "the temporary matching is marked for replacement");
+  assert.doesNotMatch(source, /TODO\(api\)|readCatalog|MAX_COMPANY_CATALOG_PAGES/, "the temporary catalog read is gone");
+  const catalog = await readFile(new URL("../src/lib/api/catalog.ts", import.meta.url), "utf8");
+  assert.match(catalog, /export async function getPublicOrganizations\(\)[\s\S]*?"\/api\/v1\/opportunities\/organizations", \{ authentication: "none" \}/, "a public, cached read");
   const client = await readFile(new URL("../src/lib/api/client.ts", import.meta.url), "utf8");
   assert.match(client, /PUBLIC_REVALIDATE_SECONDS = 3600/, "public reads keep the one-hour cache");
 });
 
-test("a company page matches its organization exactly (trim and case only) and unknown slugs are null", async () => {
+test("a company page's postings match its organization exactly (on the API) and unknown slugs are null", async () => {
   const items = [posting("Sierra"), posting(" sierra "), posting("Sierra AI"), posting("Sierras")];
   const { lib } = await companiesLib(items);
   const sierra = await lib.getCompany("sierra");
-  assert.deepEqual(sierra.postings.map((job) => job.id), [items[0].id, items[1].id]);
+  assert.equal(sierra.roles, 2);
+  assert.deepEqual((await lib.getCompanyPostings(sierra)).map((job) => job.id), [items[0].id, items[1].id]);
   assert.equal((await lib.getCompany("sierra-ai")).roles, 1);
   assert.equal(await lib.getCompany("nobody"), null);
   assert.equal(await lib.getCompany("../etc"), null);
 });
 
+test("a student's own list of a company's roles gives the header's figures", async () => {
+  const { lib } = await companiesLib([]);
+  assert.deepEqual(lib.companyFigures([
+    { country: "GB", city: "London", posted_at: iso(3) }, { country: "FR", city: "paris", posted_at: iso(1) }, { country: "GB", city: "London", posted_at: null },
+  ]), { roles: 3, countries: ["GB", "FR"], cities: ["London", "paris"], latestPostedAt: iso(1) });
+  assert.deepEqual(lib.companyFigures([]), { roles: 0, countries: [], cities: [], latestPostedAt: null });
+});
+
 test("search, sort and country come from query params and build /companies links, for visitors and students", async () => {
   const { lib } = await companiesLib([]);
-  const companies = lib.groupCompanies([
+  const companies = lib.companiesFromOrganizations(organizationsOf([
     posting("Zeta", { country: "DE", posted_at: iso(9) }), posting("Zeta", { country: "DE", posted_at: iso(9) }), posting("Zeta", { country: "FR", posted_at: iso(9) }),
     posting("Équipe", { country: "FR", posted_at: iso(0) }), posting("Alpha", { country: "DE", posted_at: iso(4) }), posting("Alpha", { country: "DE", posted_at: iso(4) }),
-  ]);
+  ]));
   const names = (query, matches) => lib.filterCompanies(companies, { q: "", sort: "roles", country: "", ...query }, matches).map((company) => company.name);
   assert.deepEqual(names({}), ["Zeta", "Alpha", "Équipe"]);
   assert.deepEqual(names({ sort: "name" }), ["Alpha", "Équipe", "Zeta"]);
@@ -189,7 +228,7 @@ async function ui(lib) {
 }
 const directoryItems = () => [posting("Akur8", { country: "FR", city: "Paris" }), posting("Akur8", { country: "FR" }), posting("Sierra", { country: "GB", company_domain: "sierra.ai" })];
 
-/** A fake API: recommendations per type (paged, searchable) and the tracker. */
+/** A fake API: recommendations per type (paged; `organization` matches exactly, as on the API) and the tracker. */
 function fakeApi(byType, { fail = false } = {}) {
   const calls = [];
   return { calls, async request(path) {
@@ -199,8 +238,9 @@ function fakeApi(byType, { fail = false } = {}) {
     assert.equal(url.pathname, "/api/v1/opportunities/recommended");
     assert.equal(url.searchParams.get("include_ineligible"), "true");
     if (fail) throw new Error("down");
-    const search = (url.searchParams.get("search") ?? "").toLowerCase();
-    const all = (byType[url.searchParams.get("opportunity_type")] ?? []).filter((item) => !search || (item.opportunity.organization ?? "").toLowerCase().includes(search));
+    assert.equal(url.searchParams.get("search"), null, "companies are never searched by name");
+    const organization = url.searchParams.get("organization");
+    const all = (byType[url.searchParams.get("opportunity_type")] ?? []).filter((item) => organization === null || sameOrganization(item.opportunity.organization, organization));
     const page = Number(url.searchParams.get("page")), size = Number(url.searchParams.get("page_size"));
     return { items: all.slice((page - 1) * size, page * size), page, page_size: size, total: all.length };
   } };
@@ -218,7 +258,8 @@ async function companyPages(items, { viewer = null, fail = false } = {}) {
   const { header, directory } = await ui(lib);
   const common = { "react/jsx-runtime": runtime, "next/link": link, "@/lib/companies": lib, "@/lib/company-matches": matchesLib,
     "@/lib/company-viewer": { getCompanyViewer: async () => viewer }, "@/lib/profile-skills": { readProfileSkills: async () => skills },
-    "@/components/ui/error-state": { ErrorState: "ErrorState" } };
+    "@/components/ui/error-state": { ErrorState: "ErrorState" },
+    "@/lib/api/catalog": { getPublicCounts: async () => ({ types: { internship: items.length, research: 0 }, countries: {}, remote: 0 }) } };
   const list = await load("../src/app/(companies)/companies/page.tsx", { ...common, "@/components/companies/company-directory": directory });
   const profile = await load("../src/app/(companies)/companies/[slug]/page.tsx", { ...common,
     "next/navigation": { notFound() { throw new Error("NEXT_NOT_FOUND"); } }, "@/components/companies/company-header": header,
@@ -294,7 +335,7 @@ test("/companies on mobile: full-width search bar, then sort, then sideways-scro
 test("a company card is one link to its page; for a student it adds the best match and only a not-eligible count", async () => {
   const { lib } = await companiesLib([]);
   const { card: { CompanyCard, companyInitials } } = await ui(lib);
-  const [company] = lib.groupCompanies([posting("Charles River Associates", { city: "Munich", posted_at: iso(0) }), posting("Charles River Associates", { city: "London", posted_at: iso(2) })]);
+  const [company] = lib.companiesFromOrganizations(organizationsOf([posting("Charles River Associates", { city: "Munich", posted_at: iso(0) }), posting("Charles River Associates", { city: "London", posted_at: iso(2) })]));
   const card = CompanyCard({ company });
   assert.equal(card.type, "Link");
   assert.equal(card.props.href, "/companies/charles-river-associates");
@@ -526,12 +567,20 @@ test("best match, open roles and not-eligible roles are computed per company fro
   assert.equal(matchesLib.hasMatchProfile([{ id: "s", name: "Python" }]), true);
   const source = await readFile(new URL("../src/lib/company-matches.ts", import.meta.url), "utf8");
   assert.match(source, /^import "server-only";/);
-  assert.match(source, /TODO\(api\)/);
+  assert.match(source, /TODO\(api\): replace the directory's paged read with a per-company best-match summary/, "only the directory still waits for the API");
+  assert.doesNotMatch(source, /companyRecommendations|search"/, "no name search and no exact filtering on the client");
 });
 
-test("a company's roles for a student keep only its exact organization, best match first", () => {
-  const items = [recommendation("Sierra", 40), recommendation("Sierra AI", 99), recommendation(" SIERRA ", 70), recommendation("Sierras", 80)];
-  assert.deepEqual(matchesLib.companyRecommendations(items, "sierra").map((item) => [item.opportunity.organization, item.match.score]), [[" SIERRA ", 70], ["Sierra", 40]]);
+test("one company's recommendations ask for its organization; best score and order come from them", async () => {
+  const api = fakeApi({ internship: [recommendation("Sierra", 40), recommendation("Sierra AI", 99), recommendation(" SIERRA ", 70)], research: [recommendation("Sierra", 55, "eligible", "research")] });
+  const { items } = await matchesLib.readRecommendations(api, ["internship"], "Sierra");
+  assert.deepEqual(api.calls.map((path) => new URL(path, "http://api.invalid").searchParams.get("organization")), ["Sierra"], "one request, the employer's exact name");
+  assert.deepEqual(items.map((item) => item.opportunity.organization), ["Sierra", " SIERRA "], "the API leaves other employers out");
+  assert.equal(matchesLib.bestScore(items), 70);
+  assert.equal(matchesLib.bestScore([]), null);
+  assert.equal(matchesLib.bestScore([{ ...recommendation("X", 0), match: { score: Number.NaN } }]), null, "no score, no best match");
+  const merged = matchesLib.byBestMatch([recommendation("Sierra", 40), recommendation("Sierra", 55, "eligible", "research"), recommendation("Sierra", 70)]);
+  assert.deepEqual(merged.map((item) => item.match.score), [70, 55, 40], "several types merge best first");
 });
 
 test("signed in, /companies sorts by best match and shows best match, open roles and not-eligible counts from the recommendations", async () => {
@@ -570,10 +619,12 @@ test("signed in, the company page shows Your best match, figures from the recomm
   assert.equal(nodes(crumbs).find((node) => node.type === "Link").props.href, "/companies");
   assert.deepEqual(nodes(tree).filter((node) => node.type === "dt").map(text), ["Open roles", "Countries", "Latest posting", "Your best match"]);
   assert.deepEqual(nodes(tree).filter((node) => node.type === "dd").map(text), ["2", "2", "Yesterday", "83%"], "no eligible count; figures from the recommendations");
-  const recommendedCall = api.calls.find((path) => path.includes("/recommended"));
-  assert.equal(new URL(recommendedCall, "http://api.invalid").searchParams.get("search"), "Sierra", "searched by the company name");
+  const recommendedCalls = api.calls.filter((path) => path.includes("/recommended"));
+  assert.equal(recommendedCalls.length, 1, "one request: the company posts one type");
+  const params = new URL(recommendedCalls[0], "http://api.invalid").searchParams;
+  assert.deepEqual([params.get("organization"), params.get("opportunity_type"), params.get("search")], ["Sierra", "internship", null], "organization=<name>, not a name search");
   const jobs = nodes(tree).find((node) => node.type === "RecommendedJobs");
-  assert.deepEqual(jobs.props.items.map((item) => [item.opportunity.organization, item.match.score]), [["SIERRA", 83], ["Sierra", 64]], "exact organization only, best first");
+  assert.deepEqual(jobs.props.items.map((item) => [item.opportunity.organization, item.match.score]), [["SIERRA", 83], ["Sierra", 64]], "the API's exact organization match, best first");
   assert.deepEqual([jobs.props.loadAssessment, jobs.props.loadCatalog, jobs.props.saveAction], ["loadAssessment", "loadCatalog", "save"], "the same panel, Save and assessment as Jobs");
   assert.equal(text(nodes(jobs.props.children).find((node) => node.type === "h2")), "Open roles at Sierra");
   const back = nodes(jobs.props.children).find((node) => node.type === "Link");
