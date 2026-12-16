@@ -260,6 +260,9 @@ test("the public layout keeps header, footer and pages in one column and lets on
   assert.equal(footerNav?.props["aria-label"], "Footer", "small footer links sit in a labelled nav");
   const extensionLink = nodes(footerNav).find((node) => node.props.href === "/extension");
   assert.equal(extensionLink?.props.children, "Browser extension");
+  const footerLinks = nodes(footerNav).filter((node) => typeof node.props.href === "string");
+  assert.deepEqual(footerLinks.map((node) => node.props.href), ["/privacy", "/extension"], "Privacy first, then Browser extension, in one nav");
+  assert.equal(new Set(footerLinks.map((node) => node.props.className)).size, 1, "both links share one quiet style");
   assert.doesNotMatch(extensionLink.props.className, /text-(accent|primary)|bg-|font-(semibold|bold)/, "as quiet as the footer text (text-xs text-muted from the footer)");
   assert.match(footer[0].props.className, /text-xs text-muted/);
   assert.ok(!/max-w|px-|100vw|w-screen/.test(tree[0].props.className), "the outer frame is full width");

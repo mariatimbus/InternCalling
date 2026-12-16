@@ -26,6 +26,9 @@ async function onboard(page: Page) {
     ["City (optional)", "Berlin, Germany"]]) await page.getByLabel(label, { exact: true }).fill(value);
   await page.getByLabel("Graduation year", { exact: true }).selectOption("2027");
   await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Contact & links", exact: true })).toBeVisible();
+  for (const [label, value] of [["Phone", "+40 712 345 678"], ["LinkedIn", "linkedin.com/in/ada-lovelace"], ["GitHub", "ada-lovelace"]]) await page.getByRole("textbox", { name: label, exact: true }).fill(value);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Skills", exact: true })).toBeVisible();
   await page.getByLabel("Skills", { exact: true }).fill("Python");
   await page.getByRole("button", { name: "Add skill", exact: true }).click();
@@ -96,6 +99,10 @@ test("confirmed signup, profile, ranking, filters, save/apply/status/notes and r
   await expect(page.getByRole("heading", {name:"Persistent solver project",exact:true})).toBeVisible();
   await page.locator("main").evaluate(el => el.scrollTo(0, 0));
   await expect(page.getByRole("heading", { name: "Your profile", exact: true })).toBeInViewport();
+  // Phone and links from onboarding are read back from the profile, normalized by the API.
+  await expect(page.getByRole("link", { name: /^Phone,\s*\+40 712 345 678$/ })).toHaveAttribute("href", "tel:+40712345678");
+  await expect(page.getByRole("link", { name: /^LinkedIn\s*,\s*ada-lovelace\s*,/ })).toHaveAttribute("href", "https://linkedin.com/in/ada-lovelace");
+  await expect(page.getByRole("link", { name: /^GitHub\s*,\s*ada-lovelace\s*,/ })).toHaveAttribute("href", "https://github.com/ada-lovelace");
   await page.screenshot({ path: info.outputPath("profile.png"), style: "nextjs-portal { visibility: hidden }" });
   await expect(page.getByText("Study and job preferences", { exact: true })).toHaveCount(0);
   await page.goto("/jobs");
