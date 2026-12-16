@@ -336,6 +336,10 @@ Use a warm-white table with filename and file icon leading, subdued metadata col
 
 Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the next page by itself as the list end nears. Normally there is no button, only a status line with "Loading more opportunities…" beside a small spinner that turns only through `motion-safe:`. After an error it shows an alert and a "Try again" button. Where IntersectionObserver is missing, a "Load more opportunities" button remains as the fallback.
 
+### Privacy Page
+
+`/privacy` (public route group, header and footer as on every public page; open to visitors and signed-in students, indexable) holds the InternCalling Autofill privacy policy for the Chrome Web Store. It is plain reading text: the `page-title` heading, a "Last updated" line in `metadata-text`, then `reading-text` paragraphs (`1rem` from `640px`) in a `65ch` column, each topic led by its bold title, with no cards, icons or decoration. The contact address is an underlined `mailto:` link. The words are copied verbatim from the policy section of `apps/extension/STORE.md`; `tests/privacy-page.test.mjs` fails when the two differ, so edit both together. The public footer links to it with a discreet "Privacy" text link (muted, underlined on hover, `24px` target).
+
 ### Company Pages
 
 `/companies` follows `docs/design/companies-mockup.dc.html` and `/companies/[slug]` follows `company-mockup.dc.html`. The data is temporary: `lib/companies.ts` (server-only) reads the public catalog `100` postings a page, at most `MAX_COMPANY_CATALOG_PAGES` pages, through the cached public client (one-hour revalidation), and groups postings by organization (trim, spacing and case ignored). It will be replaced by a companies endpoint in the API. Slugs come from `lib/company-slug.ts`: lowercase, no diacritics, other characters become `-`. No company description is shown, because the catalog has none. A website domain appears only when it is verified (the posting or the employer registry); it opens in a new tab and says so to screen readers.
