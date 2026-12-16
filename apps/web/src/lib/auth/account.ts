@@ -7,7 +7,7 @@ import { isProfileComplete } from "@/lib/onboarding";
 import { getApiBaseUrl, getPublicAuthConfig } from "./server-config";
 import { createServerSupabaseClient } from "./supabase-server";
 import { isAuthNetworkError } from "./config";
-import { socialLinksFromMetadata } from "@/lib/profile-social-links";
+import { legacyLinksFromMetadata } from "@/lib/profile-contact";
 import { avatarFromMetadata } from "@/lib/account-avatar";
 import { metadataName } from "@/lib/account-name";
 
@@ -32,7 +32,9 @@ export const getVerifiedAuth = cache(async () => {
     if (!data.user || error) return { kind: "guest" as const };
     return { kind: "signed-in" as const, config, client, user: { id: data.user.id, email: data.user.email ?? "Your account",
       // The real address, or null (e.g. some social accounts): marks such as the account initial need to know it is missing; `email` stays the display label.
-      emailAddress: data.user.email ?? null, reviewer: isReviewer(data.user.app_metadata), hasPassword: hasEmailPassword(data.user.app_metadata), socialLinks: socialLinksFromMetadata(data.user.user_metadata),
+      emailAddress: data.user.email ?? null, reviewer: isReviewer(data.user.app_metadata), hasPassword: hasEmailPassword(data.user.app_metadata),
+      // Transitional, read-only: old LinkedIn/GitHub links kept in metadata, used only to prefill empty profile fields (see the TODO in profile-contact).
+      legacyLinks: legacyLinksFromMetadata(data.user.user_metadata),
       // The Google or LinkedIn profile picture, read from the verified user only; the sign-in flow is unchanged.
       avatarUrl: avatarFromMetadata(data.user.user_metadata),
       // The account's own name (full_name, else the LinkedIn/Google name): it only prefills onboarding. The saved

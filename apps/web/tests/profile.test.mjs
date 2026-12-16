@@ -14,6 +14,7 @@ async function load(path, dependencies = {}) {
   return exports;
 }
 const helpers = await load("../src/lib/profile-edit.ts");
+const contact = await load("../src/lib/profile-contact.ts");
 const types = await load("../src/lib/api/types.ts");
 const { ApiError } = await load("../src/lib/api/client.ts");
 const profile = { id: "synthetic-profile", user_id: "synthetic-user", headline: "Student", bio: "Original bio", resume_url: null, degree_level: "bachelor", study_year: "second", university: "Test University", field_of_study: "Computing", graduation_year: 2027, location: "Test City", created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z" };
@@ -29,7 +30,7 @@ async function action(options = {}) {
     } } }) },
     "@/lib/api/client": { ApiError },
     "@/lib/api/types": types,
-    "@/lib/profile-edit": helpers,
+    "@/lib/profile-edit": helpers, "@/lib/profile-contact": contact,
   });
   return { save: api.saveProfile, writes, revalidated };
 }

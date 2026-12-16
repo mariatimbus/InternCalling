@@ -21,7 +21,7 @@ const nodes = (tree) => tree?.props ? [tree, ...[tree.props.children].flat(Infin
 const text = (tree) => [tree].flat(Infinity).map((node) => typeof node === "string" ? node : node?.props ? text(node.props.children) : "").join("");
 const classes = (node) => node.props.className.split(/\s+/);
 const scroll = await load("../src/lib/profile-scroll.ts");
-const social = await load("../src/lib/profile-social-links.ts");
+const contact = await load("../src/lib/profile-contact.ts");
 
 /** React stand-in: state and refs keep their slots between renders, effects are collected to run by hand. */
 function hooks() {
@@ -357,7 +357,7 @@ test("the right column sticks under the tabs only from 1024px and only while it 
     assert.equal(render().props["data-fits"], "true");
     const [resize] = env.resizers;
     assert.deepEqual(resize.targets, [column, env.main], "the column and the scroll area (a collapsed sidebar or a resized window)");
-    // A taller column (an open Social links form) no longer fits, so it scrolls with the page.
+    // A taller column (a long Contact & links card on a short screen) no longer fits, so it scrolls with the page.
     column.offsetHeight = 760;
     resize.callback();
     assert.equal(render().props["data-fits"], "false");
@@ -377,7 +377,7 @@ test("the right column sticks under the tabs only from 1024px and only while it 
 });
 
 test("a profile link shows its username: trailing slash, www, parameters, fragments and a missing protocol", () => {
-  const { socialHandle } = social;
+  const { linkHandle } = contact;
   const cases = [
     ["https://www.linkedin.com/in/ana-pop/", "linkedin", "ana-pop"],
     ["https://linkedin.com/in/ana-pop?trk=public_profile&originalSubdomain=ro", "linkedin", "ana-pop"],
@@ -395,17 +395,17 @@ test("a profile link shows its username: trailing slash, www, parameters, fragme
     ["https://github.com/", "github", "github.com"],
     ["  https://github.com/anapop  ", "github", "anapop"],
   ];
-  for (const [url, service, expected] of cases) assert.equal(socialHandle(url, service), expected, url);
+  for (const [url, service, expected] of cases) assert.equal(linkHandle(url, service), expected, url);
+  assert.equal(linkHandle("https://www.ana-pop.dev/portfolio?x=1", "website"), "ana-pop.dev", "a website shows its domain");
 });
 
-test("Social links read LinkedIn · username on one line, link the full URL and tell screen readers it opens an external site", async () => {
-  const { SocialLink } = await load("../src/components/profile/profile-social-links.tsx", {
-    react: { useState: (value) => [value, () => {}] }, "react/jsx-runtime": runtime,
-    "@/app/(workspace)/profile/social-actions": { saveSocialLinks: async () => ({}) }, "@/lib/profile-social-links": social,
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/input": { Input: "Input" }, "@/components/ui/icon": { Icon: "Icon" },
+test("Contact & links read LinkedIn · username on one line, link the full URL and tell screen readers it opens an external site", async () => {
+  const { ContactLink } = await load("../src/components/profile/profile-contact-links.tsx", {
+    "react/jsx-runtime": runtime, "@/lib/profile-contact": contact,
+    "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
   });
   const href = "https://www.linkedin.com/in/ana-pop/?trk=x";
-  const link = SocialLink({ service: "linkedin", href });
+  const link = ContactLink({ kind: "linkedin", href });
   assert.equal(link.type, "a");
   assert.deepEqual([link.props.href, link.props.target, link.props.rel, link.props.title], [href, "_blank", "noopener noreferrer", href]);
   const parts = nodes(link).filter((node) => node.type === "span");
@@ -416,7 +416,8 @@ test("Social links read LinkedIn · username on one line, link the full URL and 
   const name = parts.find((node) => text(node) === "ana-pop");
   for (const value of ["min-w-0", "truncate"]) assert.ok(classes(name).includes(value), value + ": a long name ends in an ellipsis");
   assert.ok(classes(link).includes("min-w-0"));
-  assert.equal(text(SocialLink({ service: "github", href: "https://github.com/anapop" })).split(",")[0], "GitHub·");
-  const source = await readFile(new URL("../src/components/profile/profile-social-links.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /break-all|>\{links\[service\]\}<\/a>/, "the raw URL is no longer the link text");
+  assert.equal(text(ContactLink({ kind: "github", href: "https://github.com/anapop" })).split(",")[0], "GitHub·");
+  assert.equal(text(ContactLink({ kind: "website", href: "https://ana-pop.dev/" })).split(",")[0], "Website·");
+  const source = await readFile(new URL("../src/components/profile/profile-contact-links.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /break-all/, "the raw URL is never the link text");
 });

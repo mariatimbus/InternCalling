@@ -17,8 +17,11 @@ async function load(file, dependencies = {}) {
 globalThis.requestAnimationFrame ??= (callback) => { callback(); return 0; };
 const helper = await load("../src/lib/profile-completion.ts");
 const editing = await load("../src/lib/profile-edit.ts");
+const contact = await load("../src/lib/profile-contact.ts");
 const skillsHelper = await load("../src/lib/profile-skills.ts");
-const empty = { id: "synthetic-profile", user_id: "synthetic-user", headline: null, bio: null, degree_level: null, university: null, field_of_study: null, graduation_year: null, location: null, resume_url: null, created_at: "2026-11-17T00:00:00Z", updated_at: "2026-11-17T00:00:00Z" };
+const empty = { id: "synthetic-profile", user_id: "synthetic-user", headline: null, bio: null, degree_level: null, university: null, field_of_study: null, graduation_year: null, location: null, resume_url: null, created_at: "2026-11-17T00:00:00Z", updated_at: "2026-11-17T00:00:00Z",
+  // Saved contact details: the editor requires phone, LinkedIn and GitHub before Save, and they do not count towards completion.
+  phone: "+40 700 000 000", linkedin_url: "https://www.linkedin.com/in/fixture-student", github_url: "https://github.com/fixture-student", website_url: null };
 const full = { ...empty, headline: "Engineer", bio: "Projects and research", degree_level: "master", university: "Fixture University", field_of_study: "Computing", graduation_year: 2027, location: "Bucharest" };
 const savedSkills = [{ id: "synthetic-skill", name: "python" }];
 const calculate = helper.profileCompletion;
@@ -70,7 +73,7 @@ const find = (tree, predicate) => nodes(tree).find(predicate);
 async function fixture({ profile = empty, skills = [], save = {}, mutate = {}, refreshed = {}, insightsEnabled = false, contactEmail } = {}) {
   const hubHooks = hooks(), editorHooks = hooks(), skillsHooks = hooks();
   const { ProfileEditor } = await load("../src/components/profile/profile-editor.tsx", {
-    react: editorHooks.react, "react/jsx-runtime": runtime, "@/lib/profile-edit": editing,
+    react: editorHooks.react, "react/jsx-runtime": runtime, "@/lib/profile-edit": editing, "@/lib/profile-contact": contact,
     "@/app/(workspace)/profile/actions": { saveProfile: async (fields) => typeof save === "function" ? save(fields) : save },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
     "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/input": { Input: "Input" },
@@ -94,7 +97,7 @@ async function fixture({ profile = empty, skills = [], save = {}, mutate = {}, r
     "@/app/(workspace)/profile/completion-actions": { refreshCompletion: async () => refreshed },
     "@/lib/profile-completion": helper, "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" },
     "./profile-completion": { ProfileCompletion: "Completion" },
-    "./profile-editor": { ProfileEditor }, "./profile-skills": { ProfileSkills }, "./profile-social-links": { ProfileSocialLinks: "SocialLinks" }, "./profile-section-nav": { ProfileSectionTabs: "ProfileSectionTabs", ProfileStickyAside: "aside" }, "@/lib/profile-scroll": await load("../src/lib/profile-scroll.ts"), "./resume-editor": { ResumeEditor: "ResumeEditor" }, "./resume-pdf-section": { ResumePdfSection: "ResumePdfSection" }, "./experience-section": { ExperienceSection: "ExperienceSection" }, "./projects-section": { ProjectsSection: "ProjectsSection" }, "./certificates-section": { CertificatesSection: "CertificatesSection" }, "./honours-section": { HonoursSection: "HonoursSection" }, "./languages-section": { LanguagesSection: "LanguagesSection" }, "./publications-section": { PublicationsSection: "PublicationsSection" }, "./profile-collection-sections": { ProfileCollectionSections: "CollectionSections" },
+    "./profile-editor": { ProfileEditor }, "./profile-skills": { ProfileSkills }, "./profile-contact-links": { ProfileContactLinks: "ContactLinks" }, "@/lib/profile-contact": contact, "./profile-section-nav": { ProfileSectionTabs: "ProfileSectionTabs", ProfileStickyAside: "aside" }, "@/lib/profile-scroll": await load("../src/lib/profile-scroll.ts"), "./resume-editor": { ResumeEditor: "ResumeEditor" }, "./resume-pdf-section": { ResumePdfSection: "ResumePdfSection" }, "./experience-section": { ExperienceSection: "ExperienceSection" }, "./projects-section": { ProjectsSection: "ProjectsSection" }, "./certificates-section": { CertificatesSection: "CertificatesSection" }, "./honours-section": { HonoursSection: "HonoursSection" }, "./languages-section": { LanguagesSection: "LanguagesSection" }, "./publications-section": { PublicationsSection: "PublicationsSection" }, "./profile-collection-sections": { ProfileCollectionSections: "CollectionSections" },
   });
   const hub = () => hubHooks.render(ProfileHub, { initialProfile: profile, initialSkills: skills, insightsEnabled, contactEmail });
   const editor = () => editorHooks.render(ProfileEditor, find(hub(), n => n.type === ProfileEditor).props);

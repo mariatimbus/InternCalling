@@ -1,4 +1,5 @@
 import type { Profile } from "./api/types";
+import type { ContactErrors } from "./profile-contact";
 
 export const editableProfileFields = ["full_name", "headline", "bio", "degree_level", "study_year", "university", "field_of_study", "graduation_year", "location"] as const;
 export const studyYears = ["first", "second", "third", "fourth", "fifth", "sixth"] as const;
@@ -19,7 +20,8 @@ export type ProfileField = typeof editableProfileFields[number];
 export type ProfileDraft = Record<ProfileField, string>;
 export type ProfilePatch = Partial<Pick<Profile, ProfileField>>;
 export type ProfileFieldErrors = Partial<Record<ProfileField, string>>;
-export type ProfileSaveResult = { profile?: Profile; success?: string; error?: string; fields?: ProfileFieldErrors };
+/** `fields` covers the profile fields and the contact fields (phone and links). */
+export type ProfileSaveResult = { profile?: Profile; success?: string; error?: string; fields?: ProfileFieldErrors & ContactErrors };
 
 export function profileDraft(profile: Profile): ProfileDraft {
   return Object.fromEntries(editableProfileFields.map((key) => [key, profile[key]?.toString() ?? ""])) as ProfileDraft;
