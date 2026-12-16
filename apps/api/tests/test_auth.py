@@ -153,8 +153,12 @@ def test_me_recovers_from_concurrent_user_creation(client, db_factory, monkeypat
         assert user.profile is not None
 
 
-def test_me_upsert_reraises_when_row_still_missing(db_factory, monkeypatch):
-    """If the re-fetch after rollback still finds nothing, the error propagates."""
+def test_me_upsert_is_401_when_the_auth_user_is_gone(db_factory, monkeypatch):
+    """If the re-fetch after rollback still finds nothing, the identity no longer exists.
+
+    In Supabase that is a deleted account whose access token has not expired: public.users
+    references auth.users, so the row cannot be recreated. It is 401, never a 500 or data.
+    """
     from fastapi.testclient import TestClient
 
     from opportunity_api.core.database import get_db
@@ -180,7 +184,8 @@ def test_me_upsert_reraises_when_row_still_missing(db_factory, monkeypatch):
     client = TestClient(app, raise_server_exceptions=False)
     token = mint_token(sub=str(user_id), email="ghost@example.com")
     response = client.get("/api/v1/auth/me", headers=_bearer(token))
-    assert response.status_code == 500
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
 
 
 def test_settings_use_supabase_test_config():

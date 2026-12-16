@@ -69,6 +69,28 @@ token claims on first authenticated call. The first call takes the name from
 {"id": "9f1c…", "email": "ada@example.com", "full_name": null, "is_active": true}
 ```
 
+A token whose Supabase Auth user no longer exists (a deleted account whose access token has not
+expired yet) gets `401 unauthorized` on every endpoint: the local user row cannot be recreated
+because `public.users` references `auth.users`.
+
+### DELETE /api/v1/me 🔒
+
+Permanently deletes the caller's own account. Body `{"confirm_email": "ada@example.com"}` (no other
+fields). The account is always the verified token's subject, never an id from the request.
+
+- `confirm_email` must equal the account email after trimming, ignoring case; otherwise
+  `422 email_mismatch` and nothing is deleted.
+- First the private Storage folder `{user_id}/` (uploaded CVs, generated documents) is listed page by
+  page and deleted with the caller's own token, then listed again to confirm it is empty. Any failure is
+  `503 storage_unavailable` and the account is kept, so the student can retry.
+- Then one transaction calls `public.delete_own_account(uid)` (migration
+  `20261216140000_delete_own_account.sql`): a `SECURITY DEFINER` function owned by `postgres`, with a
+  fixed `search_path`, executable only by the API's database role. It refuses while private files
+  remain, deletes the Supabase Auth user, and `ON DELETE CASCADE` removes `public.users` and everything
+  below it (profile, skills, CV metadata, profile collections and workflows, applications, saved
+  searches). A database failure is `503 account_delete_failed` with nothing deleted.
+- `204` on success. Afterwards the old access token gets `401`, never data.
+
 ## Profile 🔒
 
 Bachelor/Master rules enforced on write: `degree_level` must be `"bachelor"` or

@@ -310,6 +310,14 @@ The profile document is one warm-white bordered surface. Section headings and th
 
 **Social links.** Each link reads "LinkedIn · username" or "GitHub · username" on one line, with the username taken from the URL. A trailing slash, `www.`, query strings, fragments and a missing protocol are all accepted; the domain is shown when no username can be read. A long username ends in an ellipsis instead of breaking over two lines. The full URL stays in `href` and in the hover title, the link opens a new tab with `rel="noopener noreferrer"`, and screen readers hear that it opens an external site.
 
+### Settings: Danger zone
+
+The last section of Account settings is "Danger zone" (`components/settings/delete-account.tsx`), a panel with a thin danger-colored border (`border-danger-border`), one sentence and a secondary "Delete account" button. It is the only danger accent on the page; buttons keep the brand colors.
+- The button opens a centered native modal dialog (`showModal`, dimmed backdrop, panel radius) with the same rules as `Drawer`: `aria-labelledby`/`aria-describedby`, Escape closes it, and focus returns to the button. Focus starts on **Cancel**, the safe choice.
+- The dialog lists what is deleted (profile and skills, uploaded CVs, tailored CVs and cover letters, applications and notes, saved searches) and says it cannot be undone. The student types their account email into a labelled field; **Delete my account** stays disabled until it matches (trimmed, any case).
+- While deleting, both buttons are disabled and a status line says "Deleting your account…". Errors show inline in an alert inside the dialog, and the account stays signed in.
+- On success the page sends `interncalling:disconnect` to the extension (ignored when it is missing), clears the local Supabase session and replaces the page with `/?account-deleted=1`, where the home page shows "Your account was deleted." in a status line above the hero.
+
 ### Resume Library
 
 Use a warm-white table with filename and file icon leading, subdued metadata columns and a native row-action disclosure. Add/Replace opens an inline PDF picker. Keep private access and removal confirmation explicit. On mobile hide secondary columns and show the upload date alongside the filename. Display confirmed metadata and the actual supported count; do not invent slots, target titles or analysis status. Optional profile import lives in its own disclosure below the library.
