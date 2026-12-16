@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import type { Profile } from "@/lib/api/types";
-import { changedProfileFields, profileDraft, programPosition, studyYears, validateProfileDraft, type ProfileField, type ProfileFieldErrors } from "@/lib/profile-edit";
+import { changedProfileFields, editableProfileFields, profileDraft, programPosition, studyYears, validateProfileDraft, type ProfileDraft, type ProfileField, type ProfileFieldErrors } from "@/lib/profile-edit";
+import { changedContactFields, contactDraft, contactFields, contactHints, contactLabels, requiredContactFields, validateContact, type ContactDraft, type ContactErrors, type ContactField, type LegacyLinks } from "@/lib/profile-contact";
 
 const ordinal = (n: number) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
 import { saveProfile } from "@/app/(workspace)/profile/actions";
@@ -17,45 +18,51 @@ import { RelocationToggle } from "@/components/profile/relocation-toggle";
 
 const labels: Record<ProfileField, string> = { full_name: "Full name", headline: "Headline", bio: "Bio", degree_level: "Degree level", university: "University", field_of_study: "Field of study", graduation_year: "Graduation year", location: "Location", study_year: "Year of study" };
 
-export type ProfileEditorHandle = { edit: (field: ProfileField) => void };
-export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, onUnavailable, ref, contactEmail }: {
+type EditorField = ProfileField | ContactField;
+const pick = <K extends string>(draft: Record<string, string>, keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, draft[key]])) as Record<K, string>;
+
+export type ProfileEditorHandle = { edit: (field: EditorField) => void };
+export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, onUnavailable, ref, contactEmail, legacyLinks }: {
   initialProfile: Profile; persistedProfile?: Profile; onConfirmed?: (profile: Profile) => void; onUnavailable?: () => void;
-  ref?: Ref<ProfileEditorHandle>; contactEmail?: string;
+  ref?: Ref<ProfileEditorHandle>; contactEmail?: string; legacyLinks?: LegacyLinks;
 }) {
   const [profile, setProfile] = useState(initialProfile);
   const current = persistedProfile ?? profile;
-  const [draft, setDraft] = useState(() => profileDraft(initialProfile));
+  // Profile fields plus phone and links; LinkedIn/GitHub fall back to the old metadata links only while the profile has none.
+  const editorDraft = (saved: Profile): ProfileDraft & ContactDraft => ({ ...profileDraft(saved), ...contactDraft(saved, legacyLinks) });
+  const [draft, setDraft] = useState(() => editorDraft(initialProfile));
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [fields, setFields] = useState<ProfileFieldErrors>({});
+  const [fields, setFields] = useState<ProfileFieldErrors & ContactErrors>({});
   const inFlight = useRef(false);
   const sectionTitle = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const focusField = useRef<ProfileField>("full_name");
+  const focusField = useRef<EditorField>("full_name");
   useEffect(() => { if (editing) form.current?.querySelector<HTMLElement>('[name="' + focusField.current + '"]')?.focus(); }, [editing]);
-  const beginEdit = useCallback((field: ProfileField) => {
+  const beginEdit = useCallback((field: EditorField) => {
     focusField.current = field;
     if (editing) form.current?.querySelector<HTMLElement>('[name="' + field + '"]')?.focus();
-    else { setProfile(current); setDraft(profileDraft(current)); setSuccess(""); setEditing(true); }
-  }, [editing, current]);
+    else { setProfile(current); setDraft({ ...profileDraft(current), ...contactDraft(current, legacyLinks) }); setSuccess(""); setEditing(true); }
+  }, [editing, current, legacyLinks]);
   useImperativeHandle(ref, () => ({ edit: beginEdit }), [beginEdit]);
 
-  function update(key: ProfileField, value: string) { setDraft((current) => ({ ...current, [key]: value })); setFields((current) => ({ ...current, [key]: undefined })); }
-  function close() { setDraft(profileDraft(current)); setEditing(false); setError(""); setFields({}); sectionTitle.current?.focus(); }
-  function focusInvalid(problems: ProfileFieldErrors) { const key = Object.keys(problems)[0]; if (key) form.current?.querySelector<HTMLElement>(`[name="${key}"]`)?.focus(); }
+  function update(key: EditorField, value: string) { setDraft((current) => ({ ...current, [key]: value })); setFields((current) => ({ ...current, [key]: undefined })); }
+  function close() { setDraft(editorDraft(current)); setEditing(false); setError(""); setFields({}); sectionTitle.current?.focus(); }
+  function focusInvalid(problems: ProfileFieldErrors & ContactErrors) { const key = Object.keys(problems)[0]; if (key) form.current?.querySelector<HTMLElement>(`[name="${key}"]`)?.focus(); }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current) return;
-    const problems = validateProfileDraft(draft);
+    // Phone, LinkedIn and GitHub are required in this form only; the API keeps them optional.
+    const problems = { ...validateProfileDraft(pick(draft, editableProfileFields)), ...validateContact(pick(draft, contactFields)) };
     setFields(problems); setError(""); setSuccess("");
     if (Object.keys(problems).length) { setError("Review the highlighted fields and try again."); focusInvalid(problems); return; }
     inFlight.current = true; setSaving(true);
     try {
-      const result = await saveProfile(changedProfileFields(profile, draft));
+      const result = await saveProfile({ ...changedProfileFields(profile, draft), ...changedContactFields(profile, pick(draft, contactFields)) });
       if (result.profile) {
-        onConfirmed?.(result.profile); setProfile(result.profile); setDraft(profileDraft(result.profile)); setEditing(false); setSuccess(result.success ?? "Profile saved."); sectionTitle.current?.focus();
+        onConfirmed?.(result.profile); setProfile(result.profile); setDraft(editorDraft(result.profile)); setEditing(false); setSuccess(result.success ?? "Profile saved."); sectionTitle.current?.focus();
       } else { onUnavailable?.(); setError(result.error ?? "We could not save your profile. Try Save again."); setFields(result.fields ?? {}); if (result.fields) focusInvalid(result.fields); }
     } catch { onUnavailable?.(); setError("We could not confirm your profile was saved. Check your connection and try Save again. Your edits are still here."); }
     finally { inFlight.current = false; setSaving(false); }
@@ -88,6 +95,13 @@ export function ProfileEditor({ initialProfile, persistedProfile, onConfirmed, o
         {input("graduation_year")}{input("university")}{input("field_of_study")}
       </div>
       {input("location")}
+      <fieldset className="space-y-4">
+        <legend className="card-title">Contact &amp; links</legend>
+        <p className="text-sm leading-6 text-muted">Used to fill in application forms. Phone, LinkedIn and GitHub are required (marked *).</p>
+        <div className="grid gap-6 sm:grid-cols-2">{contactFields.map((key) => { const required = requiredContactFields.includes(key); return <Input key={key} label={contactLabels[key]} name={key} hint={contactHints[key]} value={draft[key]} maxLength={255} disabled={saving} error={fields[key]}
+          required={required} requiredMark={required} type={key === "phone" ? "tel" : "text"} autoComplete={key === "phone" ? "tel" : key === "website_url" ? "url" : "off"} inputMode={key === "phone" ? "tel" : "url"} spellCheck={false}
+          onChange={(event) => update(key, event.target.value)} />; })}</div>
+      </fieldset>
       {error && <ErrorState variant="danger" title="Profile could not be saved" description={error} />}
       {saving && <p role="status" className="text-sm text-muted">Saving your profile…</p>}
       <div className="flex flex-wrap gap-3"><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button><Button variant="secondary" disabled={saving} onClick={close}>Cancel</Button></div>

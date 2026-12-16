@@ -124,7 +124,8 @@ stored on the user row, so no migration is involved.
 
 `phone`, `linkedin_url`, `github_url` and `website_url` are optional in the API (`null`
 until set; `""` or spaces clear them). Which ones a student must fill in is decided by
-the web form. Values are checked and stored in one form, so clients can use them as
+the web form: the web requires phone, LinkedIn and GitHub (profile editor and onboarding)
+and leaves website optional. Values are checked and stored in one form, so clients can use them as
 they are; an invalid value is `422 validation_error`.
 
 | Field | Accepted | Stored as |
@@ -142,8 +143,10 @@ These columns are the one place for LinkedIn and GitHub: clients save them with
 `PATCH /api/v1/profile`, not in Supabase user metadata. Links saved earlier in user
 metadata (`profile_linkedin_url`, `profile_github_url`) are copied into empty columns
 by migration `20261215120000_profile_links_from_metadata.sql` (normalized as above;
-a link the checks reject is skipped and stays in the metadata). After that the metadata
-is never read: generated CVs use only the profile's links, so a link cleared with
+a link the checks reject is skipped and stays in the metadata). Until that copy has run
+in production, the web prefills an empty LinkedIn or GitHub field from the metadata
+(read-only), so the student's next Save moves it to the profile; that fallback is then
+removed. The API never reads the metadata: generated CVs use only the profile's links, so a link cleared with
 `PATCH /api/v1/profile` (`null` or `""`) stays cleared.
 
 ## Skills & interests 🔒

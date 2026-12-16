@@ -56,21 +56,6 @@
     return payload && Number.isFinite(payload.exp) ? payload.exp : null;
   }
 
-  /** The value when it is a credential-free https link on `host` (or a subdomain), else "". */
-  function linkOn(value, host) {
-    if (typeof value !== "string") return "";
-    const link = value.trim();
-    if (link.length > 255) return "";
-    try {
-      const url = new URL(link);
-      const name = url.hostname.replace(/^www\./, "");
-      const onHost = name === host || name.endsWith(`.${host}`);
-      return url.protocol === "https:" && !url.username && !url.password && onHost ? link : "";
-    } catch {
-      return "";
-    }
-  }
-
   function usable(token, nowMs) {
     const exp = tokenExpiry(token);
     return exp !== null && exp - EXPIRY_MARGIN_SECONDS > nowMs / 1000;
@@ -215,14 +200,6 @@
     const profile = await getJson("/api/v1/profile", token, deps.fetch);
     const details = profileFromApi(user, profile);
     if (!details.email) throw new SyncError("unavailable");
-    // An API without the link columns (production before the release that adds them):
-    // the site saved LinkedIn and GitHub in the Supabase user metadata, which the token
-    // carries (the API has just accepted it). Once the profile has the columns it is the
-    // only source, so a link the student cleared there (null) stays cleared.
-    const metadata = (tokenPayload(token) || {}).user_metadata || {};
-    const hasColumn = (column) => Boolean(profile) && Object.hasOwn(profile, column);
-    if (!hasColumn("linkedin_url")) details.linkedin = linkOn(metadata.profile_linkedin_url, "linkedin.com");
-    if (!hasColumn("github_url")) details.github = linkOn(metadata.profile_github_url, "github.com");
     // Whose details these are. Another student's typed details and CV never carry over.
     const account = typeof (user && user.id) === "string" && user.id ? user.id : details.email;
     const before = await deps.local.get(["profile", "profileSource", "typed", "account"]);
@@ -379,7 +356,6 @@
     TYPES,
     MAX_CV_BYTES,
     tokenExpiry,
-    linkOn,
     splitName,
     cvFileName,
     profileFromApi,

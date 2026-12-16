@@ -17,6 +17,9 @@ test("Projects persist GitHub links, show readable dates and retain saved text a
   for (const [label, value] of [["Full name", "Ada Lovelace"], ["University", "Fixture University"], ["Field of study", "Computer Science"], ["City (optional)", "Berlin, Germany"]]) await page.getByLabel(label, { exact: true }).fill(value);
   await page.getByLabel("Graduation year", { exact: true }).selectOption("2027");
   await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Contact & links", exact: true })).toBeVisible();
+  for (const [label, value] of [["Phone", "+40 712 345 678"], ["LinkedIn", "linkedin.com/in/ada-lovelace"], ["GitHub", "ada-lovelace"]]) await page.getByRole("textbox", { name: label, exact: true }).fill(value);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Skills", exact: true })).toBeVisible();
   await page.getByLabel("Skills", { exact: true }).fill("Python");
   await page.getByRole("button", { name: "Add skill", exact: true }).click();

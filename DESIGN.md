@@ -306,9 +306,14 @@ The profile document is one warm-white bordered surface. Section headings and th
 - In the CV review the year proposed from the CV shows selected, even outside the range. The other proposed fields stay text.
 - The field name and the value sent to the API are unchanged. It is required where it was (both onboarding forms) and optional in the profile editor.
 
-**Profile column.** From `1024px` the right column (Profile completion, Social links) sticks `1.5rem` under the tabs, but only while all of it fits in the scroll area's height with a `24px` gap below. A taller column (an open form, a short screen) scrolls with the page, so nothing is out of reach. The check is repeated when the column or the scroll area changes size (a collapsed sidebar, a resized window). Below `1024px` the column is never sticky.
+**Profile column.** From `1024px` the right column (Profile completion, Contact & links) sticks `1.5rem` under the tabs, but only while all of it fits in the scroll area's height with a `24px` gap below. A taller column (an open form, a short screen) scrolls with the page, so nothing is out of reach. The check is repeated when the column or the scroll area changes size (a collapsed sidebar, a resized window). Below `1024px` the column is never sticky.
 
-**Social links.** Each link reads "LinkedIn · username" or "GitHub · username" on one line, with the username taken from the URL. A trailing slash, `www.`, query strings, fragments and a missing protocol are all accepted; the domain is shown when no username can be read. A long username ends in an ellipsis instead of breaking over two lines. The full URL stays in `href` and in the hover title, the link opens a new tab with `rel="noopener noreferrer"`, and screen readers hear that it opens an external site.
+**Contact & links.** Phone, LinkedIn, GitHub and website are profile fields (`phone`, `linkedin_url`, `github_url`, `website_url`), saved with `PATCH /api/v1/profile` and read from `GET /api/v1/profile`. They are never written to the account metadata.
+- The form: the profile editor shows them in a "Contact & links" group after Location; quick onboarding asks for them in their own "Contact & links" step after Studies. Phone (`type="tel"`, `autocomplete="tel"`), LinkedIn and GitHub are required, website is optional.
+- Required is a form rule only (the API keeps all four optional). The label shows an accent asterisk (`aria-hidden`, via `Input requiredMark`), the control has `required`, and Save or Next checks them first, with the message under the field.
+- The form accepts the simple forms the API accepts: "ana-pop" or "github.com/ana-pop", a LinkedIn link with or without `https://`, a website without a scheme, a phone with 6–15 digits and `+`, spaces, `- . ( )`. It is never stricter than the API. A value the API refuses (422) is shown under its field, with the same messages.
+- The card: a read-only "Contact & links" card in the profile column, with an Edit button that opens the profile form at Phone. The phone is a `tel:` link. The links read "LinkedIn · username", "GitHub · username" and "Website · domain" on one line, with the username taken from the URL (a trailing slash, `www.`, query strings, fragments and a missing protocol are all accepted; the domain is shown when no username can be read). A long name ends in an ellipsis instead of breaking over two lines. The full URL stays in `href` and in the hover title, the link opens a new tab with `rel="noopener noreferrer"`, and screen readers hear that it opens an external site. An empty field shows a muted prompt ("Add your phone number").
+- Transitional: while a profile has no LinkedIn or GitHub, the old metadata links (`profile_linkedin_url`, `profile_github_url`) prefill the form and the card, and the next Save writes them to the profile. This is read-only and is removed once the metadata copy has run in production (TODO in `lib/profile-contact.ts`).
 
 ### Resume Library
 
@@ -335,6 +340,10 @@ Use a warm-white table with filename and file icon leading, subdued metadata col
   - a `<noscript>` form offers "Remote only" without JavaScript (the search bar already works without it).
 
 Infinite scroll (`InfiniteScrollTrigger`, shared by Explore and Jobs) loads the next page by itself as the list end nears. Normally there is no button, only a status line with "Loading more opportunities…" beside a small spinner that turns only through `motion-safe:`. After an error it shows an alert and a "Try again" button. Where IntersectionObserver is missing, a "Load more opportunities" button remains as the fallback.
+
+### Privacy Page
+
+`/privacy` (public route group, header and footer as on every public page; open to visitors and signed-in students, indexable) holds the InternCalling Autofill privacy policy for the Chrome Web Store. It is plain reading text: the `page-title` heading, a "Last updated" line in `metadata-text`, then `reading-text` paragraphs (`1rem` from `640px`) in a `65ch` column, each topic led by its bold title, with no cards, icons or decoration. The contact address is an underlined `mailto:` link. The words are copied verbatim from the policy section of `apps/extension/STORE.md`; `tests/privacy-page.test.mjs` fails when the two differ, so edit both together. The public footer links to it with a discreet "Privacy" text link (muted, underlined on hover, `24px` target).
 
 ### Company Pages
 
