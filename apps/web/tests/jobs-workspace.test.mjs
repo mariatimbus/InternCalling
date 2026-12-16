@@ -48,6 +48,7 @@ const detailView = await load("../src/components/jobs/opportunity-detail-view.ts
   "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" },
   "@/components/jobs/match-score": { MatchScore: "MatchScore" },
   "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
+  "@/components/jobs/extension-autofill": { ExtensionAutofill: "ExtensionAutofill" },
   "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
   "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/button": { Button: "Button" },
   "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) })).hiringAllYearLabel },

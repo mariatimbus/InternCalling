@@ -255,6 +255,13 @@ test("the public layout keeps header, footer and pages in one column and lets on
   const column = "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-14";
   const parentOf = (target) => tree.find((node) => [node.props.children].flat().includes(target));
   for (const tag of ["header", "footer"]) assert.equal(parentOf(tree.find((node) => node.type === tag)).props.className, column, tag + " keeps the 80rem column");
+  const footer = nodes(tree.find((node) => node.type === "footer"));
+  const footerNav = footer.find((node) => node.type === "nav");
+  assert.equal(footerNav?.props["aria-label"], "Footer", "small footer links sit in a labelled nav");
+  const extensionLink = nodes(footerNav).find((node) => node.props.href === "/extension");
+  assert.equal(extensionLink?.props.children, "Browser extension");
+  assert.doesNotMatch(extensionLink.props.className, /text-(accent|primary)|bg-|font-(semibold|bold)/, "as quiet as the footer text (text-xs text-muted from the footer)");
+  assert.match(footer[0].props.className, /text-xs text-muted/);
   assert.ok(!/max-w|px-|100vw|w-screen/.test(tree[0].props.className), "the outer frame is full width");
   const main = tree.find((node) => node.type === "main");
   assert.equal(main.props.className, "public-grid flex-1");

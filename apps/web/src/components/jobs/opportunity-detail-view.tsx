@@ -4,6 +4,7 @@ import type { Application, Eligibility, Opportunity, Skill } from "@/lib/api/typ
 import type { OpportunityAssessment } from "@/lib/api/opportunity-assessment";
 import { CompanyAvatar } from "@/components/jobs/company-avatar";
 import { TailoringEntryPoint } from "@/components/jobs/tailoring-entry-point";
+import { ExtensionAutofill } from "@/components/jobs/extension-autofill";
 import { ApplicationControls } from "@/components/applications/application-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -283,6 +284,10 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
   ];
   const knownFacts = facts.filter(({ value }) => value);
   const copilot = prepareOpportunityCopilot(assessment, listedSkills, profileSkills);
+  const officialLink = officialUrl && <a href={officialUrl} target="_blank" rel="noopener noreferrer"
+    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+    {listing?.is_active ? "Apply on official site" : "View official listing"} <Icon name="external-link" className="size-4" /><span className="sr-only"> (opens in a new tab)</span>
+  </a>;
   return <article className="@container flex min-h-0 min-w-0 flex-1 flex-col">
     <div role="region" aria-label="Opportunity information" tabIndex={0}
       className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:p-4">
@@ -369,10 +374,9 @@ export function OpportunityDetailView({ opportunity: job, assessment, status, co
       </div>
     </div>
     {(officialUrl || sourceNotice) && <footer aria-label="Opportunity actions" className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface p-3">
-      {officialUrl && <a href={officialUrl} target="_blank" rel="noopener noreferrer"
-        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-        {listing?.is_active ? "Apply on official site" : "View official listing"} <Icon name="external-link" className="size-4" /><span className="sr-only"> (opens in a new tab)</span>
-      </a>}
+      {officialUrl && (listing?.is_active
+        // Only an open posting has a form to fill; the extension pieces render client-side, in the workspace only.
+        ? <ExtensionAutofill key={officialUrl} officialUrl={officialUrl}>{officialLink}</ExtensionAutofill> : officialLink)}
       {sourceNotice && <p role="status" className="metadata-text">{sourceNotice}</p>}
     </footer>}
   </article>;

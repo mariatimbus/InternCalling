@@ -21,7 +21,13 @@ export default async function PublicLayout({ children }: Readonly<{ children: Re
       {/* Pages keep the header's column by default; a child with full-bleed spans the full width. */}
       <main id="main-content" tabIndex={-1} className="public-grid flex-1">{children}</main>
       <div className={container}>
-      <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line py-6 text-xs text-muted"><span>Made for students. Built around possibility.</span><span>InternCalling — European tech internships</span></footer>
+      <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line py-6 text-xs text-muted"><span>Made for students. Built around possibility.</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {/* Small secondary links, as quiet as the footer text. */}
+          <nav aria-label="Footer"><Link href="/extension" className="rounded-control underline-offset-4 hover:text-foreground hover:underline">Browser extension</Link></nav>
+          <span>InternCalling — European tech internships</span>
+        </div>
+      </footer>
       </div>
     </div>
   );
