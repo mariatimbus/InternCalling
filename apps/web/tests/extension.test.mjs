@@ -318,3 +318,105 @@ test("the detail panel wraps only an open posting's official link, and /extensio
   assert.match(example, /^NEXT_PUBLIC_INTERNCALLING_EXTENSION_ID=\r?$/m);
   assert.match(example, /^NEXT_PUBLIC_INTERNCALLING_EXTENSION_ORIGIN=\r?$/m);
 });
+
+/** Holds every connect until the test answers it, to replay requests that finish out of order. */
+function heldConnects() {
+  const held = [];
+  globalThis.chrome.runtime.sendMessage = (id, message, callback) => {
+    if (message.type === "interncalling:connect") held.push({ message, answer: (reply) => callback(reply) });
+    else callback({ ok: true, installed: true });
+  };
+  return held;
+}
+const HINT = "On the application page, click Fill with InternCalling.";
+const SENDING = "Sending your details to the extension…";
+
+test("regression: Autofill, then Apply while it is pending, settles the button whichever reply comes first", async (t) => {
+  for (const [label, order, replies, expected] of [
+    ["Apply answers first", [1, 0], [{ ok: true }, { ok: true }], HINT],
+    ["Autofill answers first", [0, 1], [{ ok: true }, { ok: true }], HINT],
+    // The extension cancels the older connect when a newer one arrives: the newer one saves the details.
+    ["Autofill cancelled by Apply, reverse order", [1, 0], [{ ok: false, error: "cancelled" }, { ok: true }], HINT],
+    ["Autofill cancelled by Apply, same order", [0, 1], [{ ok: false, error: "cancelled" }, { ok: true }], HINT],
+    ["Autofill fails for another reason", [1, 0], [{ ok: false, error: "unavailable" }, { ok: true }], "The extension can't reach InternCalling right now. Try again later."],
+  ]) {
+    await t.test(label, async (st) => {
+      installBrowser(st);
+      const { render } = await mount();
+      const held = heldConnects();
+      button(render()).props.onClick();
+      await flush();
+      render().find((node) => node.props.onClickCapture).props.onClickCapture();
+      await flush();
+      assert.equal(held.length, 2, "both connects reached the extension");
+      assert.equal(button(render()).props.disabled, true);
+      assert.equal(text(status(render())), SENDING);
+      for (const index of order) { held[index].answer(replies[index]); await flush(); }
+      const tree = render();
+      assert.equal(button(tree).props.disabled, false, "the button is usable again");
+      assert.equal(text(status(tree)), expected);
+    });
+  }
+});
+
+test("two quick Autofill clicks open one tab and send one connect; the button works again once it settles", async (t) => {
+  const browser = installBrowser(t);
+  const { render } = await mount();
+  const held = heldConnects();
+  const first = button(render());
+  first.props.onClick();
+  first.props.onClick(); // same render: the button is not disabled yet, the synchronous guard stops the second click
+  await flush();
+  assert.equal(browser.opened.length, 1, "a single window.open");
+  assert.equal(held.length, 1, "a single connect");
+  assert.equal(text(status(render())), SENDING);
+  held[0].answer({ ok: false, error: "unavailable" });
+  await flush();
+  assert.equal(button(render()).props.disabled, false);
+  assert.equal(text(status(render())), "The extension can't reach InternCalling right now. Try again later.");
+
+  const again = button(render());
+  again.props.onClick();
+  again.props.onClick();
+  await flush();
+  assert.equal(browser.opened.length, 2, "the guard is cleared once the request finishes");
+  assert.equal(held.length, 2);
+  held[1].answer({ ok: true });
+  await flush();
+  assert.equal(button(render()).props.disabled, false);
+  assert.equal(text(status(render())), HINT);
+});
+
+test("the guard is cleared even when reading the session fails", async (t) => {
+  const browser = installBrowser(t);
+  const { render } = await mount({ getSession: async () => { throw new Error("offline"); } });
+  button(render()).props.onClick();
+  await flush();
+  assert.equal(text(status(render())), "Your session expired. Reload the page and try again.");
+  button(render()).props.onClick();
+  await flush();
+  assert.equal(browser.opened.length, 2, "a later click opens the application again");
+});
+
+test("Apply without Autofill in flight refreshes quietly: never pending, and a failure shows nothing", async (t) => {
+  installBrowser(t);
+  const { render } = await mount();
+  const held = heldConnects();
+  const capture = render().find((node) => node.props.onClickCapture).props.onClickCapture;
+  capture();
+  await flush();
+  assert.equal(held.length, 1);
+  assert.equal(button(render()).props.disabled, false);
+  assert.equal(text(status(render())), HINT);
+  held[0].answer({ ok: false, error: "expired" });
+  await flush();
+  assert.equal(button(render()).props.disabled, false);
+  assert.equal(text(status(render())), HINT);
+  // Autofill afterwards still reports its own outcome.
+  button(render()).props.onClick();
+  await flush();
+  held[1].answer({ ok: false, error: "expired" });
+  await flush();
+  assert.equal(text(status(render())), "Your session expired. Reload the page and try again.");
+  assert.equal(button(render()).props.disabled, false);
+});

@@ -20,7 +20,11 @@ export function ExtensionAutofill({ officialUrl, children }: { officialUrl: stri
   const [phase, setPhase] = useState<Phase>("off");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const latest = useRef(0);
+  // `busy` is set synchronously on an Autofill click and cleared when that request finishes, so a second quick click
+  // (before the disabled button re-renders) opens no second tab. `sent` orders every connect, background ones included;
+  // a background refresh from "Apply on official site" never touches `busy` or the panel.
+  const busy = useRef(false);
+  const sent = useRef(0);
 
   useEffect(() => {
     if (!config || !extensionCanFill(officialUrl) || !extensionSupportedHere(window.location.origin)) return;
@@ -29,31 +33,50 @@ export function ExtensionAutofill({ officialUrl, children }: { officialUrl: stri
     return () => { active = false; };
   }, [config, officialUrl]);
 
-  /** Hands the extension the current access token (only that). `report` shows the outcome under the button. */
-  async function connect(report: boolean) {
-    if (!config) return;
-    const request = ++latest.current;
-    if (report) { setPending(true); setError(null); }
+  /** Reads the session and hands the extension the current access token (only that). */
+  async function send() {
+    if (!config) return { ok: false as const, error: "expired" };
     let accessToken: string | undefined;
     try {
       const { data } = await createBrowserSupabaseClient(config).auth.getSession();
       accessToken = data.session?.access_token;
     } catch { /* treated as an expired session below */ }
-    const result = accessToken ? await extensionConnect(accessToken) : { ok: false as const, error: "expired" };
-    if (!report || request !== latest.current) return;
-    setPending(false);
-    setError(result.ok ? null : connectErrorMessage(result.error));
+    if (!accessToken) return { ok: false as const, error: "expired" };
+    const order = ++sent.current;
+    const result = await extensionConnect(accessToken);
+    // "cancelled": a newer connect reached the extension first and saves the details instead, so not a failure.
+    return !result.ok && result.error === "cancelled" && sent.current !== order ? { ok: true as const } : result;
+  }
+
+  /** The Autofill button: its outcome shows under the button. Only one runs at a time (see `busy`). */
+  async function connectForeground() {
+    setPending(true);
+    setError(null);
+    let result: Awaited<ReturnType<typeof send>> = { ok: false, error: "unknown" };
+    try { result = await send(); }
+    finally {
+      busy.current = false;
+      setPending(false);
+      setError(result.ok ? null : connectErrorMessage(result.error));
+    }
+  }
+
+  /** "Apply on official site": a quiet refresh that never touches the panel's state. */
+  function connectBackground() {
+    void send();
   }
 
   function autofill() {
+    if (busy.current) return;
+    busy.current = true;
     // Opened inside the click handler, before any await, so the browser does not block it as a pop-up.
     window.open(officialUrl, "_blank", "noopener,noreferrer");
-    void connect(true);
+    void connectForeground();
   }
 
   return <>
     {/* "Apply on official site" refreshes the extension's details too, without delaying the link. */}
-    <span className="contents" onClickCapture={phase === "installed" ? () => { void connect(false); } : undefined}>{children}</span>
+    <span className="contents" onClickCapture={phase === "installed" ? connectBackground : undefined}>{children}</span>
     {phase === "installed" && <>
       <Button variant="secondary" className="gap-2 rounded-full text-sm font-semibold" disabled={pending} onClick={autofill}>
         Autofill with the InternCalling extension<span className="sr-only"> (opens the application in a new tab)</span>
