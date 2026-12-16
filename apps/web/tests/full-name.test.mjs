@@ -73,7 +73,7 @@ test("the onboarding page prefills the name from the profile, then the account",
   let state;
   const { default: Page } = await load("../src/app/onboarding/page.tsx", {
     "react/jsx-runtime": runtime, "next/navigation": { redirect(path) { throw new Error("redirect:" + path); } }, "@/lib/auth/account": { getAccountState: async () => state },
-    "@/lib/onboarding": onboarding, "@/components/auth/account-problem": { AccountProblem: "Problem" }, "@/components/auth/auth-boundary": { AuthBoundary: "Boundary" },
+    "@/lib/onboarding": onboarding, "@/lib/profile-contact": await load("../src/lib/profile-contact.ts"), "@/components/auth/account-problem": { AccountProblem: "Problem" }, "@/components/auth/auth-boundary": { AuthBoundary: "Boundary" },
     "@/components/auth/sign-out-button": { SignOutButton: "SignOut" }, "@/components/brand/brand-logo": { BrandLogo: "Logo" }, "@/components/onboarding/quick-onboarding": { QuickOnboarding: "Quick" },
   });
   const initial = async (profileName, accountName) => {

@@ -14,7 +14,7 @@ export default async function ProfilePage() {
       <p className="reading-text mt-3">Your experience, studies and skills, in one place.</p>
     </div>
     <ProfileHub initialProfile={profile} initialSkills={isSkillList(selected) ? selected : null} insightsEnabled={profileInsightsEnabled()}
-      socialLinks={user.socialLinks}
+      legacyLinks={user.legacyLinks}
       contactEmail={user?.email.includes("@") ? user.email : undefined} />
   </div>;
 }

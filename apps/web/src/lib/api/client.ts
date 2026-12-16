@@ -1,6 +1,7 @@
 /** Safe, status-based failures: never expose raw response bodies, tokens or upstream errors. */
 export class ApiError extends Error {
-  constructor(public readonly status: number, public readonly code: string) {
+  /** For a 422: the request fields the API refused (from details[].loc, e.g. "phone"); its messages are not kept. */
+  constructor(public readonly status: number, public readonly code: string, public readonly fields: readonly string[] = []) {
     super(status === 401 ? "Your session could not be verified. Sign out and sign in again."
       : status === 403 ? "This account cannot access the application."
       : status === 404 ? "This record is no longer available. Refresh the page and try again."
@@ -47,6 +48,7 @@ export function createApiClient({ baseUrl, getAccessToken, transport = fetch }: 
           signal: AbortSignal.timeout(15000),
         });
       } catch { throw new ApiError(503, "network_error"); }
+      if (response.status === 422) throw new ApiError(422, "validation_error", await refusedFields(response));
       if (!response.ok) throw new ApiError(response.status, "api_error");
       if (response.status === 204) return undefined as T;
       try { return await response.json() as T; }
@@ -55,3 +57,12 @@ export function createApiClient({ baseUrl, getAccessToken, transport = fetch }: 
   };
 }
 export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** Body fields named by a FastAPI 422 ({"error":{"details":[{"loc":["body","phone"]}]}}); [] when the body is unreadable. */
+async function refusedFields(response: Response): Promise<string[]> {
+  try {
+    const details: unknown = (await response.json())?.error?.details;
+    if (!Array.isArray(details)) return [];
+    return [...new Set(details.flatMap((item) => Array.isArray(item?.loc) && item.loc[0] === "body" && typeof item.loc[1] === "string" ? [item.loc[1] as string] : []))];
+  } catch { return []; }
+}
