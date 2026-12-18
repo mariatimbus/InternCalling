@@ -199,47 +199,24 @@ test("sync keeps a detail typed in the popup that InternCalling does not have", 
   assert.ok(!saved.github.trim()); // nothing typed: nothing kept
 });
 
-test("links saved in the account metadata fill in what the profile does not have", async () => {
+test("links come from the profile only, never from the account metadata in the token", async () => {
+  // The web app no longer writes these keys and migration 20261215120000 copied them
+  // into the profile; a link cleared on the profile must not come back from them.
   const withLinks = token(NOW / 1000 + 3600, {
     user_metadata: {
       profile_linkedin_url: "https://www.linkedin.com/in/ana-from-metadata",
       profile_github_url: "https://github.com/ana-from-metadata",
     },
   });
-  // Production before the release: the profile has no link columns at all.
-  const { linkedin_url: _l, github_url: _g, ...profile } = PROFILE;
-  const d = deps({ fetch: api({ profile }).fetch });
-  assert.equal((await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, d)).ok, true);
-  assert.equal(d.local.data.profile.linkedin, "https://www.linkedin.com/in/ana-from-metadata");
-  assert.equal(d.local.data.profile.github, "https://github.com/ana-from-metadata");
-
-  // After the release a link cleared on the profile (null) stays cleared.
   const cleared = deps({ fetch: api({ profile: { ...PROFILE, linkedin_url: null, github_url: null } }).fetch });
-  await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, cleared);
+  assert.equal((await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, cleared)).ok, true);
   assert.equal(cleared.local.data.profile.linkedin, "");
   assert.equal(cleared.local.data.profile.github, "");
-
-  // The profile's own link wins over the metadata.
-  const both = deps();
-  await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, both);
-  assert.equal(both.local.data.profile.linkedin, PROFILE.linkedin_url);
-});
-
-test("only https links on LinkedIn and GitHub are taken from the metadata", () => {
-  assert.equal(sync.linkOn("https://linkedin.com/in/a", "linkedin.com"), "https://linkedin.com/in/a");
-  assert.equal(sync.linkOn(" https://ro.linkedin.com/in/a ", "linkedin.com"), "https://ro.linkedin.com/in/a");
-  for (const bad of [
-    "http://linkedin.com/in/a",
-    "javascript:alert(1)//linkedin.com",
-    "https://evil.example/linkedin.com",
-    "https://linkedin.com.evil.example/in/a",
-    "https://user:pw@linkedin.com/in/a",
-    `https://linkedin.com/in/${"a".repeat(260)}`,
-    42,
-    undefined,
-  ]) {
-    assert.equal(sync.linkOn(bad, "linkedin.com"), "", String(bad));
-  }
+  const { linkedin_url: _l, github_url: _g, ...noColumns } = PROFILE;
+  const old = deps({ fetch: api({ profile: noColumns }).fetch });
+  await sync.handleExternal({ type: "interncalling:connect", accessToken: withLinks }, SITE, old);
+  assert.equal(old.local.data.profile.linkedin, "");
+  assert.equal(old.local.data.profile.github, "");
 });
 
 test("disconnect forgets the token and the synced details, not details typed by hand", async () => {
