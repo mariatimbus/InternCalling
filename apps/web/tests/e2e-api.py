@@ -92,6 +92,10 @@ def serve(database_url: URL) -> None:
                 return self.files[path]
             def delete(self, path):
                 self.files.pop(path, None)
+            def delete_owned(self, user_id):
+                for path in [p for p in self.files if p.startswith(f"{user_id}/")]:
+                    self.files.pop(path, None)
+                return 0
         app.dependency_overrides[get_storage] = FixtureStorage
         app.dependency_overrides[document_storage] = FixtureStorage
         @app.get("/__test/resume.pdf")

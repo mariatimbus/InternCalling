@@ -167,3 +167,28 @@ test("CV proposals fill the onboarding form without erasing typed answers", asyn
   assert.equal(prefillOnboarding(typed, { profile: { full_name: null }, skills: [] }).full_name, "Account Name", "else the account name stays");
   assert.equal(prefillOnboarding({ ...typed, full_name: "" }, { profile: { full_name: "  " }, skills: [] }).full_name, "", "else empty");
 });
+
+test("the email/OAuth callback lands on /onboarding after a successful exchange; failures keep their sign-in messages", async () => {
+  const { outputText } = ts.transpileModule(await readFile(new URL("../src/app/auth/callback/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+  const social = await load("../src/lib/auth/social-providers.ts");
+  let exchange;
+  const deps = {
+    "next/server": { NextResponse: { redirect: (url, status) => ({ location: url.toString(), status }) } },
+    "@/lib/auth/social-providers": social,
+    "@/lib/auth/supabase-server": { createServerSupabaseClient: async () => ({ auth: { exchangeCodeForSession: (code) => exchange(code) } }) },
+  };
+  const exports = {};
+  new Function("require", "exports", outputText)((name) => { assert.ok(name in deps, "unexpected import " + name); return deps[name]; }, exports);
+  const call = (query) => exports.GET({ url: "http://localhost/auth/callback" + query, headers: new Headers({ host: "app.example" }), nextUrl: new URL("http://localhost/auth/callback" + query) });
+
+  exchange = async () => ({ error: null });
+  assert.deepEqual(await call("?code=ok"), { location: "http://app.example/onboarding", status: 303 }, "never /jobs directly: its loading.tsx streams before the onboarding redirect");
+  assert.deepEqual(await call("?code=ok&flow=google"), { location: "http://app.example/onboarding", status: 303 });
+  exchange = async () => ({ error: { message: "expired" } });
+  assert.deepEqual(await call("?code=bad"), { location: "http://app.example/sign-in?confirmation-error=1", status: 303 });
+  assert.deepEqual(await call("?code=bad&flow=google"), { location: "http://app.example/sign-in?oauth-error=google", status: 303 });
+  exchange = async () => { throw new Error("network"); };
+  assert.deepEqual(await call("?code=boom&flow=linkedin_oidc"), { location: "http://app.example/sign-in?oauth-error=linkedin_oidc", status: 303 });
+  assert.deepEqual(await call(""), { location: "http://app.example/sign-in?confirmation-error=1", status: 303 }, "no code");
+  assert.deepEqual(await call("?flow=unknown"), { location: "http://app.example/sign-in?confirmation-error=1", status: 303 });
+});

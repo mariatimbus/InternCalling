@@ -193,3 +193,82 @@ DO $$ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS: generated documents are owner-only and cascade with the account' AS result;
+
+-- Account deletion: only the API's role may run delete_own_account; it removes one account and
+-- everything below it, refuses while private files remain, and leaves other students untouched.
+BEGIN;
+INSERT INTO auth.users (id, email) VALUES
+ ('c5000000-0000-4000-8000-000000000001', 'delete-owner@example.invalid'),
+ ('c5000000-0000-4000-8000-000000000002', 'delete-other@example.invalid');
+INSERT INTO public.opportunities (id, title, opportunity_type, url, source, source_id) VALUES
+ ('c5000000-0000-4000-8000-000000000003', 'C5 fixture', 'internship', 'https://example.invalid/c5-rls', 'c5-test', 'rls');
+INSERT INTO public.applications (user_id, opportunity_id) VALUES
+ ('c5000000-0000-4000-8000-000000000001', 'c5000000-0000-4000-8000-000000000003'),
+ ('c5000000-0000-4000-8000-000000000002', 'c5000000-0000-4000-8000-000000000003');
+INSERT INTO public.cv_documents (id, user_id, storage_path, media_type, size_bytes, sha256) VALUES
+ ('c5000000-0000-4000-8000-000000000004', 'c5000000-0000-4000-8000-000000000001',
+  'c5000000-0000-4000-8000-000000000001/c5000000-0000-4000-8000-000000000004/resume.pdf', 'application/pdf', 10, repeat('a', 64));
+INSERT INTO public.saved_searches (user_id, name, search) VALUES
+ ('c5000000-0000-4000-8000-000000000001', 'C5 search', 'python');
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public' AND p.proname = 'delete_own_account' AND p.prosecdef
+   AND p.proconfig @> ARRAY['search_path=""'])
+ THEN RAISE EXCEPTION 'delete_own_account must be SECURITY DEFINER with a fixed search_path'; END IF;
+ IF has_function_privilege('anon', 'public.delete_own_account(uuid)', 'EXECUTE')
+ OR has_function_privilege('authenticated', 'public.delete_own_account(uuid)', 'EXECUTE')
+ OR has_function_privilege('service_role', 'public.delete_own_account(uuid)', 'EXECUTE')
+ THEN RAISE EXCEPTION 'delete_own_account is executable by a client role'; END IF;
+END $$;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'c5000000-0000-4000-8000-000000000001', true);
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.delete_own_account(auth.uid());
+  RAISE EXCEPTION 'Authenticated user can execute delete_own_account';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.delete_own_account('c5000000-0000-4000-8000-000000000002');
+  RAISE EXCEPTION 'Authenticated user can delete another account';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ -- The owner's own file: the function must refuse while it exists.
+ INSERT INTO storage.objects (bucket_id, name) VALUES ('private-cvs',
+  'c5000000-0000-4000-8000-000000000001/c5000000-0000-4000-8000-000000000004/resume.pdf');
+END $$;
+SET LOCAL ROLE anon;
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.delete_own_account('c5000000-0000-4000-8000-000000000001');
+  RAISE EXCEPTION 'Anonymous user can execute delete_own_account';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.delete_own_account('c5000000-0000-4000-8000-000000000001');
+  RAISE EXCEPTION 'Account deleted while private files remain';
+ EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+ IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = 'c5000000-0000-4000-8000-000000000001')
+ THEN RAISE EXCEPTION 'A refused deletion removed the account'; END IF;
+END $$;
+SET LOCAL storage.allow_delete_query = 'true';
+DELETE FROM storage.objects WHERE bucket_id = 'private-cvs'
+ AND name LIKE 'c5000000-0000-4000-8000-000000000001/%';
+DO $$ BEGIN
+ PERFORM public.delete_own_account('c5000000-0000-4000-8000-000000000001');
+ IF EXISTS (SELECT 1 FROM auth.users WHERE id = 'c5000000-0000-4000-8000-000000000001')
+ OR EXISTS (SELECT 1 FROM public.users WHERE id = 'c5000000-0000-4000-8000-000000000001')
+ OR EXISTS (SELECT 1 FROM public.profiles WHERE user_id = 'c5000000-0000-4000-8000-000000000001')
+ OR EXISTS (SELECT 1 FROM public.applications WHERE user_id = 'c5000000-0000-4000-8000-000000000001')
+ OR EXISTS (SELECT 1 FROM public.cv_documents WHERE user_id = 'c5000000-0000-4000-8000-000000000001')
+ OR EXISTS (SELECT 1 FROM public.saved_searches WHERE user_id = 'c5000000-0000-4000-8000-000000000001')
+ THEN RAISE EXCEPTION 'delete_own_account left rows behind'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = 'c5000000-0000-4000-8000-000000000002')
+ OR NOT EXISTS (SELECT 1 FROM public.profiles WHERE user_id = 'c5000000-0000-4000-8000-000000000002')
+ OR NOT EXISTS (SELECT 1 FROM public.applications WHERE user_id = 'c5000000-0000-4000-8000-000000000002')
+ THEN RAISE EXCEPTION 'delete_own_account touched another account'; END IF;
+ -- A second call for the same id is a harmless no-op.
+ PERFORM public.delete_own_account('c5000000-0000-4000-8000-000000000001');
+END $$;
+ROLLBACK;
+SELECT 'PASS: delete_own_account is API-only, refuses while files remain and deletes exactly one account' AS result;

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api import (
+    account,
     applications,
     auth,
     cv,
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(documents.router, prefix="/api/v1")
     app.include_router(generated_documents.router, prefix="/api/v1")
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(account.router, prefix="/api/v1")
     app.include_router(profile.router, prefix="/api/v1")
     app.include_router(profile.skills_router, prefix="/api/v1")
     app.include_router(opportunities.router, prefix="/api/v1")
