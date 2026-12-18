@@ -7,8 +7,8 @@ import { completionItems, isProfileFieldComplete } from "@/lib/profile-completio
 import { refreshCompletion } from "@/app/(workspace)/profile/completion-actions";
 import { Button } from "@/components/ui/button";
 import { ProfileCompletion } from "./profile-completion";
-import { ProfileSocialLinks } from "./profile-social-links";
-import type { SocialLinks } from "@/lib/profile-social-links";
+import { ProfileContactLinks } from "./profile-contact-links";
+import type { LegacyLinks } from "@/lib/profile-contact";
 import { ProfileEditor, type ProfileEditorHandle } from "./profile-editor";
 import { ProfileSkills } from "./profile-skills";
 import { PublicationsSection } from "./publications-section";
@@ -20,8 +20,8 @@ import { ExperienceSection } from "./experience-section";
 import { ProfileSectionTabs, ProfileStickyAside } from "./profile-section-nav";
 import { PROFILE_GROUPS, type ProfileGroupId } from "@/lib/profile-scroll";
 
-export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = false, contactEmail, socialLinks }: {
-  initialProfile: Profile; initialSkills: Skill[] | null; insightsEnabled?: boolean; contactEmail?: string; socialLinks: SocialLinks;
+export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = false, contactEmail, legacyLinks }: {
+  initialProfile: Profile; initialSkills: Skill[] | null; insightsEnabled?: boolean; contactEmail?: string; legacyLinks?: LegacyLinks;
 }) {
   const [profile, setProfile] = useState(initialProfile);
   const [skills, setSkills] = useState(initialSkills);
@@ -67,12 +67,12 @@ export function ProfileHub({ initialProfile, initialSkills, insightsEnabled = fa
     <ProfileSectionTabs />
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-12">
     <div data-profile-document className="min-w-0">
-      <ProfileEditor ref={editor} initialProfile={initialProfile} persistedProfile={profile} contactEmail={contactEmail} onConfirmed={(saved) => { revision.current++; setProfile(saved); setProfileKnown(true); }} onUnavailable={() => { revision.current++; setProfileKnown(false); }} />
+      <ProfileEditor ref={editor} initialProfile={initialProfile} persistedProfile={profile} contactEmail={contactEmail} legacyLinks={legacyLinks} onConfirmed={(saved) => { revision.current++; setProfile(saved); setProfileKnown(true); }} onUnavailable={() => { revision.current++; setProfileKnown(false); }} />
       {PROFILE_GROUPS.map((id) => <div key={id} id={id} data-profile-group ref={id === "profile-skills" ? skillsSection : undefined}>{groups[id]}</div>)}
     </div>
     <ProfileStickyAside aria-label="Profile completion" data-profile-sidebar className="min-w-0 space-y-5">
       <ProfileCompletion profile={profileKnown ? profile : null} skills={skillsKnown ? skills : null} pending={pending} onRetry={() => { void retry(); }} />
-      <ProfileSocialLinks initialLinks={socialLinks} />
+      <ProfileContactLinks profile={profile} legacyLinks={legacyLinks} onEdit={() => editor.current?.edit("phone")} />
       {insightsEnabled && (fields.length > 0 || addSkills) && <section className="rounded-xl border border-line p-5" aria-labelledby="profile-insights-title">
         <h2 id="profile-insights-title" className="section-title">Profile Insights</h2>
         <ul className="mt-4 space-y-2">

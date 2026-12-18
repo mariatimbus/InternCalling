@@ -59,7 +59,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
     const skillsHelper = await load("../src/lib/profile-skills.ts");
     const types = await load("../src/lib/api/types.ts");
     const common = { "next/cache": { revalidatePath: path => invalidated.push(path) }, "@/lib/auth/account": { getAccountState: account }, "@/lib/api/client": client };
-    const { saveProfile } = await load("../src/app/(workspace)/profile/actions.ts", { ...common, "@/lib/api/types": types, "@/lib/profile-edit": profileHelper });
+    const { saveProfile } = await load("../src/app/(workspace)/profile/actions.ts", { ...common, "@/lib/api/types": types, "@/lib/profile-edit": profileHelper, "@/lib/profile-contact": await load("../src/lib/profile-contact.ts") });
     const skillActions = await load("../src/app/(workspace)/profile/skills-actions.ts", { ...common, "@/lib/profile-skills": skillsHelper });
     const opportunityHelpers = await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) });
     const { JobsListing } = await load("../src/app/(workspace)/jobs/jobs-listing.tsx", {
