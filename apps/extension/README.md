@@ -100,8 +100,10 @@ chrome.runtime.sendMessage(
 // "Disconnect": { type: "interncalling:disconnect" } -> { ok: true }
 ```
 
-Sending `connect` again later (for example on "Apply on official site") refreshes
-the saved details. Never send the refresh token.
+Sending `connect` again later refreshes the saved details. The site does this on
+"Apply on official site" only while `status` answers `connected: true`, so after
+Disconnect nothing is sent until the student clicks Autofill again. Never send the
+refresh token.
 
 ## How fields are recognised (`src/fields.js`)
 

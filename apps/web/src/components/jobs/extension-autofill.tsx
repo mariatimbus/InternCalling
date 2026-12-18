@@ -61,9 +61,15 @@ export function ExtensionAutofill({ officialUrl, children }: { officialUrl: stri
     }
   }
 
-  /** "Apply on official site": a quiet refresh that never touches the panel's state. */
+  /**
+   * "Apply on official site": a quiet refresh that never touches the panel's state. It asks the extension first and
+   * sends the token only while it reports `connected: true`, so a student who pressed Disconnect in the extension popup
+   * stays disconnected; only an explicit Autofill click connects again. Not installed or no answer: nothing is sent.
+   */
   function connectBackground() {
-    void send();
+    void extensionStatus()
+      .then(({ connected }) => connected === true ? send() : undefined)
+      .catch(() => undefined);
   }
 
   function autofill() {

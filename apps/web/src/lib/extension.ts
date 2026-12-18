@@ -87,10 +87,17 @@ function send(message: object, timeoutMs: number): Promise<unknown> {
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object";
 
-/** `{ type: "interncalling:status" }`: installed only when the extension answers `installed: true`. */
-export async function extensionStatus(): Promise<{ installed: boolean }> {
+export type ExtensionStatus = { installed: boolean; connected: boolean };
+
+/**
+ * `{ type: "interncalling:status" }`: installed only when the extension answers `installed: true`, and connected
+ * only when it also answers `connected: true` (a missing or non-boolean value reads as disconnected). No answer,
+ * lastError or a timeout reads as neither.
+ */
+export async function extensionStatus(): Promise<ExtensionStatus> {
   const reply = await send({ type: "interncalling:status" }, STATUS_TIMEOUT_MS);
-  return { installed: isObject(reply) && reply.installed === true };
+  const installed = isObject(reply) && reply.installed === true;
+  return { installed, connected: installed && reply.connected === true };
 }
 
 export type ConnectResult = { ok: true } | { ok: false; error: string };

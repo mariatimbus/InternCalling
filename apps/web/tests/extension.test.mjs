@@ -38,7 +38,7 @@ const extension = await loadExtension({ NEXT_PUBLIC_INTERNCALLING_EXTENSION_ID: 
  * runtime, as Chrome shows a page when no extension accepts it), "lastError", "silent" (never answers)
  * or "none" (Safari/Firefox: no window.chrome at all).
  */
-function installBrowser(t, { mode = "installed", origin = LIVE, connectReply = { ok: true, filled: 10, cv: true } } = {}) {
+function installBrowser(t, { mode = "installed", origin = LIVE, connected = false, connectReply = { ok: true, filled: 10, cv: true } } = {}) {
   const previous = { chrome: globalThis.chrome, window: globalThis.window, storage: Object.getOwnPropertyDescriptor(globalThis, "localStorage") };
   const sent = [], opened = [];
   const chromeRuntime = {
@@ -47,7 +47,7 @@ function installBrowser(t, { mode = "installed", origin = LIVE, connectReply = {
       sent.push({ id, message });
       if (mode === "silent") return;
       if (mode === "lastError") { chromeRuntime.lastError = { message: "Could not establish connection." }; callback(undefined); chromeRuntime.lastError = undefined; return; }
-      queueMicrotask(() => callback(message.type === "interncalling:status" ? { ok: true, installed: true, version: "0.4.0", connected: false } : connectReply));
+      queueMicrotask(() => callback(message.type === "interncalling:status" ? { ok: true, installed: true, version: "0.4.0", connected } : connectReply));
     },
   };
   if (mode === "none") delete globalThis.chrome;
@@ -149,15 +149,17 @@ test("the extension ID lives in one constant, read from the public variable with
   assert.deepEqual(withId, ["lib/extension.ts"]);
 });
 
+const NONE = { installed: false, connected: false };
+
 test("extensionStatus reads no runtime, lastError, silence and odd replies as not installed", async (t) => {
   installBrowser(t, { mode: "none" });
-  assert.deepEqual(await extension.extensionStatus(), { installed: false });
+  assert.deepEqual(await extension.extensionStatus(), NONE);
   globalThis.chrome = { app: {} };
-  assert.deepEqual(await extension.extensionStatus(), { installed: false }, "Chrome without an extension that accepts the site");
+  assert.deepEqual(await extension.extensionStatus(), NONE, "Chrome without an extension that accepts the site");
   globalThis.chrome = { runtime: { sendMessage() { throw new Error("Invalid extension id"); } } };
-  assert.deepEqual(await extension.extensionStatus(), { installed: false });
+  assert.deepEqual(await extension.extensionStatus(), NONE);
   globalThis.chrome = { runtime: { sendMessage(id, message, callback) { callback({ ok: true }); } } };
-  assert.deepEqual(await extension.extensionStatus(), { installed: false }, "only installed: true counts");
+  assert.deepEqual(await extension.extensionStatus(), NONE, "only installed: true counts");
 });
 
 test("extensionStatus gives up after the short timeout and reports lastError as not installed", async (t) => {
@@ -165,11 +167,11 @@ test("extensionStatus gives up after the short timeout and reports lastError as 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const pending = extension.extensionStatus();
   t.mock.timers.tick(extension.STATUS_TIMEOUT_MS);
-  assert.deepEqual(await pending, { installed: false });
+  assert.deepEqual(await pending, NONE);
   assert.deepEqual(browser.sent, [{ id: extension.EXTENSION_ID, message: { type: "interncalling:status" } }]);
   t.mock.timers.reset();
   globalThis.chrome.runtime.sendMessage = (id, message, callback) => { globalThis.chrome.runtime.lastError = { message: "no" }; callback(undefined); };
-  assert.deepEqual(await extension.extensionStatus(), { installed: false });
+  assert.deepEqual(await extension.extensionStatus(), NONE);
 });
 
 test("extensionConnect sends only the access token and maps the replies", async (t) => {
@@ -292,7 +294,7 @@ test("refused connects show a friendly message and the official link stays", asy
 });
 
 test("Apply on official site also refreshes the extension, without blocking the link or changing the panel", async (t) => {
-  const browser = installBrowser(t, { connectReply: { ok: false, error: "unavailable" } });
+  const browser = installBrowser(t, { connected: true, connectReply: { ok: false, error: "unavailable" } });
   const { render } = await mount();
   const wrapper = render().find((node) => node.props.onClickCapture);
   assert.equal(wrapper.props.children.props.href, GREENHOUSE, "the official link is the wrapped child");
@@ -320,11 +322,11 @@ test("the detail panel wraps only an open posting's official link, and /extensio
 });
 
 /** Holds every connect until the test answers it, to replay requests that finish out of order. */
-function heldConnects() {
+function heldConnects({ connected = true } = {}) {
   const held = [];
   globalThis.chrome.runtime.sendMessage = (id, message, callback) => {
     if (message.type === "interncalling:connect") held.push({ message, answer: (reply) => callback(reply) });
-    else callback({ ok: true, installed: true });
+    else callback({ ok: true, installed: true, connected });
   };
   return held;
 }
@@ -419,4 +421,128 @@ test("Apply without Autofill in flight refreshes quietly: never pending, and a f
   await flush();
   assert.equal(text(status(render())), "Your session expired. Reload the page and try again.");
   assert.equal(button(render()).props.disabled, false);
+});
+
+const connects = (browser) => browser.sent.filter(({ message }) => message.type === "interncalling:connect");
+const applyClick = (render) => render().find((node) => node.props.onClickCapture).props.onClickCapture();
+
+test("the status parser reads connected only from a boolean true", async (t) => {
+  installBrowser(t);
+  for (const [reply, expected] of [
+    [{ ok: true, installed: true, connected: true }, { installed: true, connected: true }],
+    [{ ok: true, installed: true, connected: false }, { installed: true, connected: false }],
+    [{ ok: true, installed: true }, { installed: true, connected: false }],
+    [{ ok: true, installed: true, connected: "true" }, { installed: true, connected: false }],
+    [{ ok: true, installed: true, connected: 1 }, { installed: true, connected: false }],
+    [{ ok: true, installed: true, connected: null }, { installed: true, connected: false }],
+    [{ ok: true, installed: false, connected: true }, NONE],
+    [{ ok: true, connected: true }, NONE],
+  ]) {
+    globalThis.chrome.runtime.sendMessage = (id, message, callback) => callback(reply);
+    assert.deepEqual(await extension.extensionStatus(), expected, JSON.stringify(reply));
+  }
+});
+
+test("regression: Apply after Disconnect in the popup sends no connect and no token", async (t) => {
+  const browser = installBrowser(t, { connected: false });
+  const { render } = await mount();
+  assert.equal(applyClick(render), undefined, "returns at once; the link opens natively");
+  await flush();
+  assert.deepEqual(connects(browser), [], "no connect message");
+  assert.ok(!JSON.stringify(browser.sent).includes(session.access_token), "the token never leaves the page");
+  assert.deepEqual(browser.sent.map(({ message }) => message.type), ["interncalling:status", "interncalling:status"], "only status: on mount and on Apply");
+  assert.deepEqual(browser.opened, [], "the native link opens the one tab");
+  assert.equal(text(status(render())), HINT, "no delay or error shown");
+  assert.equal(button(render()).props.disabled, false);
+});
+
+test("Apply while connected sends exactly one connect with only the access token", async (t) => {
+  const browser = installBrowser(t, { connected: true });
+  const { render } = await mount();
+  applyClick(render);
+  await flush();
+  assert.deepEqual(connects(browser), [{ id: extension.EXTENSION_ID, message: { type: "interncalling:connect", accessToken: session.access_token } }]);
+  assert.ok(!JSON.stringify(browser.sent).includes(session.refresh_token));
+  assert.deepEqual(browser.opened, []);
+  assert.equal(text(status(render())), HINT);
+});
+
+test("Apply asks again each time: a Disconnect after the page loaded stops the refresh", async (t) => {
+  const browser = installBrowser(t, { connected: true });
+  const { render } = await mount();
+  let connected = true;
+  const original = globalThis.chrome.runtime.sendMessage;
+  globalThis.chrome.runtime.sendMessage = (id, message, callback) => message.type === "interncalling:status"
+    ? (browser.sent.push({ id, message }), callback({ ok: true, installed: true, connected }))
+    : original(id, message, callback);
+  applyClick(render);
+  await flush();
+  assert.equal(connects(browser).length, 1);
+  connected = false; // the student pressed Disconnect in the popup
+  applyClick(render);
+  await flush();
+  assert.equal(connects(browser).length, 1, "no new connect after Disconnect");
+});
+
+test("Apply sends nothing when the status check fails or the extension stops answering", async (t) => {
+  for (const [label, answerStatus] of [
+    ["lastError", (callback) => { globalThis.chrome.runtime.lastError = { message: "no" }; callback(undefined); globalThis.chrome.runtime.lastError = undefined; }],
+    ["throws", () => { throw new Error("Invalid extension id"); }],
+    ["odd reply", (callback) => callback("connected")],
+    ["uninstalled since the page loaded", (callback) => callback({ ok: true, installed: false, connected: true })],
+  ]) {
+    await t.test(label, async (st) => {
+      const browser = installBrowser(st, { connected: true });
+      const { render } = await mount();
+      globalThis.chrome.runtime.sendMessage = (id, message, callback) => { browser.sent.push({ id, message }); return message.type === "interncalling:status" ? answerStatus(callback) : callback({ ok: true }); };
+      applyClick(render);
+      await flush();
+      assert.deepEqual(connects(browser), []);
+      assert.equal(text(status(render())), HINT);
+    });
+  }
+  await t.test("silent (timeout)", async (st) => {
+    const browser = installBrowser(st, { connected: true });
+    const { render } = await mount();
+    globalThis.chrome.runtime.sendMessage = (id, message) => { browser.sent.push({ id, message }); };
+    st.mock.timers.enable({ apis: ["setTimeout"] });
+    applyClick(render);
+    st.mock.timers.tick(extension.STATUS_TIMEOUT_MS);
+    await flush();
+    assert.deepEqual(connects(browser), []);
+  });
+  await t.test("not installed: Apply has no handler at all", async (st) => {
+    const browser = installBrowser(st, { mode: "missing" });
+    const tree = (await mount()).render();
+    assert.equal(tree.find((node) => node.props.onClickCapture), undefined);
+    assert.deepEqual(browser.sent, []);
+  });
+});
+
+test("Autofill while disconnected still connects: the click is the explicit connect", async (t) => {
+  const browser = installBrowser(t, { connected: false });
+  const { render } = await mount();
+  button(render()).props.onClick();
+  await flush();
+  assert.equal(browser.opened.length, 1, "one tab");
+  assert.deepEqual(connects(browser), [{ id: extension.EXTENSION_ID, message: { type: "interncalling:connect", accessToken: session.access_token } }]);
+  assert.equal(text(status(render())), HINT);
+});
+
+test("Apply while disconnected never disturbs a pending Autofill, and a double Autofill click still gives one tab and one connect", async (t) => {
+  const browser = installBrowser(t);
+  const { render } = await mount();
+  const held = heldConnects({ connected: false });
+  const first = button(render());
+  first.props.onClick();
+  first.props.onClick();
+  applyClick(render);
+  await flush();
+  assert.equal(browser.opened.length, 1);
+  assert.equal(held.length, 1, "only the Autofill connect");
+  assert.equal(text(status(render())), SENDING);
+  held[0].answer({ ok: true });
+  await flush();
+  assert.equal(button(render()).props.disabled, false);
+  assert.equal(text(status(render())), HINT);
 });
