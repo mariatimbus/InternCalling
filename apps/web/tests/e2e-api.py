@@ -27,6 +27,7 @@ def serve(database_url: URL) -> None:
     os.environ["APP_SUPABASE_PUBLISHABLE_KEY"] = "sb_publishable_local_e2e_fixture"
 
     from opportunity_api.api.cv import get_storage
+    from opportunity_api.api.generated_documents import document_storage
     from opportunity_api.core.database import Base, get_db
     from opportunity_api.main import create_app
     from opportunity_api.models import Opportunity, OpportunityType
@@ -96,6 +97,7 @@ def serve(database_url: URL) -> None:
                     self.files.pop(path, None)
                 return 0
         app.dependency_overrides[get_storage] = FixtureStorage
+        app.dependency_overrides[document_storage] = FixtureStorage
         @app.get("/__test/resume.pdf")
         def fixture_pdf():
             buffer = BytesIO()

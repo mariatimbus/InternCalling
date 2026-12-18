@@ -58,7 +58,10 @@ class PrivateCVStorage:
         self.client = client
 
     def _path(self, path: str) -> str:
-        if not re.fullmatch(r"[0-9a-f-]{36}/[0-9a-f-]{36}/resume\.(pdf|docx)", path):
+        # An uploaded CV, or a generated document: {user}/generated/{document}.pdf.
+        if not re.fullmatch(
+            r"[0-9a-f-]{36}/(?:[0-9a-f-]{36}/resume\.(pdf|docx)|generated/[0-9a-f-]{36}\.pdf)", path
+        ):
             raise ValueError("Invalid server-generated storage path")
         return path
 

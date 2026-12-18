@@ -21,6 +21,7 @@ from opportunity_api.main import create_app
 from opportunity_api.models import (
     Application,
     CVDocument,
+    GeneratedDocument,
     Profile,
     SavedSearch,
     Skill,
@@ -205,6 +206,86 @@ def test_success_removes_files_and_rows_and_leaves_others(client, db_factory, st
     assert rows(db_factory, bob.id) == ALL
     assert len(storage.owned(bob.id)) == 2
     assert client.get("/api/v1/applications", headers=bob.headers).status_code == 200
+
+
+def generate_document(db_factory, storage, student) -> tuple[uuid.UUID, str]:
+    """A tailored CV as the Resumes page records it: a row plus {user_id}/generated/{id}.pdf."""
+    document_id = uuid.uuid4()
+    path = f"{student.id}/generated/{document_id}.pdf"
+    with db_factory() as session:
+        job = make_opportunity()
+        session.add(job)
+        session.flush()
+        session.add(
+            GeneratedDocument(
+                id=document_id,
+                user_id=student.id,
+                opportunity_id=job.id,
+                kind="resume",
+                title="Data Engineering Intern",
+                organization="Acme Labs",
+                filename="CV - Acme Labs - Data Engineering Intern.pdf",
+                storage_path=path,
+                size_bytes=4,
+                written_by="profile",
+            )
+        )
+        session.commit()
+    storage.files[path] = b"%PDF"
+    return document_id, path
+
+
+def generated_rows(db_factory, user_id) -> int:
+    with db_factory() as session:
+        return session.scalar(
+            select(func.count())
+            .select_from(GeneratedDocument)
+            .where(GeneratedDocument.user_id == user_id)
+        )
+
+
+def test_generated_documents_are_deleted_with_the_account(
+    client, db_factory, storage, students, monkeypatch
+):
+    ada, bob = students
+    document_id, path = generate_document(db_factory, storage, ada)
+    _, bob_path = generate_document(db_factory, storage, bob)
+    listed = client.get("/api/v1/workspace/generated-documents", headers=ada.headers)
+    assert [row["id"] for row in listed.json()] == [str(document_id)]
+
+    # Like public.delete_own_account, refuse to touch the rows while any file of the account
+    # remains: the Storage step must have removed {user_id}/generated/... too.
+    real = account.delete_account_rows
+
+    def guarded(db, user_id):
+        assert storage.owned(user_id) == [], "delete_own_account would refuse: files remain"
+        real(db, user_id)
+
+    monkeypatch.setattr(account, "delete_account_rows", guarded)
+    assert ada.delete(client).status_code == 204
+    assert path not in storage.files
+    assert storage.owned(ada.id) == []
+    assert generated_rows(db_factory, ada.id) == 0, "the rows cascade with the account"
+    assert rows(db_factory, ada.id) == NONE
+    # Bob keeps his tailored CV, its file and everything else.
+    assert bob_path in storage.files
+    assert generated_rows(db_factory, bob.id) == 1
+    assert rows(db_factory, bob.id) == ALL
+    assert len(client.get("/api/v1/workspace/generated-documents", headers=bob.headers).json()) == 1
+    # The old token never sees the deleted documents again. (In Postgres it gets 401 because
+    # auth.users is gone; see test_the_old_token_never_reads_data_again for that path.)
+    after = client.get("/api/v1/workspace/generated-documents", headers=ada.headers)
+    assert after.status_code == 401 or after.json() == []
+
+
+def test_the_real_storage_step_empties_the_generated_folder():
+    generated = {f"{OWNER}/generated/{uuid.uuid4()}.pdf" for _ in range(2)}
+    cv = {f"{OWNER}/{uuid.uuid4()}/resume.pdf"}
+    objects = generated | cv
+    storage, _ = storage_with(objects)
+    assert storage.delete_owned(OWNER) == 3
+    assert objects == set()
+    assert storage.owned_objects(OWNER) == []
 
 
 def test_the_old_token_never_reads_data_again(client, db_factory, students):

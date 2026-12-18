@@ -88,7 +88,7 @@ fields). The account is always the verified token's subject, never an id from th
   fixed `search_path`, executable only by the API's database role. It refuses while private files
   remain, deletes the Supabase Auth user, and `ON DELETE CASCADE` removes `public.users` and everything
   below it (profile, skills, CV metadata, profile collections and workflows, applications, saved
-  searches). A database failure is `503 account_delete_failed` with nothing deleted.
+  searches, generated documents). A database failure is `503 account_delete_failed` with nothing deleted.
 - `204` on success. Afterwards the old access token gets `401`, never data.
 
 ## Profile 🔒
@@ -531,6 +531,36 @@ with Tectonic. Content comes only from the student's saved profile; when `OLLAMA
 from those facts, and the API drops any entry or skill it invents. Without a model the saved
 wording and a template letter are used. `503 pdf_renderer_unavailable` when Tectonic cannot be
 fetched or run; `502 pdf_render_failed` when compilation fails.
+
+After a successful compile the API also keeps a private copy for Resumes -> Tailored for jobs: it
+uploads the PDF with the student's own token to the private CV bucket at
+`{user_id}/generated/{document_id}.pdf`, then records it in `generated_documents`. The response is
+unchanged, plus `X-Document-Id: <uuid>` when the copy was saved. Saving is best effort: if Storage is
+not configured or the upload fails nothing is recorded; if the insert fails the uploaded object is
+deleted. Either way the PDF is still returned without `X-Document-Id`. Compile errors are unchanged
+and save nothing.
+
+## Generated documents 🔒
+
+The student's own tailored CVs and cover letters. Another user's id is always `404 document_not_found`.
+
+### GET /api/v1/workspace/generated-documents
+
+Newest first, at most 100: `[{id, kind, title, organization, filename, opportunity_id, created_at,
+size_bytes}]`. `kind` is `resume | cover-letter`; `title` and `organization` are snapshots of the job,
+and `opportunity_id` becomes null if the posting is deleted. `filename` follows the same rule as the
+web's `lib/document-filename.ts` ("CV - <Full name> - <Company> - <Job title>.pdf"), ported to
+`documents/filename.py`; both are tested against `apps/api/tests/fixtures/document_filenames.json`.
+
+### GET /api/v1/workspace/generated-documents/{id}/pdf
+
+`application/pdf` with `Content-Disposition: attachment` (ASCII `filename` plus UTF-8 `filename*`
+of the stored name) and `Cache-Control: private, no-store`.
+
+### DELETE /api/v1/workspace/generated-documents/{id}
+
+`204`. Deletes the Storage object, then the row. If Storage fails (`503 storage_unavailable`) the row
+stays so the delete can be retried; a second delete of the same id is `404`.
 
 ## Frozen upcoming contracts
 

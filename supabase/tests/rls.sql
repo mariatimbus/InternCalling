@@ -128,6 +128,72 @@ DO $$ BEGIN
 END $$;
 ROLLBACK;
 
+-- Generated documents (Resumes -> Tailored for jobs) are owner-only: read, record and delete.
+BEGIN;
+INSERT INTO auth.users (id, email) VALUES
+ ('c4000000-0000-4000-8000-000000000001', 'generated-owner@example.invalid'),
+ ('c4000000-0000-4000-8000-000000000002', 'generated-other@example.invalid');
+INSERT INTO public.opportunities (id, title, opportunity_type, url, source, source_id) VALUES
+ ('c4000000-0000-4000-8000-000000000003', 'C4 fixture', 'internship', 'https://example.invalid/c4-rls', 'c4-test', 'rls');
+DO $$ BEGIN
+ IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.generated_documents'::regclass)
+ THEN RAISE EXCEPTION 'Generated documents RLS missing'; END IF;
+END $$;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'c4000000-0000-4000-8000-000000000001', true);
+DO $$ BEGIN
+ INSERT INTO public.generated_documents (id, user_id, opportunity_id, kind, title, organization, filename, storage_path, size_bytes, written_by) VALUES
+ ('c4000000-0000-4000-8000-000000000004', auth.uid(), 'c4000000-0000-4000-8000-000000000003', 'resume', 'C4 fixture', 'Fixture Org',
+  'CV - Fixture Org - C4 fixture.pdf', 'c4000000-0000-4000-8000-000000000001/generated/c4000000-0000-4000-8000-000000000004.pdf', 10, 'profile'),
+ ('c4000000-0000-4000-8000-000000000005', auth.uid(), NULL, 'cover-letter', 'C4 fixture', '',
+  'Cover letter - C4 fixture.pdf', 'c4000000-0000-4000-8000-000000000001/generated/c4000000-0000-4000-8000-000000000005.pdf', 10, 'model');
+ IF (SELECT count(*) FROM public.generated_documents) <> 2 THEN RAISE EXCEPTION 'Owner cannot read own generated documents'; END IF;
+ BEGIN
+  INSERT INTO public.generated_documents (user_id, kind, title, filename, storage_path, size_bytes) VALUES
+  ('c4000000-0000-4000-8000-000000000002', 'resume', 'Forged', 'Forged.pdf',
+   'c4000000-0000-4000-8000-000000000002/generated/c4000000-0000-4000-8000-000000000006.pdf', 10);
+  RAISE EXCEPTION 'Cross-user generated document insert allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  INSERT INTO public.generated_documents (id, user_id, kind, title, filename, storage_path, size_bytes) VALUES
+  ('c4000000-0000-4000-8000-000000000007', auth.uid(), 'resume', 'Elsewhere', 'Elsewhere.pdf',
+   'c4000000-0000-4000-8000-000000000002/generated/c4000000-0000-4000-8000-000000000007.pdf', 10);
+  RAISE EXCEPTION 'Generated document outside the owner folder accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  UPDATE public.generated_documents SET title = 'Edited';
+  RAISE EXCEPTION 'Generated documents are editable';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+SELECT set_config('request.jwt.claim.sub', 'c4000000-0000-4000-8000-000000000002', true);
+DO $$ BEGIN
+ IF (SELECT count(*) FROM public.generated_documents) <> 0 THEN RAISE EXCEPTION 'Cross-user generated documents visible'; END IF;
+ DELETE FROM public.generated_documents;
+ IF FOUND THEN RAISE EXCEPTION 'Cross-user generated document delete allowed'; END IF;
+END $$;
+SELECT set_config('request.jwt.claim.sub', 'c4000000-0000-4000-8000-000000000001', true);
+DO $$ BEGIN
+ IF (SELECT count(*) FROM public.generated_documents) <> 2 THEN RAISE EXCEPTION 'Another user removed generated documents'; END IF;
+ DELETE FROM public.generated_documents WHERE id = 'c4000000-0000-4000-8000-000000000004';
+ IF NOT FOUND OR (SELECT count(*) FROM public.generated_documents) <> 1 THEN RAISE EXCEPTION 'Owner cannot delete own generated document'; END IF;
+END $$;
+SET LOCAL ROLE anon;
+DO $$ BEGIN
+ BEGIN
+  PERFORM * FROM public.generated_documents;
+  RAISE EXCEPTION 'Anonymous generated document access allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+DELETE FROM public.opportunities WHERE id = 'c4000000-0000-4000-8000-000000000003';
+DELETE FROM auth.users WHERE id = 'c4000000-0000-4000-8000-000000000001';
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM public.generated_documents WHERE user_id = 'c4000000-0000-4000-8000-000000000001')
+ THEN RAISE EXCEPTION 'Generated documents survive account deletion'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS: generated documents are owner-only and cascade with the account' AS result;
+
 -- Account deletion: only the API's role may run delete_own_account; it removes one account and
 -- everything below it, refuses while private files remain, and leaves other students untouched.
 BEGIN;

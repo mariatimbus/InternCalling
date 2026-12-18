@@ -1,0 +1,132 @@
+[
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "Ada Lovelace",
+      "company": "Acme",
+      "title": "Software Engineering Intern"
+    },
+    "filename": "CV - Ada Lovelace - Acme - Software Engineering Intern.pdf",
+    "disposition": "attachment; filename=\"CV - Ada Lovelace - Acme - Software Engineering Intern.pdf\"; filename*=UTF-8''CV%20-%20Ada%20Lovelace%20-%20Acme%20-%20Software%20Engineering%20Intern.pdf"
+  },
+  {
+    "input": {
+      "kind": "cover-letter",
+      "fullName": "Ada Lovelace",
+      "company": "Acme",
+      "title": "Software Engineering Intern"
+    },
+    "filename": "Cover letter - Ada Lovelace - Acme - Software Engineering Intern.pdf",
+    "disposition": "attachment; filename=\"Cover letter - Ada Lovelace - Acme - Software Engineering Intern.pdf\"; filename*=UTF-8''Cover%20letter%20-%20Ada%20Lovelace%20-%20Acme%20-%20Software%20Engineering%20Intern.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "Ștefan Ionescu-Pătrașcu",
+      "company": "Bosch Rexroth AG",
+      "title": "Werkstudent (m/w/d) – Embedded/C++"
+    },
+    "filename": "CV - Ștefan Ionescu-Pătrașcu - Bosch Rexroth AG - Werkstudent m w d Embedded C.pdf",
+    "disposition": "attachment; filename=\"CV - Stefan Ionescu-Patrascu - Bosch Rexroth AG - Werkstudent m w d Embedded C.pdf\"; filename*=UTF-8''CV%20-%20%C8%98tefan%20Ionescu-P%C4%83tra%C8%99cu%20-%20Bosch%20Rexroth%20AG%20-%20Werkstudent%20m%20w%20d%20Embedded%20C.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "  José  María\tGarcía ",
+      "company": "Müller & Söhne GmbH",
+      "title": "R&D: Data/ML \"Intern\""
+    },
+    "filename": "CV - José María García - Müller Söhne GmbH - R D Data ML Intern.pdf",
+    "disposition": "attachment; filename=\"CV - Jose Maria Garcia - Muller Sohne GmbH - R D Data ML Intern.pdf\"; filename*=UTF-8''CV%20-%20Jos%C3%A9%20Mar%C3%ADa%20Garc%C3%ADa%20-%20M%C3%BCller%20S%C3%B6hne%20GmbH%20-%20R%20D%20Data%20ML%20Intern.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "李雷",
+      "company": "字节跳动",
+      "title": "后端开发实习生"
+    },
+    "filename": "CV - 李雷 - 字节跳动 - 后端开发实习生.pdf",
+    "disposition": "attachment; filename=\"CV - __ - ____ - _______.pdf\"; filename*=UTF-8''CV%20-%20%E6%9D%8E%E9%9B%B7%20-%20%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8%20-%20%E5%90%8E%E7%AB%AF%E5%BC%80%E5%8F%91%E5%AE%9E%E4%B9%A0%E7%94%9F.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": null,
+      "company": null,
+      "title": null
+    },
+    "filename": "CV.pdf",
+    "disposition": "attachment; filename=\"CV.pdf\"; filename*=UTF-8''CV.pdf"
+  },
+  {
+    "input": {
+      "kind": "cover-letter",
+      "fullName": "",
+      "company": "",
+      "title": ""
+    },
+    "filename": "Cover letter.pdf",
+    "disposition": "attachment; filename=\"Cover letter.pdf\"; filename*=UTF-8''Cover%20letter.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "Ada",
+      "company": "...Hidden Corp.",
+      "title": ".env."
+    },
+    "filename": "CV - Ada - Hidden Corp - env.pdf",
+    "disposition": "attachment; filename=\"CV - Ada - Hidden Corp - env.pdf\"; filename*=UTF-8''CV%20-%20Ada%20-%20Hidden%20Corp%20-%20env.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "Ada Lovelace",
+      "company": "Acme",
+      "title": "Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title "
+    },
+    "filename": "CV - Ada Lovelace - Acme - Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long.pdf",
+    "disposition": "attachment; filename=\"CV - Ada Lovelace - Acme - Very Long Title Very Long Title Very Long Title Very Long Title Very Long Title Very Long.pdf\"; filename*=UTF-8''CV%20-%20Ada%20Lovelace%20-%20Acme%20-%20Very%20Long%20Title%20Very%20Long%20Title%20Very%20Long%20Title%20Very%20Long%20Title%20Very%20Long%20Title%20Very%20Long.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+      "company": "Acme",
+      "title": "Intern"
+    },
+    "filename": "CV - NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN.pdf",
+    "disposition": "attachment; filename=\"CV - NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN.pdf\"; filename*=UTF-8''CV%20-%20NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "Ada Lovelace",
+      "company": "Acme 🚀 Labs",
+      "title": "Rocket 🚀 Intern 😀"
+    },
+    "filename": "CV - Ada Lovelace - Acme Labs - Rocket Intern.pdf",
+    "disposition": "attachment; filename=\"CV - Ada Lovelace - Acme Labs - Rocket Intern.pdf\"; filename*=UTF-8''CV%20-%20Ada%20Lovelace%20-%20Acme%20Labs%20-%20Rocket%20Intern.pdf"
+  },
+  {
+    "input": {
+      "kind": "cover-letter",
+      "fullName": "Ada Lovelace",
+      "company": "Acme",
+      "title": "Intern - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx - end"
+    },
+    "filename": "Cover letter - Ada Lovelace - Acme - Intern - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.pdf",
+    "disposition": "attachment; filename=\"Cover letter - Ada Lovelace - Acme - Intern - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.pdf\"; filename*=UTF-8''Cover%20letter%20-%20Ada%20Lovelace%20-%20Acme%20-%20Intern%20-%20xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.pdf"
+  },
+  {
+    "input": {
+      "kind": "resume",
+      "fullName": "Zoë",
+      "company": "Café́ Co",
+      "title": "Line\nbreak\r\nand / slashes \\ here"
+    },
+    "filename": "CV - Zoë - Café́ Co - Line break and slashes here.pdf",
+    "disposition": "attachment; filename=\"CV - Zoe - Cafe Co - Line break and slashes here.pdf\"; filename*=UTF-8''CV%20-%20Zo%C3%AB%20-%20Caf%C3%A9%CC%81%20Co%20-%20Line%20break%20and%20slashes%20here.pdf"
+  }
+]
