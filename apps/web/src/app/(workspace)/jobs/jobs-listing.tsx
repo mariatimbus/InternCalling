@@ -99,9 +99,9 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
       </div>
     </div>
     {view === "recommended" && <div className="mt-6">
-      <JobsSearch search={search} applied={{ country, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience, include_ineligible: all }} sort={sort} navigationKey={href(view)} basePath={basePath} countries={countries} />
-      {/* A saved search stores text, study and degree, not a country (the API has no field for it), so a search
-          with a country is not offered for saving rather than saved without it. */}
+      <JobsSearch search={search} applied={{ country, location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience, include_ineligible: all }} sort={sort} navigationKey={href(view)} basePath={basePath} countries={countries} />
+      {/* A saved search stores text, an older free-text location, study and degree, not a country (the API has no
+          field for it), so a search with a country is not offered for saving rather than saved without it. */}
       {!early && <SavedSearches saved={saved} current={{ search, location, degree, year }} action={savedSearchAction} savable={!country} />}
     </div>}
     {!early && <nav aria-label="Job lists" className={`segmented-track mb-5 ${view === "recommended" ? "" : "mt-6"}`}>

@@ -10,7 +10,12 @@ import { Select } from "@/components/ui/select";
 import { SEARCH_BAR_HEIGHT, SearchBar } from "@/components/ui/search-bar";
 import type { CountryOption } from "@/lib/explore-filters";
 
-type Filters = { country: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible: string };
+/**
+ * `location`: the free-text place of an older link or saved search (`?location=Berlin`), read by lib/jobs-url. There is
+ * no input for it any more (Country is the only way to pick a new place), but it is kept on every navigation, shown as a
+ * chip and counted, so a restored search never silently widens to every location. Only its chip or "Clear filters" drop it.
+ */
+type Filters = { country: string; location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible: string };
 
 const suggestions = [
   { label: "Software Engineering", query: "software", aliases: ["swe", "software developer", "frontend", "backend"] },
@@ -36,7 +41,7 @@ const degreeOptions = [
   ["both:", "Both degree levels"],
 ] as const;
 const degreeLabels: Record<string, string> = { bachelor: "Undergraduate", master: "Master’s", both: "Both degree levels" };
-const emptyFilters: Filters = { country: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
+const emptyFilters: Filters = { country: "", location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
 // One choice per group; "" means any. Values match the API (see lib/jobs-url).
 const choiceGroups = [
   { name: "schedule", label: "Schedule", options: [["full_time", "Full-time"], ["part_time", "Part-time / working student"]] },
@@ -88,7 +93,8 @@ export function JobsSearch({ search, applied, sort = "", navigationKey, basePath
   if (applied.no_experience) extraChips.push({ name: "no_experience" as never, label: "No experience required" });
   if (applied.include_ineligible) extraChips.push({ name: "include_ineligible" as never, label: "Including roles you're not eligible for" });
   const appliedCountry = countries.find(({ code }) => code === applied.country)?.name ?? applied.country;
-  const filterCount = Number(Boolean(applied.country)) + Number(Boolean(studyLabel)) + extraChips.length;
+  const appliedLocation = applied.location?.trim() ?? "";
+  const filterCount = Number(Boolean(applied.country)) + Number(Boolean(appliedLocation)) + Number(Boolean(studyLabel)) + extraChips.length;
 
   function navigate(query: string, filters: Filters) {
     const params = new URLSearchParams();
@@ -158,6 +164,12 @@ export function JobsSearch({ search, applied, sort = "", navigationKey, basePath
         aria-label={`Remove country filter: ${appliedCountry}`}
         onClick={() => navigate(search, { ...applied, country: "" })}>
         <Flag code={applied.country} /><span className="min-w-0 [overflow-wrap:anywhere]">{appliedCountry}</span><span aria-hidden="true">×</span>
+      </Button>}
+      {/* Text only (React escapes it); the URL reader already trimmed it and capped it at 255 characters. */}
+      {appliedLocation && <Button variant="secondary" size="sm" className="max-w-full text-left"
+        aria-label={`Remove location ${appliedLocation}`}
+        onClick={() => navigate(search, { ...applied, location: "" })}>
+        <span className="min-w-0 [overflow-wrap:anywhere]">Location: {appliedLocation}</span><span aria-hidden="true">×</span>
       </Button>}
       {studyLabel && <Button variant="secondary" size="sm" className="max-w-full text-left"
         aria-label={`Remove education filter: ${studyLabel}`}
