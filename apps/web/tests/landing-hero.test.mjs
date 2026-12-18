@@ -282,7 +282,7 @@ test("the landing page asks for counts and one 30-item page, and survives their 
   const calls = [];
   const page = async (fail) => {
     const { default: Home } = await load("../src/app/(public)/page.tsx", {
-      "react/jsx-runtime": runtime,
+      "react/jsx-runtime": runtime, "@/lib/account-deletion": { ACCOUNT_DELETED_NOTICE: "Your account was deleted." },
       "@/components/jobs/public-opportunity-card": { PublicOpportunityCard: "Card" },
       "@/components/landing/how-it-works": { HowItWorks: "HowItWorks" },
       "@/components/landing/view-all-link": { ViewAllLink: "ViewAllLink" },
