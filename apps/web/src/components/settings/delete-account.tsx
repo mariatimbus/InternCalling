@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ACCOUNT_DELETED_PATH, confirmsEmail } from "@/lib/account-deletion";
 import { createBrowserSupabaseClient } from "@/lib/auth/supabase-browser";
-import { disconnectExtension } from "@/lib/extension-disconnect";
+import { disconnectExtension } from "@/lib/extension";
 
 const DELETED = ["Your profile and skills", "Your uploaded CVs", "Tailored CVs and cover letters", "Your applications and notes", "Your saved searches"];
 

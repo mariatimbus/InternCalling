@@ -50,6 +50,7 @@ test("Jobs briefs keep source and detail links independent and place tailoring i
     "@/lib/profile-skills": await load("../src/lib/profile-skills.ts"),
     "@/lib/opportunity-copilot": await load("../src/lib/opportunity-copilot.ts", { "./match-reasons": await load("../src/lib/match-reasons.ts") }),
     "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "Entry" },
+    "@/components/jobs/extension-autofill": { ExtensionAutofill: "ExtensionAutofill" },
     "@/components/jobs/opportunity-details": detailUi,
     "@/components/jobs/match-requirements": { RequirementList: "RequirementList", MatchChips: "MatchChips" },
     "@/lib/job-description": await load("../src/lib/job-description.ts"),
