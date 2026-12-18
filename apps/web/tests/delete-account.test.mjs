@@ -35,7 +35,7 @@ async function fixture({ remove, disconnect, signOut, email = EMAIL } = {}) {
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/input": { Input: "Input" },
     "@/lib/account-deletion": deletion,
     "@/lib/auth/supabase-browser": { createBrowserSupabaseClient: () => assert.fail("the injected sign-out is used") },
-    "@/lib/extension-disconnect": { disconnectExtension: () => assert.fail("the injected disconnect is used") },
+    "@/lib/extension": { disconnectExtension: () => assert.fail("the injected disconnect is used") },
   });
   const props = {
     email,
@@ -171,8 +171,9 @@ test("the server action checks the email, keeps the token server-side and maps A
 });
 
 test("the extension helper sends only interncalling:disconnect and never fails the flow", async () => {
-  const { disconnectExtension, EXTENSION_ID } = await load("../src/lib/extension-disconnect.ts");
-  assert.equal(EXTENSION_ID, "ognpcdbhjbmimanibcchekioicbmblik");
+  const { disconnectExtension, EXTENSION_ID, DISCONNECT_TIMEOUT_MS } = await load("../src/lib/extension.ts");
+  assert.equal(EXTENSION_ID, "ognpcdbhjbmimanibcchekioicbmblik", "the one ID constant, from lib/extension.ts");
+  assert.equal(DISCONNECT_TIMEOUT_MS, 1500);
   assert.equal(await disconnectExtension(), false, "no chrome: nothing to do");
   const sent = [];
   globalThis.chrome = { runtime: { sendMessage: (id, message, reply) => { sent.push([id, message]); reply({ ok: true }); } } };

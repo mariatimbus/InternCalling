@@ -113,6 +113,19 @@ export async function extensionConnect(accessToken: string): Promise<ConnectResu
   return { ok: false, error: typeof reply.error === "string" ? reply.error : "unknown" };
 }
 
+/** Short like the status check: only sent after the account is gone, and nothing waits on the answer. */
+export const DISCONNECT_TIMEOUT_MS = 1500;
+
+/**
+ * `{ type: "interncalling:disconnect" }`: tells the extension to forget the student (its saved details and token),
+ * as after the account is deleted. No token is sent. Resolves true only when the extension answers `{ ok: true }`;
+ * never rejects: no runtime, lastError (read, so Chrome logs nothing), an exception or no answer in time are false.
+ */
+export async function disconnectExtension(timeoutMs = DISCONNECT_TIMEOUT_MS): Promise<boolean> {
+  const reply = await send({ type: "interncalling:disconnect" }, timeoutMs);
+  return isObject(reply) && reply.ok === true;
+}
+
 /** What the student reads after a refused connect. The official link opens either way. */
 export function connectErrorMessage(error: string) {
   if (error === "expired" || error === "unauthorized") return "Your session expired. Reload the page and try again.";
