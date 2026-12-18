@@ -11,6 +11,9 @@ export const sorts = ["recent", "deadline", "company"] as const; // "match" is t
 export function readJobsQuery(query: JobsQuery) {
   const view: JobsView = query.view === "saved" || query.view === "applied" ? query.view : "recommended";
   const search = typeof query.q === "string" ? query.q.slice(0, 200) : "";
+  // ISO alpha-2, the API's exact derived country. `location` (free text) is still read so older links and saved
+  // searches keep working; the Filters panel no longer offers it.
+  const country = typeof query.country === "string" && /^[A-Za-z]{2}$/.test(query.country) ? query.country.toUpperCase() : "";
   const location = typeof query.location === "string" ? query.location.slice(0, 255).trim() : "";
   const degree = query.degree_level === "bachelor" || query.degree_level === "master" || query.degree_level === "both" ? query.degree_level : "";
   const year = typeof query.study_year === "string" && /^[1-6]$/.test(query.study_year) ? query.study_year : "";
@@ -24,6 +27,7 @@ export function readJobsQuery(query: JobsQuery) {
   const sort = pick(query.sort, sorts);
   const all = query.include_ineligible === "true" ? "true" : "";
   const filters = new URLSearchParams();
+  if (country) filters.set("country", country);
   if (location) filters.set("location", location);
   if (degree) filters.set("degree_level", degree);
   if (year) filters.set("study_year", year);
@@ -34,7 +38,7 @@ export function readJobsQuery(query: JobsQuery) {
   if (noExperience) filters.set("no_experience", noExperience);
   if (sort) filters.set("sort", sort);
   if (all) filters.set("include_ineligible", all);
-  return { view, search, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, all, page, filters };
+  return { view, search, country, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, all, page, filters };
 }
 
 export function jobsParams({ view, search, page, filters }: ReturnType<typeof readJobsQuery>) {

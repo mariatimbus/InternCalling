@@ -122,21 +122,23 @@ test("continues through duplicate-only pages after catalog inserts and rejects m
 test("public continuation normalizes filters and refuses invalid pages before API access", async () => {
   const calls = [];
   const { loadExplorePage } = await load("../src/app/(public)/explore/load-more-action.ts", {
-    "@/lib/api/catalog": { getPublicCatalog: async (query) => { calls.push(query); return page(["c"]); } },
+    "@/lib/api/catalog": { catalogSorts: ["recent", "deadline", "company"], getPublicCatalog: async (query) => { calls.push(query); return page(["c"]); } },
     "@/lib/opportunities": { opportunityTypes: ["internship", "scholarship"] },
   });
   await loadExplorePage({ search: "python", type: "scholarship" }, 2);
   await loadExplorePage({ type: "nope", country: "DE", remote: true }, 3);
-  await loadExplorePage({ country: "Germany", remote: "yes" }, 4);
+  await loadExplorePage({ country: "Germany", remote: "yes", sort: "name" }, 4);
+  await loadExplorePage({ sort: "deadline" }, 5);
   assert.deepEqual(calls, [
-    { search: "python", type: "scholarship", country: "", remote: false, page: 2 },
-    { search: "", type: "", country: "DE", remote: true, page: 3 },
-    { search: "", type: "", country: "", remote: false, page: 4 },
-  ]);
+    { search: "python", type: "scholarship", country: "", remote: false, sort: "recent", page: 2 },
+    { search: "", type: "", country: "DE", remote: true, sort: "recent", page: 3 },
+    { search: "", type: "", country: "", remote: false, sort: "recent", page: 4 },
+    { search: "", type: "", country: "", remote: false, sort: "deadline", page: 5 },
+  ], "the order rides along; an unknown one falls back to newest first");
   for (const invalid of [0, -1, 1.5, 10001, "2", null]) {
     await assert.rejects(() => loadExplorePage({}, invalid));
   }
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4, "invalid pages never reach the API");
 });
 
 test("recommendation continuation verifies identity and retains the same filters and internship scope", async () => {

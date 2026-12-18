@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getPublicCatalog, getPublicCounts } from "@/lib/api/catalog";
-import { activeFilters, catalogSummary, countryOptions, popularCountryPills, readExploreFilters, remotePill, sheetFilterCount, typePills,
+import { activeFilters, catalogSummary, clearFiltersHref, countryOptions, popularCountryPills, readExploreFilters, remotePill, sheetFilterCount, typePills,
   type ExploreFilters, type ExploreQuery } from "@/lib/explore-filters";
 import { ExploreResults } from "@/components/jobs/explore-results";
 import { ExploreFilterSheet } from "@/components/explore/explore-filter-sheet";
+import { ExploreSort } from "@/components/explore/explore-sort";
 import { Pill } from "@/components/explore/filter-controls";
 import { ErrorState } from "@/components/ui/error-state";
 import { Icon } from "@/components/ui/icon";
@@ -13,13 +14,14 @@ import { loadExplorePage } from "./load-more-action";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Explore opportunities | InternCalling" };
 
-/** The other filters ride along when one form submits only part of them. */
-function HiddenFilters({ filters, keep }: { filters: ExploreFilters; keep: ("search" | "type" | "country" | "remote")[] }) {
+/** The other filters (and the chosen order) ride along when one form submits only part of them. */
+function HiddenFilters({ filters, keep }: { filters: ExploreFilters; keep: ("search" | "type" | "country" | "remote" | "sort")[] }) {
   return <>
     {keep.includes("search") && filters.search && <input type="hidden" name="q" value={filters.search} />}
     {keep.includes("type") && filters.type && <input type="hidden" name="type" value={filters.type} />}
     {keep.includes("country") && filters.country && <input type="hidden" name="country" value={filters.country} />}
     {keep.includes("remote") && filters.remote && <input type="hidden" name="remote" value="1" />}
+    {keep.includes("sort") && filters.sort !== "recent" && <input type="hidden" name="sort" value={filters.sort} />}
   </>;
 }
 
@@ -52,7 +54,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
     <section aria-label="Search and filters" className="z-10 flex flex-col gap-4 border-y border-line bg-background py-4 lg:sticky lg:top-0">
       <SearchBar action="/explore" id="explore-search" label="Search opportunities" defaultValue={filters.search} formProps={{ role: "search" }}
         country={{ id: "explore-country", defaultValue: filters.country, options: countries.map(({ code, name, total }) => ({ value: code, label: `${name} (${total})` })) }}
-        hidden={<HiddenFilters filters={filters} keep={["type", "remote"]} />} />
+        hidden={<HiddenFilters filters={filters} keep={["type", "remote", "sort"]} />} />
       <div className="hidden flex-col gap-4 lg:flex">
         <nav aria-label="Opportunity type" className="flex flex-wrap items-center gap-2">
           {types.map((pill) => <Pill key={pill.key} pill={pill} />)}
@@ -72,7 +74,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
         </div>
         <noscript>
           <form action="/explore" className="flex flex-wrap items-center gap-3">
-            <HiddenFilters filters={filters} keep={["search", "type", "country"]} />
+            <HiddenFilters filters={filters} keep={["search", "type", "country", "sort"]} />
             <label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="remote" value="1" defaultChecked={filters.remote} className="size-4 accent-primary" />Remote only</label>
             <button type="submit" className="inline-flex min-h-11 items-center rounded-control bg-primary px-5 text-sm font-semibold text-on-primary">Show results</button>
           </form>
@@ -93,18 +95,17 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
               {filter.label}<Icon name="x" className="size-3.5 text-muted" />
             </Link>
           </li>)}
-          <li><Link href="/explore" prefetch={false} className="inline-flex min-h-9 items-center rounded-control px-1 text-xs font-medium text-accent underline underline-offset-4">Clear all</Link></li>
+          <li><Link href={clearFiltersHref(filters)} prefetch={false} className="inline-flex min-h-9 items-center rounded-control px-1 text-xs font-medium text-accent underline underline-offset-4">Clear all</Link></li>
         </ul>}
-        {/* The public catalog is always newest first; there is no other order to choose. */}
-        <p className="ms-auto text-sm text-muted">Newest first</p>
+        <ExploreSort filters={filters} />
       </div>
       {result.items.length
-        ? <ExploreResults key={JSON.stringify([filters.search, filters.type, filters.country, filters.remote, page])} initial={result} loadMore={loadExplorePage.bind(null, filters)} />
+        ? <ExploreResults key={JSON.stringify([filters.search, filters.type, filters.country, filters.remote, filters.sort, page])} initial={result} loadMore={loadExplorePage.bind(null, filters)} />
         : <div className="rounded-card border border-dashed border-border bg-surface p-8 text-center">
           {active.length
             ? <><h2 className="section-title">No opportunities match these filters</h2>
               <p className="reading-text mx-auto mt-2 max-w-md">Try another country, or remove a filter.</p>
-              <Link href="/explore" className="mt-5 inline-flex min-h-11 items-center rounded-control bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover">Clear all filters</Link></>
+              <Link href={clearFiltersHref(filters)} className="mt-5 inline-flex min-h-11 items-center rounded-control bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover">Clear all filters</Link></>
             : <><h2 className="section-title">No opportunities available yet</h2>
               <p className="reading-text mx-auto mt-2 max-w-md">New postings arrive every morning. Check back soon.</p></>}
         </div>}

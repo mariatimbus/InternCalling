@@ -32,7 +32,15 @@ const jobs = [
 /** The public posting (no match fields), as the catalog sends it. */
 const publicJob = (job) => { const copy = { ...job }; delete copy.score; delete copy.eligibility; return copy; };
 function page(url, items) { const size = Math.min(100, Number(url.searchParams.get("page_size") ?? 12) || 12), number = Math.max(1, Number(url.searchParams.get("page") ?? 1) || 1); return { items: items.slice((number - 1) * size, number * size), page: number, page_size: size, total: items.length }; }
-function searched(url) { const search = (url.searchParams.get("search") ?? "").toLowerCase(), type = url.searchParams.get("opportunity_type"), country = url.searchParams.get("country"); return jobs.filter((job) => (!search || `${job.title} ${job.organization}`.toLowerCase().includes(search)) && (!type || job.opportunity_type === type) && (!country || job.country === country) && (url.searchParams.get("remote") !== "true" || job.is_remote)); }
+function searched(url) { const search = (url.searchParams.get("search") ?? "").toLowerCase(), type = url.searchParams.get("opportunity_type"), country = url.searchParams.get("country"), organization = (url.searchParams.get("organization") ?? "").trim().toLowerCase(); return jobs.filter((job) => (!search || `${job.title} ${job.organization}`.toLowerCase().includes(search)) && (!organization || job.organization.trim().toLowerCase() === organization) && (!type || job.opportunity_type === type) && (!country || job.country === country) && (url.searchParams.get("remote") !== "true" || job.is_remote)); }
+/** GET /opportunities/organizations: one summary per employer, the most roles first, as the real API groups them. */
+function organizations() {
+  const groups = new Map();
+  for (const job of jobs) { const key = job.organization.trim().toLowerCase(); groups.set(key, [...(groups.get(key) ?? []), job]); }
+  const distinct = (values) => [...new Set(values.filter(Boolean))].sort();
+  return [...groups.values()].map((items) => ({ name: items[0].organization, roles: items.length, countries: distinct(items.map((job) => job.country)), cities: distinct(items.map((job) => job.city)), latest_posted_at: items.map((job) => job.posted_at).sort().at(-1) ?? null, company_domain: null }))
+    .sort((a, b) => b.roles - a.roles || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+}
 async function body(request) { let value = ""; for await (const chunk of request) value += chunk; return value ? JSON.parse(value) : {}; }
 function reply(response, status, value) { response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); response.end(JSON.stringify(value)); }
 const error = (response, status, code) => reply(response, status, { code, error_code: code, msg: code, error: { code, message: code, details: [] } });
@@ -113,10 +121,11 @@ async function handler(request, response) {
   }
   if (url.pathname === "/auth/v1/logout") { if (user) for (const [token, owner] of tokens) if (owner === user) tokens.delete(token); reply(response, 200, {}); return; }
   // The public catalog answers without a session, as the real API does (Explore, Companies, the landing page).
-  if (request.method === "GET" && /^\/api\/v1\/opportunities(\/counts|\/[0-9a-f-]{36})?$/.test(url.pathname)) {
+  if (request.method === "GET" && /^\/api\/v1\/opportunities(\/counts|\/organizations|\/[0-9a-f-]{36})?$/.test(url.pathname)) {
     if (mode.apiOffline) return error(response, 503, "unavailable");
     if (url.pathname === "/api/v1/opportunities") { reply(response, 200, page(url, searched(url).map(publicJob))); return; }
     if (url.pathname.endsWith("/counts")) { reply(response, 200, { types: { internship: jobs.length }, countries: { DE: jobs.length }, remote: 0 }); return; }
+    if (url.pathname.endsWith("/organizations")) { reply(response, 200, organizations()); return; }
     const job = jobs.find((item) => item.id === url.pathname.split("/").at(-1));
     if (!job) return error(response, 404, "not_found");
     reply(response, 200, publicJob(job)); return;
