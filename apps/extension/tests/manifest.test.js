@@ -28,11 +28,11 @@ test("content scripts run only on the three application boards", () => {
   }
 });
 
-test("the public key gives the fixed ID the site sends messages to", () => {
+test("the public key is the Chrome Web Store one: Load unpacked gets the Store ID the site sends messages to", () => {
   const der = Buffer.from(manifest.key, "base64");
   const hex = crypto.createHash("sha256").update(der).digest("hex").slice(0, 32);
   const id = [...hex].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join("");
-  assert.equal(id, "gkejioepnnmmolgiibdpllflhphidbcb");
+  assert.equal(id, "ognpcdbhjbmimanibcchekioicbmblik");
   // A public key only: no private key is ever stored with the extension.
   assert.doesNotThrow(() => crypto.createPublicKey({ key: der, format: "der", type: "spki" }));
 });

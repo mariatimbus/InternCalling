@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -45,6 +46,7 @@ export function AtsPanel({ jobId, title, organization, transport }: { jobId: str
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<DocumentKind | null>(null);
   const [message, setMessage] = useState("");
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -62,15 +64,16 @@ export function AtsPanel({ jobId, title, organization, transport }: { jobId: str
   }
 
   async function download(kind: DocumentKind) {
-    setBusy(kind); setMessage("");
+    setBusy(kind); setMessage(""); setSaved(false);
     try {
-      const { blob, filename } = await tailoredPdf(jobId, kind, keywords, transport, { company: organization, title });
+      const { blob, filename, documentId } = await tailoredPdf(jobId, kind, keywords, transport, { company: organization, title });
       const url = URL.createObjectURL(blob);
       // "CV - <Full name> - <Company> - <Job title>.pdf", as the proxy names it.
       const link = Object.assign(document.createElement("a"), { href: url, download: filename });
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setMessage(kind === "resume" ? "Your tailored CV is downloading." : "Your cover letter is downloading.");
+      setSaved(documentId !== null);
     } catch (error) {
       setMessage(documentError(error instanceof Error ? error.message : ""));
     } finally { setBusy(null); }
@@ -152,6 +155,7 @@ export function AtsPanel({ jobId, title, organization, transport }: { jobId: str
       <Button variant="secondary" onClick={() => download("cover-letter")} disabled={busy !== null}>
         <Icon name="applications" className="size-4" />{busy === "cover-letter" ? "Writing your letter…" : "Download cover letter"}</Button>
       <p role="status" className="basis-full text-sm text-muted empty:hidden">{message || (busy ? "PDF, written for this job. This can take up to a minute." : "")}</p>
+      {saved && !busy && <p className="basis-full text-sm text-muted">Saved in <Link href="/resumes#tailored" className="font-medium text-accent underline underline-offset-2">Resumes</Link></p>}
     </div>
   </section>;
 }

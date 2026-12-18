@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAccountState } from "@/lib/auth/account";
 import { initialFullName, isProfileComplete } from "@/lib/onboarding";
+import { contactDraft } from "@/lib/profile-contact";
 import type { Skill } from "@/lib/api/types";
 import { AccountProblem } from "@/components/auth/account-problem";
 import { AuthBoundary } from "@/components/auth/auth-boundary";
@@ -19,5 +20,5 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   // Never replace a user's saved skills with an empty fallback after a failed read.
   if (own.status === "rejected") return <AccountProblem message="We could not load your skills. Try again before editing your profile." />;
   const profile = account.profile;
-  return <AuthBoundary config={account.config} userId={account.user.id}><div className="min-h-dvh"><header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3"><BrandLogo /><SignOutButton /></header><main id="main-content"><QuickOnboarding initial={{ full_name: initialFullName(profile.full_name, account.user.accountName), degree_level: profile.degree_level ?? "", university: profile.university ?? "", field_of_study: profile.field_of_study ?? "", graduation_year: profile.graduation_year?.toString() ?? "", location: profile.location ?? "", skills: own.value.map((skill) => skill.name) }} suggestions={catalog.status === "fulfilled" ? catalog.value.map((skill) => skill.name) : []} /></main></div></AuthBoundary>;
+  return <AuthBoundary config={account.config} userId={account.user.id}><div className="min-h-dvh"><header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3"><BrandLogo /><SignOutButton /></header><main id="main-content"><QuickOnboarding initial={{ full_name: initialFullName(profile.full_name, account.user.accountName), degree_level: profile.degree_level ?? "", university: profile.university ?? "", field_of_study: profile.field_of_study ?? "", graduation_year: profile.graduation_year?.toString() ?? "", location: profile.location ?? "", skills: own.value.map((skill) => skill.name) }} initialContact={contactDraft(profile, account.user.legacyLinks)} suggestions={catalog.status === "fulfilled" ? catalog.value.map((skill) => skill.name) : []} /></main></div></AuthBoundary>;
 }

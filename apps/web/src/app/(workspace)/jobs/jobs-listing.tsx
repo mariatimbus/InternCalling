@@ -20,7 +20,8 @@ import { savedSearchAction } from "./saved-search-actions";
 import { SavedSearches } from "@/components/jobs/saved-searches";
 import type { SavedSearch } from "@/lib/saved-searches";
 import { loadMoreRecommended } from "./load-more-action";
-import { getCatalogLocations } from "@/lib/catalog-locations";
+import { getPublicCounts } from "@/lib/api/catalog";
+import { countryChoices } from "@/lib/explore-filters";
 
 const views = {
   recommended: { label: "Recommended", empty: "No opportunities found", help: "Try another search or come back later for new opportunities.", error: "Recommended opportunities could not be loaded." },
@@ -40,7 +41,7 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
   const query = readJobsQuery(await searchParams);
   // Saved and Applied live on Jobs; Early careers is one ranked list.
   const state = early ? { ...query, view: "recommended" as const } : query;
-  const { view, search, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, all, page } = state;
+  const { view, search, country, location, degree, year, workModel, schedule, field, postedWithin, noExperience, sort, all, page } = state;
   const copilotEnabled = opportunityCopilotEnabled();
 
   function urlParams(target: JobsView, next: number) {
@@ -57,15 +58,15 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
   const orderNote = all
     ? (sortNote ? sortNote + " Includes roles you're not eligible for." : "Includes roles you're not eligible for, listed last.")
     : sortNote || "Ranked across all matching opportunities.";
-  const [tracker, catalog, profileSkills, savedSearches, catalogLocations] = await Promise.allSettled([
+  const [tracker, catalog, profileSkills, savedSearches, catalogCounts] = await Promise.allSettled([
     api.request<{ items: Application[]; total: number }>("/api/v1/applications"),
     view === "recommended" ? api.request<RecommendationPage>("/api/v1/opportunities/recommended?" + params) : null,
     copilotEnabled ? readProfileSkills(api) : null,
     view === "recommended" ? api.request<{ items: SavedSearch[] }>("/api/v1/saved-searches") : null,
-    // The Location filter's suggestions; without them the field is plain text, as before.
-    view === "recommended" ? getCatalogLocations(kind) : null,
+    // The Country filter's choices with their number of postings (public, cached for an hour).
+    view === "recommended" ? getPublicCounts() : null,
   ]);
-  const locations = catalogLocations.status === "fulfilled" ? catalogLocations.value ?? [] : [];
+  const countries = countryChoices(catalogCounts.status === "fulfilled" ? catalogCounts.value?.countries : null, country);
   // Saved searches are a convenience: if they fail to load, Jobs still works.
   const saved = savedSearches.status === "fulfilled" ? savedSearches.value?.items ?? [] : [];
 
@@ -98,8 +99,10 @@ export async function JobsListing({ searchParams, kind }: { searchParams: Promis
       </div>
     </div>
     {view === "recommended" && <div className="mt-6">
-      <JobsSearch search={search} applied={{ location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience, include_ineligible: all }} sort={sort} navigationKey={href(view)} basePath={basePath} locations={locations} />
-      {!early && <SavedSearches saved={saved} current={{ search, location, degree, year }} action={savedSearchAction} />}
+      <JobsSearch search={search} applied={{ country, location, degree_level: degree, study_year: year, work_model: workModel, schedule, field, posted_within: postedWithin, no_experience: noExperience, include_ineligible: all }} sort={sort} navigationKey={href(view)} basePath={basePath} countries={countries} />
+      {/* A saved search stores text, an older free-text location, study and degree, not a country (the API has no
+          field for it), so a search with a country is not offered for saving rather than saved without it. */}
+      {!early && <SavedSearches saved={saved} current={{ search, location, degree, year }} action={savedSearchAction} savable={!country} />}
     </div>}
     {!early && <nav aria-label="Job lists" className={`segmented-track mb-5 ${view === "recommended" ? "" : "mt-6"}`}>
       {(Object.keys(views) as JobsView[]).map((target) => <Link key={target} href={href(target)} prefetch={false}

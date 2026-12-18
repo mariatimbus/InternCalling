@@ -32,7 +32,7 @@ const opportunities = await load("../src/lib/opportunities.ts", { "./location": 
 const landingMap = await load("../src/lib/landing-map.ts");
 const filtersModule = await load("../src/lib/explore-filters.ts", { "./landing-map": landingMap, "./opportunities": opportunities });
 const counts = { types: { internship: 120, job: 40, research: 9, hackathon: 0 }, countries: { DE: 60, FR: 50, GB: 30, NL: 20, CH: 10, AT: 4 }, remote: 25 };
-const none = { search: "", type: "", country: "", remote: false };
+const none = { search: "", type: "", country: "", remote: false, sort: "recent" };
 
 async function explorePage(query = {}, { catalog = { items: [{ id: "a" }], page: 1, page_size: 30, total: 169 }, countsResult = counts } = {}) {
   const { default: ExplorePage } = await load("../src/app/(public)/explore/page.tsx", {
@@ -42,6 +42,7 @@ async function explorePage(query = {}, { catalog = { items: [{ id: "a" }], page:
     "@/lib/explore-filters": filtersModule,
     "@/components/jobs/explore-results": { ExploreResults: "ExploreResults" },
     "@/components/explore/explore-filter-sheet": { ExploreFilterSheet: "ExploreFilterSheet" },
+    "@/components/explore/explore-sort": { ExploreSort: "ExploreSort" },
     "@/components/explore/filter-controls": await load("../src/components/explore/filter-controls.tsx", { "react/jsx-runtime": runtime, "next/link": link, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" } }),
     "@/components/ui/search-bar": await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } }),
     "@/components/ui/error-state": { ErrorState: "ErrorState" },
@@ -108,16 +109,60 @@ test("active filters are removable tags, each dropping only its parameter, with 
     "/explore?type=internship&country=NL&remote=1", "/explore?q=rust&country=NL&remote=1", "/explore?q=rust&type=internship&remote=1", "/explore?q=rust&type=internship&country=NL", "/explore"]);
   assert.equal(text(tags.at(-1)), "Clear all");
   assert.ok(tags.slice(0, 4).every((node) => nodes(node).some((child) => child.type === "Icon" && child.props.name === "x")));
+  const sorted = pills(nodes(await explorePage({ country: "NL", sort: "deadline" })).find((node) => node.type === "ul" && node.props["aria-label"] === "Active filters"));
+  assert.deepEqual(sorted.map((node) => node.props.href), ["/explore?sort=deadline", "/explore?sort=deadline"], "removing a filter or clearing all keeps the chosen order");
   assert.equal(nodes(await explorePage()).find((node) => node.type === "ul" && node.props["aria-label"] === "Active filters"), undefined, "no tags without filters");
 });
 
-test("the results bar announces the total and shows a static Newest first label", async () => {
+test("the results bar announces the total and offers Sort by with the current filters and order", async () => {
   const tree = await explorePage();
   const heading = nodes(tree).find((node) => node.props["aria-live"] === "polite");
   assert.equal(heading.type, "h2");
   assert.equal(text(heading), "169 opportunities");
-  assert.ok(nodes(tree).some((node) => node.type === "p" && text(node) === "Newest first"));
-  assert.ok(!nodes(tree).some((node) => node.type === "select" && node.props.name === "sort"), "no sort control: the public API has no ordering");
+  assert.ok(!nodes(tree).some((node) => node.type === "p" && text(node) === "Newest first"), "no static label any more");
+  assert.deepEqual(nodes(tree).find((node) => node.type === "ExploreSort").props.filters, none);
+  const filtered = await explorePage({ q: "rust", type: "job", country: "DE", remote: "1", sort: "company" });
+  assert.deepEqual(nodes(filtered).find((node) => node.type === "ExploreSort").props.filters, { search: "rust", type: "job", country: "DE", remote: true, sort: "company" });
+});
+
+test("Sort by is a GET form to /explore that keeps the filters and submits on change, with a no-JavaScript button", async () => {
+  const { ExploreSort } = await load("../src/components/explore/explore-sort.tsx", {
+    react: { useId: () => "sort" }, "react/jsx-runtime": runtime, "next/form": { __esModule: true, default: "Form" }, "@/lib/explore-filters": filtersModule,
+  });
+  const tree = ExploreSort({ filters: { search: "rust", type: "job", country: "DE", remote: true, sort: "deadline" } });
+  assert.equal(tree.type, "Form");
+  assert.equal(tree.props.action, "/explore");
+  assert.equal(tree.props.scroll, false, "the list stays in place");
+  const hidden = nodes(tree).filter((node) => node.type === "input").map((node) => [node.props.type, node.props.name, node.props.value]);
+  assert.deepEqual(hidden, [["hidden", "q", "rust"], ["hidden", "type", "job"], ["hidden", "country", "DE"], ["hidden", "remote", "1"]]);
+  const select = nodes(tree).find((node) => node.type === "select");
+  assert.equal(select.props.name, "sort");
+  assert.equal(select.props.defaultValue, "deadline");
+  assert.equal(nodes(tree).find((node) => node.type === "label").props.htmlFor, select.props.id);
+  assert.equal(text(nodes(tree).find((node) => node.type === "label")), "Sort by");
+  assert.deepEqual(nodes(select).filter((node) => node.type === "option").map((node) => [node.props.value, text(node)]),
+    [["recent", "Newest first"], ["deadline", "Deadline soonest"], ["company", "Company A–Z"]]);
+  let submitted = 0;
+  select.props.onChange({ currentTarget: { form: { requestSubmit: () => { submitted++; } } } });
+  assert.equal(submitted, 1, "a choice submits at once with JavaScript");
+  const fallback = nodes(tree).find((node) => node.type === "noscript");
+  assert.equal(nodes(fallback).find((node) => node.type === "button").props.type, "submit");
+  const bare = ExploreSort({ filters: none });
+  assert.deepEqual(nodes(bare).filter((node) => node.type === "input"), [], "no filters, no hidden fields");
+});
+
+test("the chosen order is read from ?sort, kept by every filter link and the search form, and left out when it is the default", async () => {
+  assert.equal(filtersModule.readExploreFilters({ sort: "company" }).sort, "company");
+  assert.equal(filtersModule.readExploreFilters({ sort: "match" }).sort, "recent", "unknown orders fall back to newest first");
+  assert.equal(filtersModule.exploreHref({ ...none, sort: "deadline" }, { type: "job" }), "/explore?type=job&sort=deadline");
+  assert.equal(filtersModule.exploreHref({ ...none, sort: "recent" }, { type: "job" }), "/explore?type=job");
+  assert.equal(filtersModule.clearFiltersHref({ search: "x", type: "job", country: "DE", remote: true, sort: "company" }), "/explore?sort=company");
+  const tree = await explorePage({ type: "job", sort: "deadline" });
+  const bar = nodes(tree).find((node) => node.type === "form" && node.props.role === "search");
+  assert.ok(nodes(bar).some((node) => node.type === "input" && node.props.name === "sort" && node.props.value === "deadline"), "searching keeps the order");
+  assert.ok(navs(tree, "Opportunity type").flatMap(pills).every((pill) => pill.props.href.includes("sort=deadline")), "type pills keep the order");
+  const fallback = nodes(tree).find((node) => node.type === "noscript");
+  assert.ok(nodes(fallback).some((node) => node.type === "input" && node.props.name === "sort" && node.props.value === "deadline"));
 });
 
 test("the header uses real counts and links to the match score", async () => {
@@ -148,7 +193,7 @@ test("mobile has the search bar, the Filters sheet counting type and remote only
   const tree = await explorePage({ type: "job", country: "DE", remote: "1" });
   const sheet = nodes(tree).find((node) => node.type === "ExploreFilterSheet");
   assert.equal(sheet.props.activeCount, 2, "the country is in the search bar, so the Filters badge does not count it");
-  assert.deepEqual(sheet.props.filters, { search: "", type: "job", country: "DE", remote: true });
+  assert.deepEqual(sheet.props.filters, { search: "", type: "job", country: "DE", remote: true, sort: "recent" });
   assert.equal(sheet.props.countries, undefined, "no country list in the sheet");
   const bar = nodes(tree).find((node) => node.type === "form" && node.props.role === "search");
   assert.equal(nodes(bar).find((node) => node.type === "select").props.name, "country", "the only country select is in the bar");
@@ -252,9 +297,9 @@ test("the mobile Filters button opens a bottom sheet form with Remote only and S
   const { ExploreFilterSheet } = await load("../src/components/explore/explore-filter-sheet.tsx", {
     react, "react/jsx-runtime": runtime, "next/link": link,
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/drawer": { Drawer: "Drawer" },
-    "@/components/ui/icon": { Icon: "Icon" },
+    "@/components/ui/icon": { Icon: "Icon" }, "@/lib/explore-filters": filtersModule,
   });
-  const render = () => { cursor = 0; return ExploreFilterSheet({ filters: { search: "ml", type: "job", country: "FR", remote: true }, activeCount: 2 }); };
+  const render = () => { cursor = 0; return ExploreFilterSheet({ filters: { search: "ml", type: "job", country: "FR", remote: true, sort: "deadline" }, activeCount: 2 }); };
   let tree = render();
   const button = buttons(tree)[0];
   assert.equal(text(button), "Filters2 active");
@@ -271,11 +316,11 @@ test("the mobile Filters button opens a bottom sheet form with Remote only and S
   const form = nodes(drawer).find((node) => node.type === "form");
   assert.equal(form.props.action, "/explore");
   const fields = nodes(form).filter((node) => ["input", "Select", "select"].includes(node.type)).map((node) => [node.props.name, node.props.type, node.props.value ?? node.props.defaultValue ?? node.props.defaultChecked]);
-  assert.deepEqual(fields, [["q", "hidden", "ml"], ["type", "hidden", "job"], ["country", "hidden", "FR"], ["remote", "checkbox", "1"]], "no country select; the country rides along hidden");
+  assert.deepEqual(fields, [["q", "hidden", "ml"], ["type", "hidden", "job"], ["country", "hidden", "FR"], ["sort", "hidden", "deadline"], ["remote", "checkbox", "1"]], "no country select; the country and the order ride along hidden");
   assert.equal(nodes(form).find((node) => node.props.name === "remote").props.defaultChecked, true, "a visible, labelled checkbox");
   assert.ok(buttons(form).some((node) => node.props.type === "submit" && text(node) === "Show results"));
   const clear = nodes(form).find((node) => node.type === "Link");
-  assert.equal(clear.props.href, "/explore");
+  assert.equal(clear.props.href, "/explore?sort=deadline", "Clear all keeps the order");
   drawer.props.onClose();
   assert.equal(nodes(render()).find((node) => node.type === "Drawer").props.open, false, "Escape and Close shut the sheet");
   cursor = 0;

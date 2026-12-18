@@ -3,8 +3,9 @@ import { Icon } from "@/components/ui/icon";
 import { isSaved, searchHref, type SavedSearch, type SearchFields } from "@/lib/saved-searches";
 
 /** Saved searches as links, each with an email toggle; plus "Save this search" when there is one. */
-export function SavedSearches({ saved, current, action }: { saved: SavedSearch[]; current: SearchFields; action: (form: FormData) => Promise<void> }) {
-  const canSave = Object.values(current).some((value) => value.trim()) && !isSaved(saved, current) && saved.length < 10;
+/** `savable`: false when the current search has a filter a saved search cannot store (a country). */
+export function SavedSearches({ saved, current, action, savable = true }: { saved: SavedSearch[]; current: SearchFields; action: (form: FormData) => Promise<void>; savable?: boolean }) {
+  const canSave = savable && Object.values(current).some((value) => value.trim()) && !isSaved(saved, current) && saved.length < 10;
   if (!saved.length && !canSave) return null;
   return <section aria-label="Saved searches" className="mt-3 flex flex-wrap items-center gap-2">
     {saved.map((row) => <div key={row.id} className="inline-flex max-w-full items-center rounded-full border border-border bg-surface text-sm">

@@ -21,7 +21,13 @@ export default async function PublicLayout({ children }: Readonly<{ children: Re
       {/* Pages keep the header's column by default; a child with full-bleed spans the full width. */}
       <main id="main-content" tabIndex={-1} className="public-grid flex-1">{children}</main>
       <div className={container}>
-      <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line py-6 text-xs text-muted"><span>Made for students. Built around possibility.</span><span className="flex flex-wrap items-center gap-x-4 gap-y-2">{/* The extension's privacy policy (Chrome Web Store link). */}<Link href="/privacy" className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 hover:text-foreground hover:underline">Privacy</Link><span>InternCalling — European tech internships</span></span></footer>
+      <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line py-6 text-xs text-muted"><span>Made for students. Built around possibility.</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {/* Small secondary links, as quiet as the footer text. Privacy is the extension's privacy policy (Chrome Web Store link). */}
+          <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-2"><Link href="/privacy" className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 hover:text-foreground hover:underline">Privacy</Link><Link href="/extension" className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 hover:text-foreground hover:underline">Browser extension</Link></nav>
+          <span>InternCalling — European tech internships</span>
+        </div>
+      </footer>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import type { ActionState } from "@/lib/auth/action-state";
 import { ApiError } from "@/lib/api/client";
 import { isProfile } from "@/lib/api/types";
 import { isProfileComplete, readOnboardingForm, validateSignupOnboarding, onboardingPayload } from "@/lib/onboarding";
+import { changedContactFields, contactFieldErrors, readContactForm, validateContact } from "@/lib/profile-contact";
 
 async function authenticate(mode: "sign-in" | "sign-up", form: FormData): Promise<ActionState> {
   const email = String(form.get("email") ?? "").trim();
@@ -92,14 +93,20 @@ export async function finishOnboarding(_previous: ActionState, form: FormData): 
   if (account.kind !== "ready") return { error: "We could not load your account. Reload and try again. Your answers have not been submitted." };
   const draft = readOnboardingForm(form);
   if (!draft) return { error: "The profile could not be read. Review your answers and try again." };
-  const fields = validateSignupOnboarding(draft);
+  // Phone, LinkedIn and GitHub are required here (the API keeps them optional); website is optional.
+  const contact = readContactForm(form);
+  const fields = { ...validateSignupOnboarding(draft), ...validateContact(contact) };
   if (Object.keys(fields).length) return { error: "Review the highlighted details before continuing.", fields };
   try {
     // Store required skills first. Completion becomes durable only when the final profile write succeeds.
     await account.api.request("/api/v1/profile/skills", { method: "PUT", body: { names: draft.skills } });
-    const profile = await account.api.request<unknown>("/api/v1/profile", { method: "PATCH", body: onboardingPayload(draft) });
+    const profile = await account.api.request<unknown>("/api/v1/profile", { method: "PATCH", body: { ...onboardingPayload(draft), ...changedContactFields(account.profile, contact) } });
     if (!isProfile(profile) || profile.user_id !== account.user.id || !isProfileComplete(profile)) throw new ApiError(502, "invalid_profile");
-  } catch (error) { return { error: error instanceof ApiError ? error.message : "We could not save your profile. Please try again." }; }
+  } catch (error) {
+    const refused = contactFieldErrors(error instanceof ApiError ? error.fields : []);
+    if (Object.keys(refused).length) return { error: "Check your phone and links, then try again.", fields: refused };
+    return { error: error instanceof ApiError ? error.message : "We could not save your profile. Please try again." };
+  }
   revalidatePath("/", "layout");
   redirect("/jobs");
 }

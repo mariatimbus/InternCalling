@@ -79,7 +79,8 @@ deletes the saved one; "Disconnect" and "Delete my details" delete it too.
   dropped, even if the new CV cannot be downloaded.
 
 **For the web app (step 3).** The extension ID is fixed by the public `key` in
-`manifest.json`: `gkejioepnnmmolgiibdpllflhphidbcb`. From a page on our domain:
+`manifest.json`, the Chrome Web Store's public key: `ognpcdbhjbmimanibcchekioicbmblik`, the same for the Store
+version and for "Load unpacked". From a page on our domain:
 
 ```js
 // Is the extension installed (and connected)? No reply / lastError = not installed.
@@ -99,8 +100,10 @@ chrome.runtime.sendMessage(
 // "Disconnect": { type: "interncalling:disconnect" } -> { ok: true }
 ```
 
-Sending `connect` again later (for example on "Apply on official site") refreshes
-the saved details. Never send the refresh token.
+Sending `connect` again later refreshes the saved details. The site does this on
+"Apply on official site" only while `status` answers `connected: true`, so after
+Disconnect nothing is sent until the student clicks Autofill again. Never send the
+refresh token.
 
 ## How fields are recognised (`src/fields.js`)
 
@@ -120,7 +123,8 @@ value through the native setter and fires `input`/`change` events, as typing wou
 
 1. Chrome → `chrome://extensions` → turn on Developer mode → "Load unpacked" →
    choose this `apps/extension` folder. The ID shown must be
-   `gkejioepnnmmolgiibdpllflhphidbcb`.
+   `ognpcdbhjbmimanibcchekioicbmblik`. A copy loaded before 16 Dec 2026 has the old ID
+   (`gkejioepnnmmolgiibdpllflhphidbcb`): Remove it and load the folder again, then connect again.
 2. Click the extension icon, fill in your details, Save. (Until the site's Connect
    button exists, a connection can be tried from the browser console on
    `https://interncalling.vercel.app` while signed in, with the `connect` message above.)
@@ -168,10 +172,10 @@ done by a person, under the project's account, after Maria agrees.
    committed.
 3. Upload the zip in the Chrome Web Store developer dashboard, fill in the listing
    and privacy tabs from `STORE.md`, choose "Unlisted" for the beta, submit.
-4. After the first approval, the Store ID replaces `gkejioepnnmmolgiibdpllflhphidbcb`:
-   copy the public key from the dashboard (Package → View public key) into
-   `manifest.json` `key`, update the ID in `tests/manifest.test.js`, and give the
-   web app the new ID. "Load unpacked" then has the Store's ID too.
+4. The ID: the Store gave the extension `ognpcdbhjbmimanibcchekioicbmblik`. Its public key
+   (dashboard → Package → View public key) is the `key` in `manifest.json`, so "Load
+   unpacked" has the Store's ID too and the web app knows one ID only.
+   `tests/manifest.test.js` checks it. The private key stays with the Store.
 
 Icons (`icons/`) are the site's logo (`apps/web/public/interncalling-logo.jpeg`):
 the whole logo at 128 px, the sun at 48 px, its face at 16 and 32 px, where the

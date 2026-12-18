@@ -3,6 +3,7 @@ import { useActionState, useEffect, useId, useMemo, useRef, useState } from "rea
 import { finishOnboarding } from "@/app/auth/actions";
 import type { ActionState } from "@/lib/auth/action-state";
 import { prefillOnboarding, validateSignupOnboarding, type OnboardingDraft } from "@/lib/onboarding";
+import { contactFields, contactHints, contactLabels, requiredContactFields, validateContact, type ContactDraft } from "@/lib/profile-contact";
 import { createProfileServices } from "@/lib/profile-services";
 import { validateResumeSelection, type ResumeMetadata } from "@/lib/resume-pdf";
 import { isParsingJob, isParsingResult, reviewSections, type ParsingResult, type ReviewSection } from "@/lib/resume-review";
@@ -23,13 +24,15 @@ const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, r
   signal.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); }, { once: true });
 });
 const textFields = [["university", "University"], ["field_of_study", "Field of study"], ["graduation_year", "Graduation year"], ["location", "City (optional)"]] as const;
-const steps = ["cv", "studies", "skills", ...reviewSections] as const;
-const titles: Record<(typeof steps)[number], string> = { cv: "Your CV", studies: "Studies", skills: "Skills", experience: "Experience", projects: "Personal projects", certificates: "Certifications", honours: "Awards", languages: "Languages", publications: "Publications" };
+const steps = ["cv", "studies", "contact", "skills", ...reviewSections] as const;
+const titles: Record<(typeof steps)[number], string> = { cv: "Your CV", studies: "Studies", contact: "Contact & links", skills: "Skills", experience: "Experience", projects: "Personal projects", certificates: "Certifications", honours: "Awards", languages: "Languages", publications: "Publications" };
 
 /** CV review and manual entry share the same profile steps. */
-export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingDraft; suggestions: string[] }) {
+export function QuickOnboarding({ initial, initialContact, suggestions }: { initial: OnboardingDraft; initialContact: ContactDraft; suggestions: string[] }) {
   const services = useMemo(() => createProfileServices(), []), listId = useId(), skillId = useId(), fileInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(initial), [skill, setSkill] = useState("");
+  // Phone, LinkedIn and GitHub are required here; the server action checks them again and saves them on the profile.
+  const [contact, setContact] = useState(initialContact), [contactErrors, setContactErrors] = useState<Partial<ContactDraft>>({});
   const [step, setStep] = useState(0), [pageError, setPageError] = useState("");
   const [resume, setResume] = useState<ResumeMetadata | null>(null), [reusable, setReusable] = useState(false), [reading, setReading] = useState(false), [note, setNote] = useState("");
   const lifetime = useRef<AbortController | null>(null);
@@ -52,6 +55,10 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
       const keys = current === "studies" ? ["full_name", "degree_level", "university", "field_of_study", "graduation_year", "location"] : ["skills"];
       if (keys.some(key => errors[key as keyof OnboardingDraft])) { setPageError("Complete the required fields to continue."); return; }
     }
+    if (current === "contact") {
+      const errors = validateContact(contact); setContactErrors(errors);
+      if (Object.keys(errors).length) { setPageError("Complete the required fields to continue."); return; }
+    }
     if (reviewSections.includes(current as ReviewSection)) {
       const errors = sectionErrors(current as ReviewSection); setEntryErrors(errors);
       if (Object.keys(errors).length) { setPageError("Correct the highlighted entries or deselect them to continue."); return; }
@@ -60,8 +67,12 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
   }
   const [state, action, pending] = useActionState(async (previous: ActionState, form: FormData) => {
     const signal = lifetime.current?.signal;
-    const required = validateSignupOnboarding(draft);
-    if (Object.keys(required).length) { setStep(required.skills && Object.keys(required).length === 1 ? 2 : 1); return { error: "Complete studies and add at least one skill before continuing.", fields: required }; }
+    const required = validateSignupOnboarding(draft), missingContact = validateContact(contact);
+    if (Object.keys(required).length || Object.keys(missingContact).length) {
+      setContactErrors(missingContact);
+      setStep(steps.indexOf(Object.keys(required).some(key => key !== "skills") ? "studies" : Object.keys(missingContact).length ? "contact" : "skills"));
+      return { error: "Complete studies, contact details and at least one skill before continuing.", fields: { ...required, ...missingContact } };
+    }
     const invalid = sectionErrors(); setEntryErrors(invalid);
     if (Object.keys(invalid).length) return { error: "Correct the highlighted entries or deselect them before continuing." };
     if (parsed && signal) {
@@ -88,7 +99,10 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
         savedManual.current.add(entry.key);
       } catch { return { error: `We couldn't save ${sectionLabels[entry.section].toLowerCase()}. Please try again.` }; }
     }
-    return finishOnboarding(previous, form);
+    const result = await finishOnboarding(previous, form);
+    // The API refused a phone number or link: show it next to the field, on its step.
+    if (result.fields && contactFields.some(field => result.fields?.[field])) { setContactErrors(result.fields); setStep(steps.indexOf("contact")); }
+    return result;
   }, {} as ActionState);
   const updateEntry = (key: string, change: Partial<OnboardingEntry> | ((entry: OnboardingEntry) => OnboardingEntry)) =>
     setEntries(list => list.map(entry => entry.key !== key ? entry : typeof change === "function" ? change(entry) : { ...entry, ...change }));
@@ -132,10 +146,10 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
       <ol className="mt-8 space-y-1 border-l border-line">{steps.map((key, index) => <li key={key} className={`-ml-px border-l-2 py-2 pl-4 text-sm ${index === step ? "border-primary font-semibold text-foreground" : index < step ? "border-accent text-accent" : "border-transparent text-muted"}`}>{titles[key]}</li>)}</ol>
     </div></aside>
     <section className="rounded-panel border border-border bg-card p-5 sm:p-9 lg:p-10">
-    <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-accent">Step {step + 1} of {steps.length}</p><p className="text-xs text-muted">{current === "cv" ? "Recommended" : current === "studies" || current === "skills" ? "Required" : "Optional"}</p></div>
+    <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-accent">Step {step + 1} of {steps.length}</p><p className="text-xs text-muted">{current === "cv" ? "Recommended" : current === "studies" || current === "contact" || current === "skills" ? "Required" : "Optional"}</p></div>
     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-elevated" aria-hidden="true"><div className="h-full bg-primary" style={{ width: `${(step + 1) / steps.length * 100}%` }} /></div>
     <h1 className="mt-8 text-3xl font-semibold tracking-tight sm:text-4xl">{titles[current]}</h1>
-    <p className="mt-3 max-w-xl text-sm leading-6 text-muted">{current === "cv" ? "Upload your standard CV and we'll prepare the next steps for you. You'll review every detail before it is saved." : current === "studies" || current === "skills" ? "These details help us find jobs that fit your background." : "Add or review details for your profile. You can skip this section."}</p>
+    <p className="mt-3 max-w-xl text-sm leading-6 text-muted">{current === "cv" ? "Upload your standard CV and we'll prepare the next steps for you. You'll review every detail before it is saved." : current === "contact" ? "Your phone and profile links, ready for every application." : current === "studies" || current === "skills" ? "These details help us find jobs that fit your background." : "Add or review details for your profile. You can skip this section."}</p>
     {current === "cv" && <div className="mt-7 rounded-control border border-border bg-background/60 p-5">
       <p className="mb-4 text-sm font-medium text-foreground">Start with a PDF</p><div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <input ref={fileInput} type="file" accept=".pdf,application/pdf" aria-label="CV PDF" className="sr-only" onChange={event => { const file = event.target.files?.[0] ?? null; event.target.value = ""; void readCv(file); }} />
@@ -148,12 +162,19 @@ export function QuickOnboarding({ initial, suggestions }: { initial: OnboardingD
       <input type="hidden" name="field_of_study" value={draft.field_of_study} /><input type="hidden" name="graduation_year" value={draft.graduation_year} />
       <input type="hidden" name="location" value={draft.location} />
       <input type="hidden" name="skills" value={JSON.stringify(draft.skills)} />
+      {contactFields.map(field => <input key={field} type="hidden" name={field} value={contact[field]} />)}
       {/* Prefilled from the CV, else the account name; required, and editable later in Profile. */}
       {current === "studies" && <><Input label="Full name" value={draft.full_name} required maxLength={255} autoComplete="name" error={state.fields?.full_name} onChange={event => setDraft({ ...draft, full_name: event.target.value })} />
       <fieldset><legend className="metadata-text mb-2 font-medium">Degree</legend><div className="flex flex-wrap gap-3">{([["bachelor", "Bachelor's"], ["master", "Master's"]] as const).map(([value, label]) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-4 text-sm ${draft.degree_level === value ? "border-accent bg-primary/15" : "border-border"}`}><input type="radio" value={value} checked={draft.degree_level === value} onChange={() => setDraft({ ...draft, degree_level: value })} className="accent-primary" />{label}</label>)}</div>{state.fields?.degree_level && <p role="alert" className="mt-2 text-sm">{state.fields.degree_level}</p>}</fieldset>
       <div className="grid grid-cols-2 gap-3 sm:gap-4">{textFields.map(([key, label]) => key === "graduation_year"
         ? <GraduationYearSelect key={key} label={label} value={draft[key]} required error={state.fields?.[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
         : <Input key={key} wrapperClassName={key === "university" || key === "field_of_study" ? "col-span-2 sm:col-span-1" : undefined} label={label} value={draft[key]} required={key !== "location"} maxLength={255} error={state.fields?.[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} {...(key === "location" ? { autoComplete: "address-level2" } : { autoComplete: "off" })} />)}</div></>}
+      {current === "contact" && <div className="grid gap-4 sm:grid-cols-2">
+        <p className="text-sm leading-6 text-muted sm:col-span-2">We use these to fill in application forms for you. Phone, LinkedIn and GitHub are required (marked *).</p>
+        {contactFields.map(field => { const required = requiredContactFields.includes(field); return <Input key={field} label={contactLabels[field]} hint={contactHints[field]} value={contact[field]} required={required} requiredMark={required} maxLength={255}
+          type={field === "phone" ? "tel" : "text"} autoComplete={field === "phone" ? "tel" : field === "website_url" ? "url" : "off"} inputMode={field === "phone" ? "tel" : "url"} spellCheck={false}
+          error={contactErrors[field]} onChange={event => { setContact({ ...contact, [field]: event.target.value }); setContactErrors(errors => ({ ...errors, [field]: undefined })); }} />; })}
+      </div>}
       {current === "skills" && <div className="min-w-0 space-y-1.5">
         <label htmlFor={skillId} className="metadata-text block font-medium">Skills</label>
         <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-control border border-border bg-background/60 px-2 py-1.5 focus-within:border-focus">

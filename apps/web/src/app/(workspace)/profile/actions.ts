@@ -5,14 +5,23 @@ import { getAccountState } from "@/lib/auth/account";
 import { ApiError } from "@/lib/api/client";
 import { isProfile } from "@/lib/api/types";
 import { validateProfilePatch, type ProfileSaveResult } from "@/lib/profile-edit";
+import { contactFieldErrors, isContactField, validateContactPatch } from "@/lib/profile-contact";
 
+/** Profile fields and the contact fields (phone and links) in one PATCH; nothing is written to account metadata. */
 export async function saveProfile(changes: unknown): Promise<ProfileSaveResult> {
-  const validated = validateProfilePatch(changes);
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) return { error: "The profile changes could not be read. Reload the page and try again." };
+  const entries = Object.entries(changes);
+  const validated = validateProfilePatch(Object.fromEntries(entries.filter(([key]) => !isContactField(key))));
   if (!validated.patch) return validated;
+  const contact = validateContactPatch(Object.fromEntries(entries.filter(([key]) => isContactField(key))));
+  if (contact.fields) return { error: "Review the highlighted fields and try again.", fields: contact.fields };
   const account = await getAccountState();
   if (account.kind === "guest" || account.kind === "not-configured") return { error: "Your session has ended. Sign in again, then retry your changes." };
   if (account.kind !== "ready") return { error: "We could not load your saved profile. Check your connection and try Save again. Your edits are still here." };
-  const patch = Object.fromEntries(Object.entries(validated.patch).filter(([key, value]) => value !== account.profile[key as keyof typeof validated.patch]));
+  const saved = account.profile as unknown as Record<string, unknown>;
+  // A cleared contact field is sent as "", which the API stores as null: nothing to send when it is already empty.
+  const patch = Object.fromEntries(Object.entries({ ...validated.patch, ...contact.patch })
+    .filter(([key, value]) => value !== saved[key] && !(isContactField(key) && value === "" && !saved[key])));
   if (!Object.keys(patch).length) {
     // Reconciliation can confirm a write from another tab or an earlier unconfirmed response.
     revalidatePath("/profile"); revalidatePath("/jobs");
@@ -24,6 +33,8 @@ export async function saveProfile(changes: unknown): Promise<ProfileSaveResult> 
     if (!isProfile(persisted) || persisted.user_id !== account.user.id || persisted.id !== account.profile.id) throw new ApiError(502, "invalid_profile");
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 0;
+    const fields = contactFieldErrors(error instanceof ApiError ? error.fields : []);
+    if (status === 422 && Object.keys(fields).length) return { error: "Review the highlighted fields and try again. Your edits are still here.", fields };
     return { error: status === 401 ? "Your session could not be verified. Sign in again before retrying. Your edits are still here."
       : status === 403 ? "This account cannot update the profile. Sign in with the correct account before retrying."
       : status === 422 ? "Some changes were not accepted. Check the field lengths, degree level and graduation year, then try Save again."

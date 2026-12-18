@@ -48,6 +48,7 @@ const detailView = await load("../src/components/jobs/opportunity-detail-view.ts
   "@/components/jobs/eligibility-badge": { EligibilityBadge: "EligibilityBadge" },
   "@/components/jobs/match-score": { MatchScore: "MatchScore" },
   "@/components/jobs/tailoring-entry-point": { TailoringEntryPoint: "TailoringEntryPoint" },
+  "@/components/jobs/extension-autofill": { ExtensionAutofill: "ExtensionAutofill" },
   "@/components/applications/application-controls": { ApplicationControls: "ApplicationControls" },
   "@/components/ui/badge": { Badge: "Badge" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/flag": { Flag: "Flag", PlaceIcon: "PlaceIcon" }, "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "@/components/ui/button": { Button: "Button" },
   "@/lib/company-logo": await load("../src/lib/company-logo.ts"), "@/lib/company-slug": await load("../src/lib/company-slug.ts"), "@/lib/organization-logo": { organizationLogo: () => null }, "@/lib/match-reasons": await load("../src/lib/match-reasons.ts"), "@/lib/opportunities": { NO_DEADLINE_LABEL: "No deadline stated", opportunityTypeLabel: (type) => type, hiringAllYearLabel: (await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) })).hiringAllYearLabel },
@@ -72,7 +73,8 @@ async function fixture(request, user) {
   });
   const { JobsListing } = await load(jobs + "jobs-listing.tsx", {
     "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/lib/auth/account": account, "@/lib/account-name": await load("../src/lib/account-name.ts"),
-    "@/lib/catalog-locations": { getCatalogLocations: async (type) => globalThis.__catalogLocations?.(type) ?? [] },
+    "@/lib/api/catalog": { getPublicCounts: async () => { globalThis.__countsCalls = (globalThis.__countsCalls ?? 0) + 1; return globalThis.__catalogCounts ?? { types: { internship: 81 }, countries: { DE: 51, NL: 30 }, remote: 0 }; } },
+    "@/lib/explore-filters": await load("../src/lib/explore-filters.ts", { "./landing-map": await load("../src/lib/landing-map.ts"), "./opportunities": await load("../src/lib/opportunities.ts", { "./location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }) }) }),
     "@/components/workspace/recommended-feed": { RecommendedFeed: "JobsList" },
     "@/components/profile/relocation-toggle": { RelocationToggle: "RelocationToggle" },
     "@/components/navigation/account-avatar": { ProfileAvatarLink: "ProfileAvatarLink" },
@@ -171,7 +173,7 @@ async function searchFixture(initial) {
     "react/jsx-runtime": runtime, "next/navigation": { useRouter: () => ({ push: (url) => history.push(url) }) },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/icon": { Icon: "Icon" }, "@/components/ui/drawer": { Drawer: "Drawer" },
     "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }),
-    "@/components/ui/select": { Select: "Select" }, "./location-combobox": { LocationCombobox: "LocationCombobox" },
+    "@/components/ui/select": { Select: "Select" }, "@/components/ui/flag": { Flag: "Flag" },
     "@/components/ui/search-bar": await load("../src/components/ui/search-bar.tsx", { "react/jsx-runtime": runtime, "@/components/ui/icon": { Icon: "Icon" } }),
   });
   function render(props = initial) {
@@ -189,11 +191,11 @@ const change = (value) => ({ target: { value } });
 
 test("every drawer filter reaches the URL and the API; unknown parameters are ignored", async () => {
   const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : { items: [], page_size: 12, total: 0 });
-  const live = { location: "Berlin", degree_level: "master", study_year: "1" };
+  const live = { country: "DE", degree_level: "master", study_year: "1" };
   const extra = { work_model: "remote", schedule: "part_time", field: "data", posted_within: "7", no_experience: "true" };
   const page = await app.visit({ q: "python", ...live, ...extra, posted_after: "2026-11-01", industry_id: "unknown", work_model_legacy: "x" });
   const search = page.find((node) => node.type === "JobsSearch").props;
-  assert.deepEqual(search.applied, { ...live, ...extra, include_ineligible: "" });
+  assert.deepEqual(search.applied, { ...live, location: "", ...extra, include_ineligible: "" });
   const request = queryOf(app.calls.find(([path]) => path.includes("opportunities/recommended?"))[0]);
   assert.deepEqual(request, { ...live, ...extra, opportunity_type: "internship", is_active: "true", page: "1", page_size: "12", search: "python" });
   // Sorting travels the same way, and the selector keeps the other parameters.
@@ -207,9 +209,9 @@ test("every drawer filter reaches the URL and the API; unknown parameters are ig
   // Invalid values never reach the API.
   const bad = await app.visit({ work_model: "office", schedule: "weekends", field: "law", posted_within: "2", no_experience: "yes" });
   assert.deepEqual(bad.find((node) => node.type === "JobsSearch").props.applied,
-    { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" });
+    { country: "", location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" });
 
-  const box = await searchFixture({ ...search, applied: { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" } });
+  const box = await searchFixture({ ...search, applied: { country: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" } });
   const trigger = () => box.render().find((node) => node.props["aria-haspopup"] === "dialog");
   trigger().props.onClick();
   const drawer = () => box.render().find((node) => node.type === "Drawer").props.children;
@@ -248,7 +250,7 @@ test("not-eligible roles are a Filters checkbox, not a link beside Sort by; old 
 });
 
 test("the eligibility checkbox applies with the search, filters and sort, shows as a removable chip and clears with the rest", async () => {
-  const none = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
+  const none = { country: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
   const box = await searchFixture({ search: "python", sort: "recent", applied: { ...none, work_model: "remote" } });
   const trigger = () => box.render().find((node) => node.props["aria-haspopup"] === "dialog");
   const drawer = () => box.render().find((node) => node.type === "Drawer");
@@ -284,7 +286,7 @@ test("the eligibility checkbox applies with the search, filters and sort, shows 
 
 
 test("suggestions are case-insensitive, prioritize prefixes, and only search on selection or submit", async () => {
-  const applied = { location: "Berlin", degree_level: "master", study_year: "1" };
+  const applied = { country: "DE", degree_level: "master", study_year: "1" };
   const box = await searchFixture({ search: "", applied });
   const options = () => box.render().filter((node) => node.props.role === "option");
   box.input().onChange(change("SOFT"));
@@ -317,29 +319,29 @@ test("suggestions are case-insensitive, prioritize prefixes, and only search on 
 });
 
 test("drawer drafts are discarded on close and academic selections submit distinct A7 pairs", async () => {
-  const applied = { location: "Berlin", degree_level: "bachelor", study_year: "1" };
+  const applied = { country: "DE", degree_level: "bachelor", study_year: "1" };
   const box = await searchFixture({ search: "python", applied });
   const trigger = () => box.render().find((node) => node.props["aria-haspopup"] === "dialog");
   const drawer = () => box.render().find((node) => node.type === "Drawer").props;
-  const field = (type) => nodes(drawer().children).find((node) => node.type === type);
+  const select = (label) => nodes(drawer().children).find((node) => node.type === "Select" && node.props.label === label);
   assert.ok(trigger().props.children.flat().includes(" (2)"));
   trigger().props.onClick();
   assert.equal(drawer().size, "skills");
   assert.equal(drawer().open, true);
-  const study = field("Select");
+  const study = select("Study year");
   assert.deepEqual(nodes(study).filter((node) => node.type === "option").slice(1, 7).map((node) => node.props.children), [
     "Undergraduate first year", "Undergraduate second year", "Undergraduate third year", "Undergraduate fourth year", "Master’s first year", "Master’s second year",
   ]);
-  field("LocationCombobox").props.onChange("Paris");
-  field("Select").props.onChange(change("master:1"));
+  select("Country").props.onChange(change("NL"));
+  select("Study year").props.onChange(change("master:1"));
   assert.deepEqual(box.history, []);
   drawer().onClose();
   trigger().props.onClick();
-  assert.equal(field("LocationCombobox").props.value, "Berlin");
-  assert.equal(field("Select").props.value, "bachelor:1");
+  assert.equal(select("Country").props.value, "DE");
+  assert.equal(select("Study year").props.value, "bachelor:1");
   drawer().children.props.onSubmit(submit);
   trigger().props.onClick();
-  field("Select").props.onChange(change("master:1"));
+  select("Study year").props.onChange(change("master:1"));
   drawer().children.props.onSubmit(submit);
 
   const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : { items: [], page_size: 12, total: 0 });
@@ -347,26 +349,27 @@ test("drawer drafts are discarded on close and academic selections submit distin
     await app.visit(queryOf(box.history[index]));
     assert.deepEqual(queryOf(app.calls.filter(([path]) => path.includes("opportunities/recommended?")).at(-1)[0]), {
       opportunity_type: "internship", is_active: "true", page: "1", page_size: "12",
-      search: "python", location: "Berlin", degree_level: degree, study_year: "1",
+      search: "python", country: "DE", degree_level: degree, study_year: "1",
     });
   }
   trigger().props.onClick();
   nodes(drawer().footer).find((node) => node.props.children === "Clear filters").props.onClick();
   assert.equal(box.history.length, 2);
-  assert.equal(field("Select").props.value, ":");
+  assert.equal(select("Study year").props.value, ":");
+  assert.equal(select("Country").props.value, "");
   drawer().children.props.onSubmit(submit);
   assert.deepEqual(queryOf(box.history.at(-1)), { q: "python" });
 });
 
 test("removing an applied filter keeps the keyword and other filters and resets pagination", async () => {
-  const applied = { location: "Berlin", degree_level: "master", study_year: "1" };
+  const applied = { country: "DE", degree_level: "master", study_year: "1" };
   const box = await searchFixture({ search: "quant", applied, navigationKey: "/jobs?q=quant&page=3" });
   const click = (label) => box.render().find((node) => node.props["aria-label"]?.startsWith(label)).props.onClick();
-  click("Remove location filter");
+  click("Remove country filter");
   click("Remove education filter");
   assert.deepEqual(box.history.map(queryOf), [
     { q: "quant", degree_level: "master", study_year: "1" },
-    { q: "quant", location: "Berlin" },
+    { q: "quant", country: "DE" },
   ]);
   const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : { items: [], page_size: 12, total: 0 });
   await app.visit(queryOf(box.history[0]));
@@ -387,7 +390,8 @@ test("Jobs links preserve q/page across views and Recommended ignores legacy typ
     return { items: [{ opportunity, match: { score: 42 }, eligibility: { status: "unknown", reasons: [] } }], page_size: 12, total: 36 };
   });
   const search = "  C++ & Python  ";
-  const filters = { location: "Berlin & Paris", degree_level: "bachelor", study_year: "2" };
+  // `location` is the legacy free-text filter: still read from old links and sent to the API, never shown.
+  const filters = { country: "NL", location: "Berlin & Paris", degree_level: "bachelor", study_year: "2" };
   const recommended = await app.visit({ q: search, page: "2", type: ["job", "hackathon"], ...filters });
   assert.deepEqual(queryOf(app.calls.find(([path]) => path.includes("opportunities/recommended?"))[0]), {
     opportunity_type: "internship", is_active: "true", page: "2", page_size: "12", search: "C++ & Python", ...filters,
@@ -404,7 +408,7 @@ test("Jobs links preserve q/page across views and Recommended ignores legacy typ
     opportunity_type: "internship", is_active: "true", page: "3", page_size: "12", search: "C++ & Python", ...filters,
   });
   const discovery = recommended.find((node) => node.type === "JobsSearch").props;
-  assert.deepEqual(discovery.applied, { ...filters, work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" });
+  assert.deepEqual(discovery.applied, { country: "NL", location: "Berlin & Paris", degree_level: "bachelor", study_year: "2", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" }, "the older location travels with the Filters next to the country");
   assert.equal(discovery.search, search);
   app.calls.length = 0;
   const savedQuery = queryOf(tab(recommended, "Saved").props.href);
@@ -1626,4 +1630,174 @@ test("inactive is authoritative and deadline dates do not imply expiry or a time
     job = { ...job, url };
     assert.ok(!(await page()).some((node) => node.type === "a"));
   }
+});
+
+test("Filters has a Country select from /opportunities/counts; the chip shows the flag; old location links still work and are kept", async () => {
+  const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : path.includes("saved-searches") ? { items: [] } : { items: [], page_size: 12, total: 0 });
+  globalThis.__countsCalls = 0;
+  globalThis.__catalogCounts = { types: { internship: 90 }, countries: { NL: 30, DE: 51, AT: 0, GB: 9 }, remote: 3 };
+  const page = await app.visit({ country: "de", q: "python" });
+  const search = page.find((node) => node.type === "JobsSearch").props;
+  assert.equal(globalThis.__countsCalls, 1, "one public counts read");
+  assert.deepEqual(search.countries, [{ code: "DE", total: 51, name: "Germany" }, { code: "NL", total: 30, name: "Netherlands" }, { code: "GB", total: 9, name: "United Kingdom" }],
+    "English names A–Z, with their postings; countries without any are left out");
+  assert.equal(search.applied.country, "DE", "the code is read case-insensitively");
+  assert.equal(queryOf(app.calls.find(([path]) => path.includes("recommended?"))[0]).country, "DE", "country=<ISO code> reaches the API");
+  assert.equal(page.find((node) => node.type === "SavedSearches").props.savable, false, "a country cannot be saved with a search yet");
+  const legacy = await app.visit({ location: "Berlin" });
+  assert.equal(queryOf(app.calls.filter(([path]) => path.includes("recommended?")).at(-1)[0]).location, "Berlin", "older links keep filtering");
+  assert.equal(legacy.find((node) => node.type === "JobsSearch").props.applied.location, "Berlin", "and the Filters keep it");
+  assert.equal(legacy.find((node) => node.type === "SavedSearches").props.savable, true);
+  const elsewhere = await app.visit({ view: "saved" });
+  assert.ok(!elsewhere.some((node) => node.type === "JobsSearch"));
+  assert.equal(globalThis.__countsCalls, 2, "Saved and Applied do not read the counts");
+  delete globalThis.__catalogCounts;
+
+  const none = { country: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
+  const box = await searchFixture({ search: "python", sort: "deadline", applied: { ...none, country: "DE" }, countries: search.countries });
+  const chip = box.render().find((node) => node.props["aria-label"] === "Remove country filter: Germany");
+  assert.equal(nodes(chip).find((node) => node.type === "Flag").props.code, "DE", "the chip shows the country's flag");
+  assert.ok(nodes(chip).some((node) => node.props.children === "Germany"));
+  assert.ok(nodes(chip).some((node) => node.props.children === "×" && node.props["aria-hidden"] === "true"));
+  box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
+  const drawer = () => box.render().find((node) => node.type === "Drawer").props;
+  const country = nodes(drawer().children).find((node) => node.type === "Select" && node.props.label === "Country");
+  assert.equal(nodes(drawer().children).find((node) => node.type === "Select").props.label, "Country", "the first field, where Location was");
+  assert.equal(country.props.value, "DE");
+  const options = nodes(country).filter((node) => node.type === "option");
+  assert.deepEqual(options.map((node) => [node.props.value, [node.props.children].flat().join("")]), [["", "Any country"], ["DE", "Germany (51)"], ["NL", "Netherlands (30)"], ["GB", "United Kingdom (9)"]]);
+  assert.ok(!nodes(country).some((node) => node.type === "Flag" || node.type === "img"), "no images inside the select");
+  assert.ok(!box.render().some((node) => node.props.role === "combobox" && node.props.id !== box.input().id), "no location combobox");
+  country.props.onChange(change("NL"));
+  drawer().children.props.onSubmit(submit);
+  assert.deepEqual(queryOf(box.history.at(-1)), { q: "python", country: "NL", sort: "deadline" });
+  chip.props.onClick();
+  assert.deepEqual(queryOf(box.history.at(-1)), { q: "python", sort: "deadline" }, "× removes only the country");
+});
+
+/** Regression (PR #247 review): an older `location=` survives every refinement of a restored search. */
+async function legacyLocation(query) {
+  const app = await fixture((path) => path.endsWith("/applications") ? { items: [] } : path.includes("saved-searches") ? { items: [] } : { items: [], page_size: 12, total: 0 });
+  const request = () => queryOf(app.calls.filter(([path]) => path.includes("recommended?")).at(-1)[0]);
+  const page = await app.visit(query);
+  const props = page.find((node) => node.type === "JobsSearch").props;
+  const box = await searchFixture({ ...props, countries: [{ code: "DE", total: 51, name: "Germany" }] });
+  const drawer = () => box.render().find((node) => node.type === "Drawer").props.children;
+  const chip = (label) => box.render().find((node) => node.props["aria-label"] === label);
+  /** Follows the URL the component pushed, as the router would, and returns the next page and API request. */
+  const follow = async () => { const next = await app.visit(queryOf(box.history.at(-1))); return { url: queryOf(box.history.at(-1)), request: request(), page: next }; };
+  return { app, page, props, box, drawer, chip, follow, request };
+}
+
+test("regression: a restored location=Berlin is kept when the keyword changes", async () => {
+  const { props, box, follow, request } = await legacyLocation({ q: "python", location: "Berlin" });
+  assert.equal(request().location, "Berlin", "the first request already filters");
+  assert.equal(props.applied.location, "Berlin");
+  box.input().onChange(change("data"));
+  box.render().find((node) => node.type === "form" && node.props.action === "/jobs").props.onSubmit(submit);
+  const next = await follow();
+  assert.deepEqual(next.url, { q: "data", location: "Berlin" }, "the next URL keeps the location");
+  assert.equal(next.request.location, "Berlin", "and so does the next API request");
+  assert.equal(next.request.search, "data");
+  // A suggestion click navigates the same way.
+  const again = await legacyLocation({ q: "python", location: "Berlin" });
+  again.box.input().onChange(change("cyber"));
+  again.box.render().find((node) => node.props.role === "option").props.onClick();
+  assert.equal(queryOf(again.box.history.at(-1)).location, "Berlin");
+});
+
+test("regression: applying another drawer filter, or changing the country, keeps the restored location", async () => {
+  const { box, drawer, follow } = await legacyLocation({ q: "python", location: "Berlin", sort: "recent" });
+  box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
+  nodes(drawer()).find((node) => node.type === "input" && node.props.name === "work_model" && node.props.value === "remote").props.onChange();
+  drawer().props.onSubmit(submit);
+  const next = await follow();
+  assert.deepEqual(next.url, { q: "python", location: "Berlin", work_model: "remote", sort: "recent" });
+  assert.equal(next.request.location, "Berlin");
+  assert.equal(next.request.work_model, "remote");
+  // The sort selector and the list links are built on the server from the same state.
+  assert.equal(new URLSearchParams(next.page.find((node) => node.type === "SortSelect").props.params).get("location"), "Berlin");
+  assert.equal(queryOf(tab(next.page, "Saved").props.href).location, "Berlin");
+
+  const country = await legacyLocation({ q: "python", location: "Berlin" });
+  country.box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
+  nodes(country.drawer()).find((node) => node.type === "Select" && node.props.label === "Country").props.onChange(change("DE"));
+  country.drawer().props.onSubmit(submit);
+  const both = await country.follow();
+  assert.deepEqual(both.url, { q: "python", country: "DE", location: "Berlin" }, "country plus location keeps both");
+  assert.equal(both.request.country, "DE");
+  assert.equal(both.request.location, "Berlin");
+  assert.equal(both.page.find((node) => node.type === "JobsSearch").props.applied.location, "Berlin");
+  assert.equal(both.page.find((node) => node.type === "SavedSearches").props.savable, false, "Save this search stays hidden while a country is applied");
+  assert.equal(both.page.find((node) => node.type === "SavedSearches").props.current.location, "Berlin");
+});
+
+test("regression: the location is a counted, removable chip; removing it keeps q, the sort and the other filters", async () => {
+  const { box, chip, follow } = await legacyLocation({ q: "python", location: "Berlin", country: "DE", work_model: "remote", sort: "deadline" });
+  const trigger = box.render().find((node) => node.props["aria-haspopup"] === "dialog");
+  assert.ok(trigger.props.children.flat().includes(" (3)"), "country, location and work model are counted");
+  const location = chip("Remove location Berlin");
+  assert.equal(location.type, "Button");
+  assert.equal(location.props.variant, "secondary", "the same style as the other chips");
+  assert.equal(chip("Remove filter: Remote").props.variant, "secondary");
+  const words = (tree) => [tree.props.children].flat(Infinity).map((part) => typeof part === "string" ? part : part?.props ? words(part) : "").join("");
+  assert.equal(words(location), "Location: Berlin×");
+  assert.ok(nodes(location).some((node) => node.props.children === "×" && node.props["aria-hidden"] === "true"));
+  location.props.onClick();
+  const next = await follow();
+  assert.deepEqual(next.url, { q: "python", country: "DE", work_model: "remote", sort: "deadline" });
+  assert.equal(next.request.location, undefined, "removed only on purpose");
+  assert.equal(next.page.find((node) => node.type === "JobsSearch").props.applied.location, "");
+  // Clear filters drops it with the rest; the keyword and the sort stay.
+  const cleared = await legacyLocation({ q: "python", location: "Berlin", work_model: "remote", sort: "deadline" });
+  cleared.box.render().find((node) => node.type === "Button" && node.props.variant === "ghost" && node.props.children === "Clear filters").props.onClick();
+  assert.deepEqual(queryOf(cleared.box.history.at(-1)), { q: "python", sort: "deadline" });
+  // No location: no chip and nothing counted.
+  const plain = await legacyLocation({ q: "python" });
+  assert.equal(plain.box.render().find((node) => /^Remove location/.test(node.props["aria-label"] ?? "")), undefined);
+  assert.ok(!plain.box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.children.flat().some((part) => /\(\d+\)/.test(String(part))));
+});
+
+test("regression: the location is trimmed, capped at 255 characters, shown as text and never offered as an input", async () => {
+  const markup = "<img src=x onerror=alert(1)>";
+  const long = "  " + markup + "x".repeat(400) + "  ";
+  const { props, box, chip, request } = await legacyLocation({ q: "python", location: long });
+  const expected = long.slice(0, 255).trim();
+  assert.equal(props.applied.location, expected);
+  assert.equal(request().location, expected);
+  const location = chip("Remove location " + expected);
+  assert.ok(nodes(location).every((node) => !("dangerouslySetInnerHTML" in node.props)), "plain text children, escaped by React");
+  assert.ok(nodes(location).some((node) => node.type === "span" && [node.props.children].flat().includes(expected)));
+  box.render().find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
+  const fields = nodes(box.render().find((node) => node.type === "Drawer").props.children);
+  assert.ok(!fields.some((node) => /location/i.test(String(node.props.label ?? "")) || node.props.name === "location"), "no free-text location input");
+  const blank = await legacyLocation({ q: "python", location: "   " });
+  assert.equal(blank.props.applied.location, "");
+  assert.equal(blank.request().location, undefined);
+  const source = await readFile(new URL("../src/components/jobs/jobs-search.tsx", import.meta.url), "utf8");
+  assert.ok(!source.includes("dangerouslySetInnerHTML"));
+});
+
+test("regression: saving a search while a restored location is active stores the location, and it round-trips", async () => {
+  const { page } = await legacyLocation({ q: "python", location: "Berlin", degree_level: "master", study_year: "2" });
+  const saved = page.find((node) => node.type === "SavedSearches").props;
+  assert.equal(saved.savable, true);
+  assert.deepEqual(saved.current, { search: "python", location: "Berlin", degree: "master", year: "2" });
+  const client = await load("../src/lib/api/client.ts");
+  const lib = await load("../src/lib/saved-searches.ts", { "./api/client": client });
+  const { SavedSearches } = await load("../src/components/jobs/saved-searches.tsx", {
+    "react/jsx-runtime": runtime, "next/link": { default: "Link" }, "@/components/ui/icon": { Icon: "Icon" }, "@/lib/saved-searches": lib,
+  });
+  const hidden = nodes(SavedSearches(saved)).filter((node) => node.type === "input" && node.props.type === "hidden");
+  const form = new FormData();
+  for (const { props } of hidden) form.set(props.name, props.value);
+  assert.equal(form.get("location"), "Berlin");
+  const calls = [];
+  await lib.changeSavedSearch({ request: async (path, init) => { calls.push({ path, ...init }); } }, form);
+  assert.deepEqual(calls, [{ path: "/api/v1/saved-searches", method: "POST",
+    body: { name: "python · Berlin · Master's · Year 2", search: "python", location: "Berlin", degree_level: "master", study_year: 2 } }]);
+  const reopened = queryOf(lib.searchHref({ id, name: "x", search: "python", location: "Berlin", degree_level: "master", study_year: 2, alert: false }));
+  const back = await legacyLocation(reopened);
+  assert.equal(back.request().location, "Berlin");
+  assert.deepEqual(back.page.find((node) => node.type === "SavedSearches").props.current, saved.current, "the old saved search round-trips unchanged");
 });

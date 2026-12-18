@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
-import type { ExploreFilters } from "@/lib/explore-filters";
+import { clearFiltersHref, type ExploreFilters } from "@/lib/explore-filters";
 
 /**
  * Mobile filters: a "Filters" button with the number of active filters (type and remote), opening a bottom
@@ -29,11 +29,12 @@ export function ExploreFilterSheet({ filters, activeCount }: { filters: ExploreF
         {filters.search && <input type="hidden" name="q" value={filters.search} />}
         {filters.type && <input type="hidden" name="type" value={filters.type} />}
         {filters.country && <input type="hidden" name="country" value={filters.country} />}
+        {filters.sort !== "recent" && <input type="hidden" name="sort" value={filters.sort} />}
         <label className="inline-flex min-h-11 items-center gap-3 text-sm text-foreground">
           <input type="checkbox" name="remote" value="1" defaultChecked={filters.remote} className="size-4 accent-primary" />Remote only
         </label>
         <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
-          <Link href="/explore" prefetch={false} onClick={() => setOpen(false)}
+          <Link href={clearFiltersHref(filters)} prefetch={false} onClick={() => setOpen(false)}
             className="inline-flex min-h-11 items-center rounded-control text-sm font-medium text-accent underline underline-offset-4">Clear all</Link>
           <Button type="submit">Show results</Button>
         </div>

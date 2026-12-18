@@ -1,8 +1,8 @@
 import "server-only";
 import { cache } from "react";
-import { getPublicCatalog } from "./api/catalog";
-import type { Opportunity, OpportunityPage } from "./api/types";
-import { companyLogoUrl, logoDomain } from "./company-logo";
+import { getPublicCatalog, getPublicOrganizations } from "./api/catalog";
+import type { Opportunity, OrganizationSummary } from "./api/types";
+import { companyLogoUrl } from "./company-logo";
 import { companyKey, companySlug } from "./company-slug";
 import type { FilterPill } from "./explore-filters";
 import { countryName } from "./landing-map";
@@ -10,38 +10,64 @@ import { postedLabel } from "./opportunities";
 import { organizationLogo } from "./organization-logo";
 
 /*
- * TEMPORARY front-end company directory. The API has no company list and no exact company filter, so
- * the public catalog is read page by page and grouped by organization here.
- * TODO(api): replace with a companies endpoint and an `organization` filter on /api/v1/opportunities
- * once the API offers them; then delete readCatalog and match postings on the server instead.
+ * The company directory and profiles, from the API: GET /opportunities/organizations lists every employer with
+ * active postings (one short request, not the catalog), and `organization=<name>` on /opportunities gives one
+ * employer's postings. Both go through the public API client, whose Data Cache keeps each response for
+ * PUBLIC_REVALIDATE_SECONDS (an hour), so egress does not grow with visits.
  */
 
 /** The API's MAX_PAGE_SIZE for /api/v1/opportunities. */
-export const COMPANY_CATALOG_PAGE_SIZE = 100;
-/** At most this many catalog pages (1,000 postings) are read per directory build. */
-export const MAX_COMPANY_CATALOG_PAGES = 10;
+export const COMPANY_POSTINGS_PAGE_SIZE = 100;
 
 export type Company = {
   key: string; slug: string; name: string;
-  /** A verified website domain (from the posting or the employer registry), or null: never guessed from the name. */
+  /** A verified website domain (from the API, or the employer registry), or null: never guessed from the name. */
   domain: string | null; logoUrl: string | null;
   roles: number; countries: string[]; cities: string[]; latestPostedAt: string | null;
-  /** This company's postings, newest first, as the catalog lists them. */
-  postings: Opportunity[];
 };
 
 /**
- * Every page of the active catalog, up to MAX_COMPANY_CATALOG_PAGES. Each request goes through the public
- * API client, whose Data Cache keeps it for PUBLIC_REVALIDATE_SECONDS (an hour), so egress does not grow
- * with visits. `truncated` is true when the catalog holds more postings than the cap reads.
+ * The API's employers as directory entries, sorted by open roles, then name. Slugs are as before: when two names
+ * give the same slug, the later company in that order gets "-2", "-3"… Names without a slug are left out.
  */
-export async function readCatalog(fetchPage: (page: number) => Promise<OpportunityPage> = (page) => getPublicCatalog({ page, pageSize: COMPANY_CATALOG_PAGE_SIZE })) {
+export function companiesFromOrganizations(organizations: readonly OrganizationSummary[]): Company[] {
+  const companies = organizations.flatMap((organization): Company[] => {
+    const name = organization.name.trim().replace(/\s+/g, " ");
+    const key = companyKey(name);
+    if (!key || !companySlug(name)) return [];
+    const verified = companyLogoUrl(organization.company_domain);
+    return [{ key, slug: companySlug(name), name, domain: verified ? organization.company_domain : null, logoUrl: verified ?? organizationLogo(name),
+      roles: organization.roles, countries: organization.countries, cities: organization.cities, latestPostedAt: organization.latest_posted_at }];
+  }).sort((a, b) => b.roles - a.roles || a.name.localeCompare(b.name, "en"));
+  const used = new Map<string, number>();
+  for (const company of companies) {
+    const n = (used.get(company.slug) ?? 0) + 1;
+    used.set(company.slug, n);
+    if (n > 1) company.slug = `${company.slug}-${n}`;
+  }
+  return companies;
+}
+
+/** The directory, built once per request (the page and its metadata share it). */
+export const getCompanyDirectory = cache(async () => ({ companies: companiesFromOrganizations(await getPublicOrganizations()) }));
+
+/** One company by slug, or null for an unknown slug. */
+export async function getCompany(slug: string) {
+  if (!/^[a-z0-9-]{1,90}$/.test(slug)) return null;
+  const { companies } = await getCompanyDirectory();
+  return companies.find((company) => company.slug === slug) ?? null;
+}
+
+/**
+ * Every open posting of one company, newest first: `organization=<name>` on /opportunities, 100 a page. The
+ * directory's `roles` says how many pages there are, so the pages after the first are read together.
+ */
+export async function getCompanyPostings(company: Pick<Company, "name" | "roles">, fetchPage = (page: number) => getPublicCatalog({ organization: company.name, page, pageSize: COMPANY_POSTINGS_PAGE_SIZE })) {
   const first = await fetchPage(1);
-  const pages = Math.min(MAX_COMPANY_CATALOG_PAGES, Math.max(1, Math.ceil(first.total / COMPANY_CATALOG_PAGE_SIZE)));
+  const pages = Math.max(1, Math.ceil(first.total / COMPANY_POSTINGS_PAGE_SIZE));
   const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => fetchPage(index + 2)));
   const seen = new Set<string>();
-  const items = [first, ...rest].flatMap((page) => page.items).filter((item) => !seen.has(item.id) && !!seen.add(item.id));
-  return { items, total: first.total, truncated: first.total > pages * COMPANY_CATALOG_PAGE_SIZE };
+  return [first, ...rest].flatMap((page) => page.items).filter((item) => !seen.has(item.id) && !!seen.add(item.id));
 }
 
 /** Values by how often they appear, most frequent first (ties keep first appearance); compared case-insensitively. */
@@ -58,50 +84,14 @@ function byFrequency(values: (string | null | undefined)[]) {
 
 const time = (value: string | null | undefined) => { const t = value ? Date.parse(value) : NaN; return Number.isNaN(t) ? -Infinity : t; };
 
-/**
- * Groups postings by organization (trim, whitespace and case-insensitive; postings without one are left out).
- * The name shown is the first spelling met, the newest. Sorted by open roles, then name. When two names give
- * the same slug, the later company gets "-2", "-3"…
- */
-export function groupCompanies(items: readonly Opportunity[]): Company[] {
-  const groups = new Map<string, Opportunity[]>();
-  for (const item of items) {
-    const key = companyKey(item.organization);
-    if (!key || !companySlug(item.organization)) continue;
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  }
-  const companies = [...groups].map(([key, postings]) => {
-    const name = postings[0].organization!.trim().replace(/\s+/g, " ");
-    const verified = postings.map((item) => companyLogoUrl(item.company_domain, item.source)).find(Boolean) ?? null;
-    const domain = verified ? logoDomain(verified.slice("/company-logos/".length)) : null;
-    const latest = postings.reduce<string | null>((best, item) => time(item.posted_at) > time(best) ? item.posted_at : best, null);
-    return { key, slug: companySlug(name), name, domain, logoUrl: verified ?? organizationLogo(name), roles: postings.length,
-      countries: byFrequency(postings.map((item) => item.country)), cities: byFrequency(postings.map((item) => item.city)), latestPostedAt: latest, postings };
-  }).sort((a, b) => b.roles - a.roles || a.name.localeCompare(b.name, "en"));
-  const used = new Map<string, number>();
-  for (const company of companies) {
-    const n = (used.get(company.slug) ?? 0) + 1;
-    used.set(company.slug, n);
-    if (n > 1) company.slug = `${company.slug}-${n}`;
-  }
-  return companies;
-}
-
-/** The grouped directory, built once per request (the page and its metadata share it). */
-export const getCompanyDirectory = cache(async () => {
-  const catalog = await readCatalog();
-  return { companies: groupCompanies(catalog.items), truncated: catalog.truncated };
-});
-
-/**
- * One company by slug, or null for an unknown slug. Its roles are the postings whose organization equals
- * the company's name (trim and case-insensitive), taken from the same catalog read.
- * TODO(api): fetch them with an `organization` filter on /api/v1/opportunities once the API has one.
- */
-export async function getCompany(slug: string) {
-  if (!/^[a-z0-9-]{1,90}$/.test(slug)) return null;
-  const { companies } = await getCompanyDirectory();
-  return companies.find((company) => company.slug === slug) ?? null;
+/** Open roles, countries, cities and latest posting of these postings (a signed-in student's own list of a company's roles). */
+export function companyFigures(postings: readonly Pick<Opportunity, "country" | "city" | "posted_at">[]): Pick<Company, "roles" | "countries" | "cities" | "latestPostedAt"> {
+  return {
+    roles: postings.length,
+    countries: byFrequency(postings.map((item) => item.country)),
+    cities: byFrequency(postings.map((item) => item.city)),
+    latestPostedAt: postings.reduce<string | null>((best, item) => time(item.posted_at) > time(best) ? item.posted_at : best, null),
+  };
 }
 
 export type CompanySort = "match" | "roles" | "name" | "recent";
