@@ -29,22 +29,6 @@ const opportunities = await load("../src/lib/opportunities.ts", { "./location": 
 const icon = { Icon: "Icon" };
 const flagModule = await load("../src/components/ui/flag.tsx", { "react/jsx-runtime": runtime, "next/image": { default: "Image", __esModule: true }, "./icon": icon, "@/lib/location": location });
 
-/** Postings shaped like the real catalog: native-language raw text, English city field, ISO country. */
-const catalog = [
-  { location: "Almelo, Overijssel, Nederland", city: "Almelo", country: "NL" },
-  { location: "Amsterdam, Netherlands", city: "Amsterdam", country: "NL" },
-  { location: "Amsterdam, North Holland, Netherlands", city: "Amsterdam", country: "NL" },
-  { location: "Den Haag, Zuid-Holland, Nederland", city: "The Hague", country: "NL" },
-  { location: "Den Haag, Zuid-Holland, Netherlands", city: "The Hague", country: "NL" },
-  { location: "Paris, FR", city: "Paris", country: "FR" },
-  { location: "Paris, France", city: "Paris", country: "FR" },
-  { location: "Frankfurt am Main", city: "Frankfurt am Main", country: "DE" },
-  { location: "Köln", city: "Cologne", country: "DE" },
-  { location: "Cologne, Germany", city: "Cologne", country: "DE" },
-  { location: "Cologne", city: "Cologne", country: "DE" },
-  { location: "Homeoffice, Remote", city: "Homeoffice", country: null, is_remote: true },
-];
-
 test("the location reads City, Country in English from the city and the ISO code, and the raw text otherwise", () => {
   const { locationLabel } = location;
   assert.equal(locationLabel({ location: "Almelo, Overijssel, Nederland", city: "Almelo", country: "NL" }), "Almelo, Netherlands");
@@ -133,8 +117,8 @@ test("every card and header that showed a pin shows PlaceIcon, with the flag of 
     assert.doesNotMatch(code, /<Icon name="location"/, file + " has no pin left beside the flag");
   }
   assert.equal((await source("../src/components/jobs/opportunity-card-content.tsx")).match(/<PlaceIcon /g).length, 2, "compact and regular cards");
-  for (const file of ["../src/components/landing/hero-map.tsx", "../src/app/(public)/explore/page.tsx", "../src/components/explore/explore-filter-sheet.tsx", "../src/components/ui/search-bar.tsx", "../src/components/jobs/location-combobox.tsx"]) {
-    assert.doesNotMatch(await source(file), /components\/ui\/flag|<Flag /, file + ": no flags on the map, in selects or in the combobox");
+  for (const file of ["../src/components/landing/hero-map.tsx", "../src/app/(public)/explore/page.tsx", "../src/components/explore/explore-filter-sheet.tsx", "../src/components/ui/search-bar.tsx", "../src/components/explore/explore-sort.tsx"]) {
+    assert.doesNotMatch(await source(file), /components\/ui\/flag|<Flag /, file + ": no flags on the map or in selects");
   }
 });
 
@@ -188,146 +172,15 @@ test("country pills carry their flag: Explore and Companies pills, and the landi
   assert.ok(!nodes(hero.find((node) => node.type === "HeroMap")).some((node) => node.type === flagModule.Flag), "no flags on the map");
 });
 
-test("location suggestions are real catalog places in English, each sending text the API's ILIKE filter matches", () => {
-  const suggestions = location.buildLocationSuggestions(catalog);
-  const find = (label) => suggestions.find((entry) => entry.label === label);
-  assert.deepEqual(find("The Hague, Netherlands"), { label: "The Hague, Netherlands", value: "Den Haag", kind: "city", n: 2, aliases: ["The Hague"] }, "the raw spelling is what matches");
-  assert.equal(find("Netherlands").value, "Netherlands");
-  assert.equal(find("Netherlands").n, 3, "postings whose raw location contains it, as the API counts");
-  assert.equal(find("France").value, "France", "never the code FR, which Frankfurt contains too");
-  assert.equal(find("Cologne, Germany").value, "Cologne");
-  assert.deepEqual(find("Cologne, Germany").aliases, ["Köln"]);
-  assert.ok(!suggestions.some((entry) => /homeoffice|remote/i.test(entry.label)), "remote and home office are not places");
-  for (const entry of suggestions) {
-    const matched = catalog.filter((item) => item.location?.toLowerCase().includes(entry.value.toLowerCase())).length;
-    assert.equal(entry.n, matched, entry.label + ": the count equals what location ILIKE '%value%' returns");
-    assert.ok(entry.n > 0);
+test("Jobs filters by country with a select of English names; the temporary location combobox and its catalog read are gone", async () => {
+  for (const file of ["../src/components/jobs/location-combobox.tsx", "../src/lib/catalog-locations.ts"]) {
+    await assert.rejects(source(file), { code: "ENOENT" }, file + " is deleted");
   }
-  const api = readFile(new URL("../../api/src/opportunity_api/api/opportunities.py", import.meta.url), "utf8");
-  return api.then((code) => assert.match(code, /Opportunity\.location\.ilike\(f"%\{location\}%"\)/, "the filter these values are built for"));
-});
-
-test("typing matches labels, values and native spellings; a chosen label is sent as its value", () => {
-  const suggestions = location.buildLocationSuggestions(catalog);
-  const labels = (typed) => location.matchLocationSuggestions(suggestions, typed).map(({ label }) => label);
-  assert.deepEqual(labels("neth").slice(0, 1), ["Netherlands"], "the country first");
-  assert.ok(labels("hague").includes("The Hague, Netherlands"));
-  assert.ok(labels("den h").includes("The Hague, Netherlands"), "the raw spelling");
-  assert.deepEqual(labels("köln"), ["Cologne, Germany"]);
-  assert.deepEqual(labels("koln"), ["Cologne, Germany"], "accent-insensitive");
-  assert.deepEqual(labels("zzz"), []);
-  assert.ok(labels("").every((label) => suggestions.find((entry) => entry.label === label).kind === "country"), "empty: the largest countries");
-  assert.ok(location.matchLocationSuggestions(Array.from({ length: 20 }, (_, i) => ({ label: "City " + i, value: "City " + i, kind: "city", n: 1, aliases: [] })), "city").length <= location.MAX_LOCATION_SUGGESTIONS);
-  assert.equal(location.locationValue(suggestions, "the hague, netherlands "), "Den Haag");
-  assert.equal(location.locationValue(suggestions, "Utrecht"), "Utrecht", "free text is sent as typed");
-  assert.equal(location.locationText(suggestions, "den haag"), "The Hague, Netherlands");
-  assert.equal(location.locationText(suggestions, "Utrecht"), "Utrecht");
-});
-
-function hooks() {
-  let slots = [], cursor = 0;
-  return {
-    react: { useId: () => "loc", useState(initial) { const slot = cursor++; if (!(slot in slots)) slots[slot] = initial; return [slots[slot], (next) => { slots[slot] = typeof next === "function" ? next(slots[slot]) : next; }]; } },
-    reset() { cursor = 0; },
-  };
-}
-
-test("the Location combobox follows the ARIA pattern: listbox of real places with counts, arrows, Enter and Escape", async () => {
-  const h = hooks();
-  const field = await load("../src/components/ui/field.tsx", { "react/jsx-runtime": runtime });
-  const { LocationCombobox } = await load("../src/components/jobs/location-combobox.tsx", { react: h.react, "react/jsx-runtime": runtime, "@/components/ui/field": field, "@/lib/location": location });
-  const suggestions = location.buildLocationSuggestions(catalog);
-  let value = "";
-  const changes = [];
-  const render = () => { h.reset(); return nodes(field.Field(LocationCombobox({ suggestions, value, onChange: (next) => { value = next; changes.push(next); } }).props)); };
-  const input = () => render().find((node) => node.type === "input").props;
-  const list = () => render().find((node) => node.props.role === "listbox");
-  const key = (name) => { const event = { key: name, nativeEvent: { isComposing: false }, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } }; input().onKeyDown(event); return event; };
-
-  assert.equal(render().find((node) => node.type === "label").props.children, "Location");
-  assert.deepEqual([input().role, input()["aria-autocomplete"], input()["aria-controls"], input()["aria-expanded"]], ["combobox", "list", list().props.id, false]);
-  assert.equal(list().props.hidden, true);
-  input().onFocus();
-  assert.equal(input()["aria-expanded"], true);
-  input().onChange({ target: { value: "hague" } });
-  assert.deepEqual(changes, ["hague"]);
-  const options = nodes(list()).filter((node) => node.props.role === "option");
-  assert.deepEqual(options.map((node) => text(node)), ["The Hague, Netherlands, city2 postings"]);
-  assert.match(options[0].props.className, /min-h-11/, "44px rows");
-
-  assert.equal(key("ArrowDown").prevented, true);
-  assert.equal(input()["aria-activedescendant"], options[0].props.id);
-  assert.equal(nodes(list()).find((node) => node.props.role === "option").props["aria-selected"], true);
-  const enter = key("Enter");
-  assert.equal(enter.prevented, true, "Enter picks instead of submitting the filters");
-  assert.equal(value, "The Hague, Netherlands");
-  assert.equal(input()["aria-expanded"], false);
-
-  input().onChange({ target: { value: "a" } });
-  assert.ok(nodes(list()).filter((node) => node.props.role === "option").length > 1);
-  key("ArrowUp");
-  const last = nodes(list()).filter((node) => node.props.role === "option").at(-1);
-  assert.equal(input()["aria-activedescendant"], last.props.id, "ArrowUp wraps to the last place");
-  const escape = key("Escape");
-  assert.deepEqual([escape.prevented, escape.stopped, input()["aria-expanded"]], [true, true, false], "Escape closes the list, not the drawer");
-  assert.equal(key("Escape").stopped, false, "a second Escape reaches the drawer");
-
-  input().onFocus();
-  const pick = nodes(list()).find((node) => node.props.role === "option" && text(node).startsWith("Netherlands"));
-  let blurred = false;
-  pick.props.onPointerDown({ preventDefault() { blurred = true; } });
-  assert.equal(blurred, true, "pressing an option keeps the focus in the field");
-  pick.props.onClick();
-  assert.equal(value, "Netherlands");
-  assert.match(await source("../src/components/jobs/location-combobox.tsx"), /TODO\(api\): replace with a select of countries once \/opportunities\/recommended accepts a `country` parameter/);
-});
-
-test("Jobs sends the matching value for a chosen place and shows its English label in the chip and the field", async () => {
-  const h = hooks();
-  const history = [];
-  const { JobsSearch } = await load("../src/components/jobs/jobs-search.tsx", {
-    react: { ...h.react, useId: () => "jobs" }, "react/jsx-runtime": runtime, "next/navigation": { useRouter: () => ({ push: (url) => history.push(url) }) },
-    "@/components/ui/button": { Button: "Button" }, "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/icon": icon,
-    "@/components/ui/select": { Select: "Select" }, "@/components/ui/search-bar": { SearchBar: "SearchBar", SEARCH_BAR_HEIGHT: "h-search" },
-    "@/lib/location": location, "./location-combobox": { LocationCombobox: "LocationCombobox" },
-  });
-  const locations = location.buildLocationSuggestions(catalog);
-  const empty = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" };
-  const render = (applied) => { h.reset(); return nodes(JobsSearch({ search: "", applied, navigationKey: "/jobs", locations })); };
-  let tree = render(empty);
-  tree.find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
-  tree = render(empty);
-  const combobox = tree.find((node) => node.type === "LocationCombobox");
-  assert.equal(combobox.props.suggestions, locations, "the page's list, no request per key");
-  combobox.props.onChange("The Hague, Netherlands");
-  tree = render(empty);
-  tree.find((node) => node.type === "form" && node.props.id).props.onSubmit({ preventDefault() {} });
-  assert.equal(history.at(-1), "/jobs?location=Den+Haag");
-
-  const applied = { ...empty, location: "Den Haag" };
-  tree = render(applied);
-  const chip = tree.find((node) => node.props["aria-label"]?.startsWith("Remove location filter"));
-  assert.equal(chip.props["aria-label"], "Remove location filter: The Hague, Netherlands");
-  tree.find((node) => node.props["aria-haspopup"] === "dialog").props.onClick();
-  assert.equal(render(applied).find((node) => node.type === "LocationCombobox").props.value, "The Hague, Netherlands");
-
+  for (const name of ["buildLocationSuggestions", "matchLocationSuggestions", "locationValue", "locationText"]) assert.equal(name in location, false, name + " is no longer exported");
+  const search = await source("../src/components/jobs/jobs-search.tsx");
+  assert.match(search, /<Select label="Country"/);
+  assert.doesNotMatch(search, /LocationCombobox|TODO\(api\)/);
   const listing = await source("../src/app/(workspace)/jobs/jobs-listing.tsx");
-  assert.match(listing, /view === "recommended" \? getCatalogLocations\(kind\) : null/);
-  assert.match(listing, /locations=\{locations\}/);
-  const server = await source("../src/lib/catalog-locations.ts");
-  assert.match(server, /import \{ readCatalog \} from "\.\/companies";/, "the catalog read Companies already uses");
-});
-
-test("catalog locations count only unexpired postings of the page's type", async () => {
-  const items = [
-    { location: "Paris, France", city: "Paris", country: "FR", opportunity_type: "internship", deadline: null },
-    { location: "Lyon, France", city: "Lyon", country: "FR", opportunity_type: "internship", deadline: "2020-01-01T00:00:00Z" },
-    { location: "Berlin, Germany", city: "Berlin", country: "DE", opportunity_type: "early_career", deadline: null },
-  ];
-  const { getCatalogLocations } = await load("../src/lib/catalog-locations.ts", {
-    "server-only": {}, react: { cache: (fn) => fn }, "./companies": { readCatalog: async () => ({ items }) }, "./location": location,
-  });
-  const now = Date.parse("2026-12-12T00:00:00Z");
-  assert.deepEqual((await getCatalogLocations("internship", now)).map(({ label, n }) => [label, n]), [["France", 1], ["Paris, France", 1]]);
-  assert.deepEqual((await getCatalogLocations("early_career", now)).map(({ label }) => label), ["Berlin, Germany", "Germany"]);
+  assert.match(listing, /getPublicCounts\(\)/, "the counts the API already serves, not a catalog read");
+  assert.doesNotMatch(listing, /getCatalogLocations|TODO\(api\)/);
 });

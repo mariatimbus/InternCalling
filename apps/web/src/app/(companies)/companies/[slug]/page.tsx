@@ -7,9 +7,9 @@ import { RecommendedJobs, type RankedOpportunity } from "@/components/workspace/
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Icon } from "@/components/ui/icon";
-import type { Application } from "@/lib/api/types";
-import { getCompany, groupCompanies, type Company } from "@/lib/companies";
-import { companyMatches, companyRecommendations, hasMatchProfile, readRecommendations } from "@/lib/company-matches";
+import type { Application, Opportunity } from "@/lib/api/types";
+import { companyFigures, getCompany, getCompanyPostings, type Company } from "@/lib/companies";
+import { bestScore, byBestMatch, hasMatchProfile, readRecommendations } from "@/lib/company-matches";
 import { getCompanyViewer } from "@/lib/company-viewer";
 import { opportunityCopilotEnabled } from "@/lib/feature-flags";
 import { readProfileSkills } from "@/lib/profile-skills";
@@ -29,20 +29,23 @@ const backLink = "inline-flex min-h-11 w-full items-center justify-center gap-2 
 
 /**
  * A company's profile, one address for everyone. No description is shown: the catalog has none, and
- * nothing is made up. Visitors see every open role from the catalog (matched on the organization name,
- * see the TODO in lib/companies.ts). A signed-in student with a completed profile sees the same header in
- * the AppShell with "Your best match", and the roles exactly as on Jobs (RecommendedJobs).
+ * nothing is made up. Visitors see every open role (`organization=<name>` on /opportunities). A signed-in
+ * student with a completed profile sees the same header in the AppShell with "Your best match", and the
+ * roles exactly as on Jobs (RecommendedJobs).
  */
 export default async function CompanyPage({ params }: Params) {
   const { slug } = await params;
   const viewer = await getCompanyViewer();
   let company: Company | null;
-  try { company = await getCompany(slug); }
-  catch {
+  let postings: Opportunity[] = [];
+  try {
+    company = await getCompany(slug);
+    if (company) postings = await getCompanyPostings(company);
+  } catch {
     return <div className={viewer ? "mx-auto max-w-7xl px-5 py-7 sm:px-8" : "py-10"}><ErrorState title="This company could not be loaded" description="Check your connection and try again shortly." action={<Link href={`/companies/${slug}`} className="text-accent underline">Try again</Link>} /></div>;
   }
   if (!company) notFound();
-  if (viewer) return <PersonalCompany company={company} api={viewer.api} />;
+  if (viewer) return <PersonalCompany company={company} types={[...new Set(postings.map((posting) => posting.opportunity_type))]} api={viewer.api} />;
 
   return <>
     <CompanyHeader company={company} />
@@ -56,7 +59,7 @@ export default async function CompanyPage({ params }: Params) {
         <Link href="/companies" className={backLink}><Icon name="arrow-left" className="size-4" />Back to all companies</Link>
       </div>
       <Reveal className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {company.postings.map((job) => <PublicOpportunityCard key={job.id} opportunity={job} compact showCompany={false} />)}
+        {postings.map((job) => <PublicOpportunityCard key={job.id} opportunity={job} compact showCompany={false} />)}
       </Reveal>
     </section>
 
@@ -75,14 +78,12 @@ export default async function CompanyPage({ params }: Params) {
 }
 
 /**
- * The signed-in view. The roles are the student's recommendations searched by the company name, kept only
- * when the organization equals it (trim and case-insensitive); expired postings are not among them. The
- * figures come from those roles too, like the directory. TODO(api): use an `organization` filter on
- * /recommended once it exists.
+ * The signed-in view. The roles are the student's recommendations for this employer (`organization=<name>` on
+ * /recommended: one request per opportunity type the company posts, usually one); expired postings are not among
+ * them. The header's figures come from those same roles.
  */
-async function PersonalCompany({ company, api }: { company: Company; api: NonNullable<Awaited<ReturnType<typeof getCompanyViewer>>>["api"] }) {
+async function PersonalCompany({ company, types, api }: { company: Company; types: readonly string[]; api: NonNullable<Awaited<ReturnType<typeof getCompanyViewer>>>["api"] }) {
   const copilotEnabled = opportunityCopilotEnabled();
-  const types = [...new Set(company.postings.map((posting) => posting.opportunity_type))];
   const [recommendations, tracker, skills] = await Promise.allSettled([
     readRecommendations(api, types, company.name),
     api.request<{ items: Application[]; total: number }>("/api/v1/applications"),
@@ -90,13 +91,12 @@ async function PersonalCompany({ company, api }: { company: Company; api: NonNul
   ]);
   const applications = tracker.status === "fulfilled" ? tracker.value.items : [];
   const statuses = new Map(applications.map((row) => [row.opportunity_id, row.status]));
-  const roles = recommendations.status === "fulfilled" ? companyRecommendations(recommendations.value.items, company.key) : null;
+  const roles = recommendations.status === "fulfilled" ? byBestMatch(recommendations.value.items) : null;
   const items: RankedOpportunity[] = (roles ?? []).map((item) => ({ ...item, status: statuses.get(item.opportunity.id) }));
   const withCv = skills.status === "fulfilled" && hasMatchProfile(skills.value);
-  const best = withCv && roles ? companyMatches(roles).get(company.key)?.best ?? null : null;
-  // Open roles, countries and latest posting from the same roles the list shows (no expired postings).
-  const current = roles ? groupCompanies(roles.map((item) => item.opportunity))[0] : undefined;
-  const shown: Company = roles ? { ...company, roles: roles.length, countries: current?.countries ?? [], latestPostedAt: current?.latestPostedAt ?? null } : company;
+  const best = withCv && roles ? bestScore(roles) : null;
+  // Open roles, countries, cities and latest posting from the same roles the list shows (no expired postings).
+  const shown: Company = roles ? { ...company, ...companyFigures(roles.map((item) => item.opportunity)) } : company;
 
   const rolesHeader = <div className="mb-4.5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
     <div>

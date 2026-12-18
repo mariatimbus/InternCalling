@@ -57,11 +57,13 @@ def get_current_user(
         db.add(user)
         try:
             db.flush()
-        except IntegrityError:
+        except IntegrityError as exc:
             db.rollback()
             user = db.get(User, user_id)
             if user is None:
-                raise
+                # Not a race: the Supabase Auth user is gone (a deleted account whose access
+                # token has not expired yet), so public.users cannot reference it.
+                raise UnauthorizedError from exc
     if not user.is_active:
         raise APIError(
             "Account is deactivated",

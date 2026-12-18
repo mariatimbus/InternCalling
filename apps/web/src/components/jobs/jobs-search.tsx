@@ -4,13 +4,18 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
+import { Flag } from "@/components/ui/flag";
 import { Icon } from "@/components/ui/icon";
 import { Select } from "@/components/ui/select";
 import { SEARCH_BAR_HEIGHT, SearchBar } from "@/components/ui/search-bar";
-import { locationText, locationValue, type LocationSuggestion } from "@/lib/location";
-import { LocationCombobox } from "./location-combobox";
+import type { CountryOption } from "@/lib/explore-filters";
 
-type Filters = { location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible: string };
+/**
+ * `location`: the free-text place of an older link or saved search (`?location=Berlin`), read by lib/jobs-url. There is
+ * no input for it any more (Country is the only way to pick a new place), but it is kept on every navigation, shown as a
+ * chip and counted, so a restored search never silently widens to every location. Only its chip or "Clear filters" drop it.
+ */
+type Filters = { country: string; location: string; degree_level: string; study_year: string; work_model: string; schedule: string; field: string; posted_within: string; no_experience: string; include_ineligible: string };
 
 const suggestions = [
   { label: "Software Engineering", query: "software", aliases: ["swe", "software developer", "frontend", "backend"] },
@@ -36,7 +41,7 @@ const degreeOptions = [
   ["both:", "Both degree levels"],
 ] as const;
 const degreeLabels: Record<string, string> = { bachelor: "Undergraduate", master: "Master’s", both: "Both degree levels" };
-const emptyFilters: Filters = { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
+const emptyFilters: Filters = { country: "", location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "", include_ineligible: "" };
 // One choice per group; "" means any. Values match the API (see lib/jobs-url).
 const choiceGroups = [
   { name: "schedule", label: "Schedule", options: [["full_time", "Full-time"], ["part_time", "Part-time / working student"]] },
@@ -47,8 +52,11 @@ const fieldOptions = [["software", "Software engineering"], ["data", "Data, AI &
 const optionLabel = (name: string, value: string) => (name === "field" ? fieldOptions : choiceGroups.find((group) => group.name === name)?.options ?? [])
   .find(([option]) => option === value)?.[1] ?? value;
 
-/** `locations`: the catalog's cities and countries for the Location filter (lib/location), built on the server. */
-export function JobsSearch({ search, applied, sort = "", navigationKey, basePath = "/jobs", locations = [] }: { search: string; applied: Filters; sort?: string; navigationKey: string; basePath?: string; locations?: readonly LocationSuggestion[] }) {
+/**
+ * `countries`: every country with postings, by English name, with its number of postings (/opportunities/counts),
+ * built on the server. The Country filter sends `country=<ISO code>`, the API's exact derived country.
+ */
+export function JobsSearch({ search, applied, sort = "", navigationKey, basePath = "/jobs", countries = [] }: { search: string; applied: Filters; sort?: string; navigationKey: string; basePath?: string; countries?: readonly CountryOption[] }) {
   const router = useRouter();
   const listId = useId();
   const drawerId = useId();
@@ -84,8 +92,9 @@ export function JobsSearch({ search, applied, sort = "", navigationKey, basePath
     .map((name) => ({ name, label: optionLabel(name, applied[name]) }));
   if (applied.no_experience) extraChips.push({ name: "no_experience" as never, label: "No experience required" });
   if (applied.include_ineligible) extraChips.push({ name: "include_ineligible" as never, label: "Including roles you're not eligible for" });
-  const appliedPlace = locationText(locations, applied.location);
-  const filterCount = Number(Boolean(applied.location)) + Number(Boolean(studyLabel)) + extraChips.length;
+  const appliedCountry = countries.find(({ code }) => code === applied.country)?.name ?? applied.country;
+  const appliedLocation = applied.location?.trim() ?? "";
+  const filterCount = Number(Boolean(applied.country)) + Number(Boolean(appliedLocation)) + Number(Boolean(studyLabel)) + extraChips.length;
 
   function navigate(query: string, filters: Filters) {
     const params = new URLSearchParams();
@@ -145,17 +154,22 @@ export function JobsSearch({ search, applied, sort = "", navigationKey, basePath
             className={`cursor-pointer rounded-control px-3 py-2 hover:bg-elevated ${activeIndex === index ? "bg-elevated" : ""}`}>{label}</li>)}
         </ul>}
       </SearchBar>
-      {/* The drawer's Location field shows the applied place's English label (lib/location). */}
       <Button variant="secondary" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={filtersOpen} className={`shrink-0 rounded-full! px-5 ${SEARCH_BAR_HEIGHT}`}
-        onClick={() => { setDraft({ ...applied, location: appliedPlace }); setFiltersOpen(true); }}>
+        onClick={() => { setDraft(applied); setFiltersOpen(true); }}>
         <Icon name="sliders" className="size-4" /> Filters{filterCount > 0 && ` (${filterCount})`}
       </Button>
     </div>
     {filterCount > 0 && <div aria-label="Applied filters" className="flex flex-wrap items-center gap-2 text-sm">
-      {applied.location && <Button variant="secondary" size="sm" className="max-w-full text-left"
-        aria-label={`Remove location filter: ${appliedPlace}`}
+      {applied.country && <Button variant="secondary" size="sm" className="max-w-full gap-2 text-left"
+        aria-label={`Remove country filter: ${appliedCountry}`}
+        onClick={() => navigate(search, { ...applied, country: "" })}>
+        <Flag code={applied.country} /><span className="min-w-0 [overflow-wrap:anywhere]">{appliedCountry}</span><span aria-hidden="true">×</span>
+      </Button>}
+      {/* Text only (React escapes it); the URL reader already trimmed it and capped it at 255 characters. */}
+      {appliedLocation && <Button variant="secondary" size="sm" className="max-w-full text-left"
+        aria-label={`Remove location ${appliedLocation}`}
         onClick={() => navigate(search, { ...applied, location: "" })}>
-        <span className="min-w-0 [overflow-wrap:anywhere]">Location: {appliedPlace}</span><span aria-hidden="true">×</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">Location: {appliedLocation}</span><span aria-hidden="true">×</span>
       </Button>}
       {studyLabel && <Button variant="secondary" size="sm" className="max-w-full text-left"
         aria-label={`Remove education filter: ${studyLabel}`}
@@ -174,9 +188,12 @@ export function JobsSearch({ search, applied, sort = "", navigationKey, basePath
         <Button type="submit" form={formId}>Apply filters</Button>
       </div>}>
       <form id={formId} className="min-h-0 space-y-4 overflow-y-auto px-5 pb-5"
-        // The field shows a place's English label; what is sent is the text the API's location filter matches.
-        onSubmit={(event) => { event.preventDefault(); setFiltersOpen(false); setKeyword(search); navigate(search, { ...draft, location: locationValue(locations, draft.location) }); }}>
-        <LocationCombobox suggestions={locations} value={draft.location} onChange={(location) => setDraft({ ...draft, location })} />
+        onSubmit={(event) => { event.preventDefault(); setFiltersOpen(false); setKeyword(search); navigate(search, draft); }}>
+        {/* English names with the number of postings; a plain select, so no images inside the options. */}
+        <Select label="Country" value={draft.country} onChange={(event) => setDraft({ ...draft, country: event.target.value })}>
+          <option value="">Any country</option>
+          {countries.map(({ code, name, total }) => <option key={code} value={code}>{name} ({total})</option>)}
+        </Select>
         <Select label="Study year" value={draftStudy} onChange={(event) => {
           const [degree_level, study_year] = event.target.value.split(":");
           setDraft({ ...draft, degree_level, study_year });

@@ -75,7 +75,7 @@ test("confirmed profile/skill writes feed fresh Jobs requests and the real score
       "./assessment-action": { loadOpportunityAssessment() {}, loadOpportunityCatalog() {} },
       "@/lib/feature-flags": { opportunityCopilotEnabled: () => false },
       "@/lib/profile-skills": skillsHelper,
-      "@/lib/jobs-url": await load("../src/lib/jobs-url.ts"), "@/lib/catalog-locations": { getCatalogLocations: async () => [] },
+      "@/lib/jobs-url": await load("../src/lib/jobs-url.ts"), "@/lib/api/catalog": { getPublicCounts: async () => ({ types: {}, countries: { DE: 3 }, remote: 0 }) }, "@/lib/explore-filters": { countryChoices: () => [] },
     });
     const JobsPage = props => JobsListing({ ...props, kind: "internship" });
     const searchParams = Promise.resolve({ q: "Python", type: "internship", page: "1" });

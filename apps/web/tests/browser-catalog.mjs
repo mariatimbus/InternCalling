@@ -100,7 +100,11 @@ try {
   // 3. Explore.
   await navigate("/explore"); await until("document.querySelector('main article')");
   await check(`Explore shows the real total, ${first.total} opportunities`, `document.querySelector('main h2[aria-live]').textContent.trim() === '${first.total} ${first.total === 1 ? "opportunity" : "opportunities"}'`);
-  await check('the results are labelled "Newest first"', "document.querySelector('main').innerText.includes('Newest first')");
+  await check('a "Sort by" select starts on Newest first and offers Deadline soonest and Company A–Z', "(() => { const select = document.querySelector('main select[name=sort]'); return select?.value === 'recent' && document.querySelector('label[for=\"' + select.id + '\"]')?.textContent.trim() === 'Sort by' && [...select.options].map(option => option.textContent).join('|') === 'Newest first|Deadline soonest|Company A–Z'; })()");
+  await evaluate("(() => { const select = document.querySelector('main select[name=sort]'); select.value = 'deadline'; select.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await until("new URLSearchParams(location.search).get('sort') === 'deadline' && document.querySelector('main article')");
+  await check("choosing Deadline soonest sends sort=deadline in the URL and keeps the select on it", "document.querySelector('main select[name=sort]').value === 'deadline'");
+  await navigate("/explore"); await until("document.querySelector('main article')");
   await check("type and remote pills are links, All is current", "(() => { const pills = [...document.querySelectorAll('nav[aria-label=\"Opportunity type\"]')].find(nav => nav.getClientRects().length).querySelectorAll('a'); return pills.length > 1 && [...pills].every(pill => pill.getAttribute('href').startsWith('/explore')) && [...pills].filter(pill => pill.getAttribute('aria-current') === 'true').map(pill => pill.textContent).join().startsWith('All'); })()");
   const initial = (await evaluate(cardIds)).length;
   if (first.total > initial) {

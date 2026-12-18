@@ -29,7 +29,7 @@ const page = { total: 255, page: 1, page_size: 30, items: Array.from({ length: 3
 async function landing(result) {
   const calls = [];
   const { default: Home } = await load("../src/app/(public)/page.tsx", {
-    "react/jsx-runtime": runtime,
+    "react/jsx-runtime": runtime, "@/lib/account-deletion": { ACCOUNT_DELETED_NOTICE: "Your account was deleted." },
     "@/components/jobs/public-opportunity-card": { PublicOpportunityCard: "Card" },
     "@/components/ui/empty-state": { EmptyState: "Empty" }, "@/components/ui/error-state": { ErrorState: "Error" },
     "@/components/landing/landing-hero": { LandingHero: "LandingHero" },

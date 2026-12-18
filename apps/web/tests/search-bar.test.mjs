@@ -130,9 +130,9 @@ test("Jobs keeps Filters beside the bar, outside it, at the same height", async 
     "react/jsx-runtime": runtime, "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/components/ui/button": { Button: "Button" }, "@/components/ui/drawer": { Drawer: "Drawer" }, "@/components/ui/icon": { Icon: "Icon" },
     "@/components/ui/input": { Input: "Input" }, "@/components/ui/select": { Select: "Select" }, "@/components/ui/search-bar": searchBar,
-    "@/lib/location": await load("../src/lib/location.ts", { "./landing-map": await load("../src/lib/landing-map.ts") }), "./location-combobox": { LocationCombobox: "LocationCombobox" },
+    "@/components/ui/flag": { Flag: "Flag" },
   });
-  const tree = JobsSearch({ search: "data", navigationKey: "/jobs", applied: { location: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" } });
+  const tree = JobsSearch({ search: "data", navigationKey: "/jobs", applied: { country: "", degree_level: "", study_year: "", work_model: "", schedule: "", field: "", posted_within: "", no_experience: "" } });
   const row = nodes(tree).filter((node) => node.type === "div" && nodes(node).some((child) => child.type === SearchBar)).at(-1);
   for (const name of ["flex", "flex-col", "sm:flex-row", "sm:items-center"]) assert.ok(classes(row).includes(name), name);
   const [bar, filters] = children(row);

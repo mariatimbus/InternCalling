@@ -10,7 +10,10 @@ export async function GET(request: NextRequest) {
     try {
       const client = await createServerSupabaseClient(true);
       const { error } = await client.auth.exchangeCodeForSession(code);
-      if (!error) return NextResponse.redirect(new URL("/jobs", origin), 303);
+      // Land on /onboarding, not /jobs: /jobs has a loading.tsx, so it starts streaming before its own
+      // redirect to /onboarding, and that mid-stream redirect can drop the first click on the new page.
+      // Onboarding already sends a completed profile on to /jobs.
+      if (!error) return NextResponse.redirect(new URL("/onboarding", origin), 303);
     } catch { /* Use a recoverable sign-in message below. */ }
   }
   const provider = request.nextUrl.searchParams.get("flow");
